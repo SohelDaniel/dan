@@ -173,8 +173,10 @@ function withLoopValues(template, scope) {
     });
     // only numbers and arithmetic left: the number itself (an id like q{i+4} must be one)
     if (/^[\d\s.+\-*/()]+$/.test(filled)) {
-      const n = Function(`return (${filled})`)();
-      if (Number.isFinite(n)) return fmtNum(n);
+      try {
+        const n = Function(`return (${filled})`)();
+        if (Number.isFinite(n)) return fmtNum(n);
+      } catch { /* not arithmetic after all ({i+}): it stays for the engine, which says what is wrong with it */ }
     }
     return '{' + filled + '}';
   });

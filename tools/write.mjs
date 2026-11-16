@@ -152,7 +152,7 @@ const server = http.createServer(async (req, res) => {
   json(res, { error: 'not found' }, 404);
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, '127.0.0.1', () => { // this machine only: the page can write to the stage
   startStage();
   scheduleCheck();
   console.log(`tutor write: http://localhost:${PORT}  (${path.relative(process.cwd(), FILE) || FILE}${voice ? ', voice on' : ', muted'})`);

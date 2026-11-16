@@ -69,6 +69,13 @@ async function spokenUntilIdle({ timeoutMs = 6 * 60_000, firstOnly = false } = {
 
 // Files for the tutor, in the shape the browser sends: name, type, base64. Text files go as text/plain.
 const MIME = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+// Over HTTP the caller is not on this Mac: a path it names would be read here and handed on, so any file on the
+// disk could be asked for. Files are for local sessions only.
+function noFiles(paths = []) {
+  if (paths.length) throw new Error('files are read from this Mac, so only a local session (Claude Code, the desktop app) can pass them');
+  return [];
+}
+
 function fileBlocks(paths = []) {
   return paths.map((p) => {
     const f = path.resolve(p);
@@ -78,7 +85,8 @@ function fileBlocks(paths = []) {
 }
 
 // The tools, on a fresh McpServer: the stdio entry below and the HTTP server (http.mjs) both use it.
-export function makeServer() {
+export function makeServer({ localFiles = true } = {}) {
+const filesFor = localFiles ? fileBlocks : noFiles;
 const server = new McpServer({ name: 'tutor', version: '1.0.0' });
 
 const BRIEF = `The brief is what the tutor is told, as if the learner asked it: write it in the learner's words, from their side.
@@ -95,11 +103,12 @@ server.registerTool('show', {
     new_chat: z.boolean().optional().describe('start a fresh stage and tutor conversation first (default: continue the current one)'),
   },
 }, async ({ brief, files, new_chat }) => {
+  const blocks = filesFor(files); // first: a refusal sends nothing
   await ensureTutor();
   if (new_chat) await postJson('/api/new');
   const waiting = spokenUntilIdle({ firstOnly: true, timeoutMs: 50_000 });
   await sleep(100);
-  const r = await postJson('/api/send', { text: brief, handoff: true, files: fileBlocks(files) });
+  const r = await postJson('/api/send', { text: brief, handoff: true, files: blocks });
   if (r.error) return text(`the tutor refused: ${r.error}`);
   const { said, error } = await waiting;
   const info = await getJson('/api/info');
@@ -185,8 +194,9 @@ server.registerTool('lecture', {
     minutes: z.number().optional().describe('target length; else suggested from the material'),
   },
 }, async ({ files, ask, minutes }) => {
+  const blocks = filesFor(files);
   await ensureTutor();
-  const r = await postJson('/api/lecture/new', { files: fileBlocks(files), ask, minutes });
+  const r = await postJson('/api/lecture/new', { files: blocks, ask, minutes });
   if (r.error) return text(`could not start: ${r.error}`);
   for (let i = 0; i < 60; i++) { // the plan: one call, about 3 minutes
     await sleep(5000);

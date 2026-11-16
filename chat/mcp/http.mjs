@@ -46,7 +46,7 @@ http.createServer(async (req, res) => {
         sessionIdGenerator: () => crypto.randomUUID(),
         onsessioninitialized: (sid) => sessions.set(sid, s),
       });
-      const server = makeServer();
+      const server = makeServer({ localFiles: false }); // the caller is remote: no reading this Mac's files for it
       s = { transport, server, used: Date.now() };
       transport.onclose = () => { if (transport.sessionId) sessions.delete(transport.sessionId); };
       await server.connect(transport);
@@ -56,4 +56,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     if (!res.headersSent) { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); }
   }
-}).listen(port, () => console.log(`tutor mcp over http: port ${port}, path /mcp/<token> (token in ${TOKEN_FILE})`));
+}).listen(port, '127.0.0.1', () => console.log(`tutor mcp over http: port ${port}, path /mcp/<token> (token in ${TOKEN_FILE})`));

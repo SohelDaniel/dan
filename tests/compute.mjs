@@ -53,6 +53,9 @@ const missing = substitute('mark z array items={walk.nope}', data);
 check('a missing value drops the line and says why', missing.lines.length === 0 && missing.problems.length === 1, missing);
 
 // a whole reply, as the eval reads it
+const slip = substitute('each v in walk.steps: mark s{i+} dot v={v}', data);
+check('a slip in an each-line\'s arithmetic ({i+}) is left for the engine to report: it used to throw and end the server', Array.isArray(slip.lines), slip);
+
 const reply = '```python id=sq\nout(v=[n * n for n in range(4)])\n```\n```scene\nmark a array items={sq.v}\n```';
 const ex = await expandReply(reply);
 check('a reply\'s block runs and its scene gets the values', ex.scene.trim() === 'mark a array items=[0, 1, 4, 9]' && !ex.problems.length, ex);

@@ -410,7 +410,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
       const r = substitute(line, S.data);
       computeIssues.push(...r.problems.map((p) => 'python: ' + p));
       for (const l of r.lines) sceneLine(l);
-    });
+    }).catch((e) => computeIssues.push(`scene line "${line.trim().slice(0, 60)}": ${e.message || e}`)); // one bad line never ends the turn
   };
   const toStage = (lines) => {
     if (!lines.length || S.cut) return; // after an interrupt, nothing more is shown
@@ -650,5 +650,7 @@ server.listen(PORT, '127.0.0.1', () => {
   if (!argv.includes('--no-open')) spawn('open', [`http://localhost:${PORT}`], { stdio: 'ignore' });
 });
 const quit = () => { stopClaude(); explainer.close(); if (stageAlive()) stage.kill(); process.exit(0); };
+// a slip in one turn or one request is logged, and the chat goes on: Node would otherwise exit, stage and all
+process.on('unhandledRejection', (e) => console.error('tutor: unhandled error (the server keeps running):', e));
 process.on('SIGINT', quit);
 process.on('SIGTERM', quit);
