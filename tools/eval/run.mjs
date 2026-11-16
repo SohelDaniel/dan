@@ -45,7 +45,8 @@ function generate(p) {
     fs.mkdirSync(dir, { recursive: true });
     const t0 = Date.now();
     // a follow-up starts from a stage and an earlier question (as the chat server sends them)
-    const ctx = (p.prior ? `<history>\nLearner: ${p.prior}\n(you answered it on the stage below)\n</history>\n\n` : '') +
+    const ctx = (p.memory ? `<memory>\n${p.memory}\n</memory>\n` : '') + // the learner's profile, as the chat sends it
+      (p.prior ? `<history>\nLearner: ${p.prior}\n(you answered it on the stage below)\n</history>\n\n` : '') +
       `<stage>\n${p.stage || '(empty)'}\n</stage>\n\nLearner: ${p.q}`;
     const c = spawn('claude', ['-p', ctx, '--output-format', 'json',
       '--tools', '', '--strict-mcp-config', '--model', model, '--effort', effort, '--append-system-prompt', SYSTEM],

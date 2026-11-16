@@ -304,12 +304,15 @@ Next candidates, roughly by value:
 - **Subtitle style.** The user wants the subtitles (they stay, in the caption band). One study found word-by-word
   highlighting distracting and of no benefit; a static phrase, or words that appear as they are spoken instead of
   the whole sentence ahead of the voice, are the variants to try if reading still pulls the eye.
-- **The lesson-shape A/B is waiting on the user's watching.** `tools/eval/variants/follow.md` (the prompt plus
-  "Following along": say why first; one idea and stay on it; the picture leads) met every pre-registered bar on
-  four questions (`reports/Lesson shape A-B preregistration.md`). The blind pairs are in
-  `.tutor_cache/followable/ab/` (x/y, `key.txt` beside them). Adopt only if the user prefers the variant in 3 of 4:
-  then copy the eleven lines into `chat/prompt.md`, run `node tests/toolbox.mjs`, and look at the two extra
-  `binding:` lints it drew on pd and integral.
+- **The prompt's two new sections are live on trial** (2026-11-16, the user's call: "full creative freedom, I'll
+  test it as I study"): "Following along" (say why first; one idea and stay on it; the picture leads) and "Take
+  nothing for granted" (the plan's `needs:` line marks what an answer leans on as owns / rusty / new from
+  `<memory>`; a rusty thing gets a reminder in passing where it is used, an owned picture is built on, a word or
+  symbol is glossed as it arrives, at most one check question, the closing offer names what may be missing). The
+  user's verdict decides whether they stay: `.tutor_cache/prompt.md.backup-2026-11-16` is the prompt before both.
+  Known cost on four test questions with profiles (`tools/eval/prompts-needs.json`): words +14%, `binding:` lints
+  about double (reminders said but not shown), one "assume nothing" answer crowded its plot. The blind A/B pairs
+  for "Following along" alone are still in `.tutor_cache/followable/ab/` (never watched).
 - **Merge `followable-lessons`** once the user has watched it (`.tutor_cache/followable/before.mp4` and
   `after.mp4` are the same lesson on both engines).
 - **From the code audit, not done:** no watchdog on a voice stream that stalls mid-sentence (the stage waits up to

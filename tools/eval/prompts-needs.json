@@ -1,0 +1,14 @@
+[
+ {"id": "ldv", "type": "why",
+  "memory": "- University student, numerical algorithms and linear algebra courses; programs in C++.\n- Owns, with the picture that clicked: a matrix as a weighted sum, drawn as a neural network (bubbles and arrows); a gradient as blame passed back.\n- Owns: LU by elimination (L holds the multipliers, U the pivots on its diagonal).\n- Rusty: what a transpose means (knows the rule: swap rows and columns).\n- Reminders: the default. Likes a teacher who takes nothing for granted.",
+  "q": "why do we write A = LDV instead of just A = LU? what does pulling out D buy me?"},
+ {"id": "matvec", "type": "why",
+  "memory": "- University student, first linear algebra course; implemented a small neural network by hand.\n- Owns, with the picture that clicked: a neuron's output as a weighted sum of its inputs, drawn as bubbles and arrows.\n- Rusty: the dot product (met it, never pictured it).\n- Reminders: the default.",
+  "q": "everyone says a matrix is a transformation. what does that actually mean?"},
+ {"id": "integral-new", "type": "why",
+  "memory": "- High-school student starting calculus. Knows slopes of lines; has not met limits formally.\n- Reminders: assume nothing.",
+  "q": "why is the integral the area under the curve?"},
+ {"id": "expert", "type": "why",
+  "memory": "- ML engineer, expert. Reminders: skip the basics.",
+  "q": "why does the gradient of cross-entropy after softmax come out as p minus y?"}
+]

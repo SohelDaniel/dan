@@ -702,3 +702,33 @@ ffmpeg's input pipe: it had been spawned after the first frame (that lesson's fi
 ffmpeg never saw end of input. The pipe is close-on-exec now; the same lesson records in 22 s with the fix. The
 fix is committed but the live tutor was not restarted a second time (the user was using it).
 
+**That evening: "take nothing for granted", and a new voice.** The user, mid study session, described what is
+missing: the questions under the lesson (a definition that slipped, a rule known without its picture, the one
+framing that clicks: for them a matrix as a weighted sum, seen as a neural network), and Professor Leonard, who
+takes nothing for granted. They gave full freedom to build it and said they would judge it while studying. One of
+Leonard's lectures (Calculus 1, 4.3: 21,599 words in 127 minutes) was measured in the browser, nothing copied: he
+says "you" 39 times per 1,000 words (the tutor 11, Grant 16 to 26), restates the area of a rectangle at eight
+separate moments, glosses a word as he uses it and says what a symbol is for when it arrives.
+
+Built, in `chat/prompt.md` only: the two sections "Following along" (the A/B variant, never watched blind) and
+"Take nothing for granted" (plan line `needs:` with owns / rusty / new from `<memory>`; a reminder in passing where
+a rusty thing is used; build on the picture they own; gloss words and symbols as they arrive; one check question at
+most; the closing offer names what may be missing; memory keeps owns / rusty / reminders). The learner profile got
+three bullets (owns, rusty, reminders); the profile before is `.tutor_cache/learner.md.backup-2026-11-16`, the
+prompt before `.tutor_cache/prompt.md.backup-2026-11-16`. `tools/eval/run.mjs` takes a `memory` per question.
+
+Measured on four questions with profiles (`tools/eval/prompts-needs.json`, opus high, one run per arm): the new
+prompt used the owned picture ("the weighted sum from your neuron"), reminded in passing (transpose; width times
+height), and named the shaky step in its offer. Words 724 -> 827, Say lines 34 -> 40, check 4 of 4 both, layout
+mean 99.0 -> 95.8 (one "assume nothing" answer crowded its plot: 86, then 73 on a rerun), `binding:` lints about
+double. Nothing here measures learning: the user's study session is the test.
+
+Voice: the complaint was "human-like but robotic". Read: no reliable effect of the speaker's sex; for
+second-language listeners the familiar accent wins (American, on exposure); comprehension falls near 200 words a
+minute; Inworld's own guidance says flat, uniform pacing is the tell and that one sentence per request loses
+context. Measured on the same five teaching sentences, 26 voices: Brian speaks 209 wpm with a pitch spread of 4.4
+semitones; Arthur 193 wpm and 5.5; Elliot 169 and 5.4. `deliveryMode: CREATIVE` and five context sentences changed
+nothing measurable. Set: Arthur at speed 0.95 (188 wpm). Samples to judge by ear:
+`.tutor_cache/followable/voices/`. Not done: paragraph-sized voice requests (the likeliest remaining cause of the
+robotic feel; an engine change).
+
