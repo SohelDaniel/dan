@@ -6,7 +6,8 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-16 (the follow-along audit, branch `followable-lessons`: subtitles in a caption band under the
+Last updated: 2026-11-17 (a replay of pointing in a dense formula and a proposal, first item of "Open"; before
+that, 2026-11-16: the follow-along audit, branch `followable-lessons`: subtitles in a caption band under the
 video frame, a plot keeps 60% of the stage, the picture lands before the next sentence, a font fallback for ᵀ, the
 interrupt freeze and a server crash fixed, the servers listen on this machine only; `reports/Follow-along audit
 2026-11-16.md`).
@@ -301,6 +302,18 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
+- **Say algebra only while it is being written (proposed 2026-11-17, waiting for the user's yes).** The user still
+  loses spoken algebra after the pointing fix. A replay of one sentence of a real lesson (about ten seconds, eight
+  references into two formulas of about 45 symbols): the ring was right three times, absent three times and in
+  the wrong place twice (a letter ringed where a row of that matrix was meant), and the step the sentence
+  described was never on the stage. Both formulas had arrived whole before the first sentence; one waited about
+  20 s for the voice. 3Blue1Brown's own scene for a matrix times a vector starts with the result invisible and,
+  term by term, colours the two sources, flies copies of them into the result and shows the term there. Proposal:
+  (prompt) no spoken step that is not a line arriving on the stage, a formula arrives with the sentence that
+  first reads it and in pieces, one reference into a standing formula per sentence, `send` for a number that
+  moves; (engine) a formula read aloud arrives term by term on its words with the new term lit, and the guessed
+  ring fires only where it cannot be wrong. Test: the same question under both, as two videos, and a count per
+  reference (new on its word / marked by the script / guessed right / nothing / wrong).
 - **The lesson's shape (from the follow-along audit).** Held back on purpose: the evidence does not support
   "longer answers with a wrong first attempt" as a rule (the prompt's triggers for those moves already match it,
   and added length alone gained nothing in Muller's study). What it supports testing: an opening sentence that

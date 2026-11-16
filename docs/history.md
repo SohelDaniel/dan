@@ -746,3 +746,31 @@ ringed quietly. Unit tests 105 of 105 (four new), check 124 of 124, golden means
 before. Not measured: whether it is enough at the real voice's pace (188 words a minute leaves about half a second
 a term).
 
+
+## 2026-11-17: is pointing the wrong tool? (a replay and a proposal, nothing built)
+
+The user, still studying: the stage "still sometimes says things and doesn't highlight it", and a question: do
+Professor Leonard and 3Blue1Brown point at all, or do they arrange things so they don't need to?
+
+Replayed one sentence of their newest lesson on the current engine, a frame every 0.7 s (muted, so word times are
+estimates). About ten seconds, eight references into two formulas of about 45 symbols: three ringed right (terms
+read in order by name), three with no ring (a part named by a description, a number with several places), two
+ringed in the wrong place (the letter of a matrix where one of its rows or entries was meant). The step the
+sentence described (a product, and a number of one matrix ending up inside a bracket of the other formula) was
+never written on the stage, so nothing could have pointed at it. Both formulas arrived whole 2.4 s before the
+first sentence; the one with three matrices waited about 20 s for the voice.
+
+3Blue1Brown's source (the copy under `tools/mine/work/videos`, 432 files, rough regex counts): 30,615 plays; about
+12,200 `Write`/`FadeIn`; about 2,100 copies flying to a new place; colour by term in 196 files; about 525
+flashes and 1,430 surrounding rectangles. Their scene for a matrix times a vector, number by number: the result
+starts invisible; for each term the two sources turn yellow and are circled, copies fly along an arc into the
+result, the term shows there in yellow and turns white as the next begins. The letters version colours the
+columns from the picture on (where each basis vector lands) and the columns move to become the matrix.
+
+Sources read as abstracts and summaries, not full texts: Jeung, Chandler and Sweller 1997 (with a spoken
+explanation, when visual search is high the picture helps only with indicators; when it is low they add
+nothing); Fiorella and Mayer 2016 (watching a diagram drawn beat seeing it already drawn only with the hand
+visible: without the hand d = -0.16, not significant). So: lower the search first, and keep a pointer at the
+writing tip. Leonard's habit of writing each step as he says it is the author's description, not measured.
+
+Proposed, not built (first item of "Open" in the handoff). Frames: `.tutor_cache/followable/ring-replay.png`.
