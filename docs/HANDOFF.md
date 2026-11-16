@@ -6,8 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-10-28 (public on GitHub as github.com/SohelDaniel/dan: README rewritten for readers, MIT licence,
-the audit worktrees removed, personal paths scrubbed from the reports).
+Last updated: 2026-11-16 (the follow-along audit, branch `followable-lessons`: subtitles in a caption band under the
+video frame, a plot keeps 60% of the stage, the picture lands before the next sentence, a font fallback for ᵀ, the
+interrupt freeze and a server crash fixed, the servers listen on this machine only; `reports/Follow-along audit
+2026-11-16.md`).
 
 ## 1. What it is
 
@@ -151,7 +153,16 @@ engine stays the only author of pixels.
 
 Layout per frame (`Engine::layout`): ranges, then the band of formulas, then the schema layout of bodies, then
 pointers and attachments, then easing, then labels. Drawing only reads the results, and the checker sees the same
-boxes. Stage `{40,66,1200,494}`, subtitles `{120,586,1040,100}`.
+boxes. The window is the video frame (1280x720) plus a caption band under it (`kCaptionBand`, 110 px: subtitles,
+the typing bar, the dictionary line), so 1280x830 in all, in snapshots and saved videos too. Stage
+`{40,66,1200,614}`, slider row at y 700. With a plot on stage the plot keeps at least 60% of the stage's height
+(`kPlotShare`, layout.cpp): a taller band of formulas has the whole stage drawn smaller instead.
+
+Timing between sentences (`Engine::update`): a sentence that changed a formula rests `kRest` (1 s); a line that
+changed the picture after the talk began holds the next sentence until the stage has been still for `kSettle`
+(0.6 s), for at most `kSettleMax` (1.6 s). A change that landed while the voice was still speaking holds nothing.
+The real voice already leaves about 0.56 s between sentences (0.37 s of silence at the end of each Inworld clip,
+0.15 s from the engine): muted runs (`--layout-report`, tests) have no such gap, so never read pacing off them.
 
 ## 5. How we work
 
@@ -176,6 +187,9 @@ code, no stubs left behind.
 
 - **Make skips rebuilds after `git stash`/`pop`** (same-second mtimes). Use `make -B` or `touch` the sources.
 - **Never rebuild `./tutor` while an eval is running**: the eval runs the binary, and a half-written one fails.
+- **Nor while the live tutor runs it.** Build and run the regressions in a copy: `git ls-files -co
+  --exclude-standard` rsynced to a scratch folder, `node_modules` linked in, `make` there (every test finds the
+  binary beside itself). `tools/audit-sessions.mjs --tutor BIN` replays the real chats with any build.
 - **Snapshots fail when the display sleeps.** `caffeinate -u -d -t 900 &` first.
 - **Never take full-screen screenshots** (one once caught a private window). Use `--snapshot`.
 - **`--snapshot` renders offscreen without high-DPI.** Anything about the drawing transform must also be checked in
@@ -193,6 +207,15 @@ code, no stubs left behind.
 - **3D:** labels, the placer and the checker all go through `Space::project`; never compute a 3D screen position
   any other way. The fit has a 0.96 margin; an exact fit fails tests on rounding.
 - `ANTHROPIC_API_KEY` in the environment makes `claude -p` bill the API; the server warns.
+- **The label font is several files** (`loadGlyphs`, rm/raymanim.cpp): each character comes from the first file
+  that has it, a later file scaled and shifted to the first one's capital H. Arial Unicode has no ᵀ (it drew as
+  "?": "x?Kx"); Arial does. A character no file has still draws as "?": add its Unicode block to `fontCodepoints`
+  only if some candidate file has it.
+- **The servers listen on 127.0.0.1 only** (chat 4747, playground 4748, MCP over HTTP 4749); Tailscale Funnel
+  reaches 4749 through the loopback. Over HTTP the MCP tools refuse `files` (`makeServer({ localFiles: false })`):
+  a remote caller naming a path would have any file on this Mac read and handed on.
+- **`interrupt()` and `skip()` end staggered animations too** (`a.delay = 0`): at dt 0 a delay never runs out, and
+  interrupt's loop to the end used to spin forever (the stage froze when the learner typed during a stagger).
 - **Subagents cost the user's weekly limit.** Eleven max-effort agents at once used up the Fable credits mid-run
   (2026-10-24) and the user had to stop the second wave. Launch few at a time, make them write notes to disk early,
   and say what a fan-out will cost before starting one.
@@ -255,15 +278,42 @@ Done and measured (details in `docs/history.md`):
   notes to print. First whole lecture: the Transformer paper, 8 parts, 35 min of lecture, 33-page notes; parts at
   xhigh took 27-37 min each (~7 min of build per lecture minute; ~4 at high), reviewer 3-4/5 on every kept part.
 
+- The follow-along audit (2026-11-16, branch `followable-lessons`, not merged to main): why lessons are harder to
+  follow than a 3Blue1Brown video, a second pass that corrected the first report, and the engine and server
+  changes it led to (the caption band, the plot's 60%, the picture landing before the next sentence, the font
+  fallback, the interrupt freeze, the server crash, loopback-only servers). On the last 12 real turns: samples
+  with an overlap 231 -> 62 of about 4,700, worst moment 82.9 -> 88.3 on average. `reports/Follow-along audit
+  2026-11-16.md`.
+
 The newest working session's notes are the last entry of `docs/history.md`.
 
 ## 9. Open
 
 Next candidates, roughly by value:
+- **The lesson's shape (from the follow-along audit).** Held back on purpose: the evidence does not support
+  "longer answers with a wrong first attempt" as a rule (the prompt's triggers for those moves already match it,
+  and added length alone gained nothing in Muller's study). What it supports testing: an opening sentence that
+  says why the question matters (the SoME 30-second criterion), and fewer ideas per answer rather than more
+  words; also formulas of at most two or three lines while a plot is on stage (replace a line instead of growing
+  the block). Test as two prompt variants on a handful of questions, rendered as videos the user watches side by
+  side: the judge scores frames and cannot see time. `reports/Follow-along audit 2026-11-16.md` §4.
+- **Subtitle style.** The user wants the subtitles (they stay, in the caption band). One study found word-by-word
+  highlighting distracting and of no benefit; a static phrase, or words that appear as they are spoken instead of
+  the whole sentence ahead of the voice, are the variants to try if reading still pulls the eye.
+- **Merge `followable-lessons`** once the user has watched it (`.tutor_cache/followable/before.mp4` and
+  `after.mp4` are the same lesson on both engines).
+- **From the code audit, not done:** no watchdog on a voice stream that stalls mid-sentence (the stage waits up to
+  curl's 120 s; read in tts.cpp, not reproduced); an interrupted answer is generated to its end before the next
+  question is sent, and the warm Claude is always discarded (`--effort undefined` at start-up, server.mjs); the
+  python sandbox is a deny-list (reads outside the home folder, memory and forked children are not limited);
+  `--record` paths and the chat title reach a shell string; model output could write `#!` control lines to the
+  stage's stdin; `chat/server.mjs` has no tests; commits b89c781 and ca4ffe6 still contain a home-folder path
+  (rewriting public history is the user's call).
 - **MCP tools, next:** the browser path works (Funnel enabled, the connector saved in claude.ai; the user is
   trying it). The desktop app is untried (`tutor mcp install`, quit and reopen the app). `show` with files from
   the desktop app or browser needs local paths (uploads aren't on disk). The HTTP server could also take the token
-  as a header (claude.ai offers "request headers") instead of in the URL.
+  as a header (claude.ai offers "request headers") instead of in the URL. Over HTTP `files` is now refused, so
+  `show` and `lecture` with files work from local sessions only.
 - **Lecture mode, next.** The first lecture (`chat/lectures/20261027-060748-attention`) is built; the user has not
   yet tried an aside or a check answer in the real window. Then: part 6 was built with the nan bug (below) and
   could be rebuilt (`--parts 6`, then `notes`); the reviewer gives the first clean draft 3 and the second rewrite
@@ -280,7 +330,8 @@ Next candidates, roughly by value:
   regression, look at frames, commit one at a time. The user agreed to the plan but has not seen each design: show
   them what each changes in the markup before merging the ones that change the language (D2, D6, D10, D11).
   Then the audit's tier 2-4 fixes (`merged findings.md` §3).
-- **3D view too small when formulas stack above it.** Give a space view more room, or put formulas beside it.
+- **3D view still modest when formulas stack above it.** It has more room now (a taller stage, the plot's 60%);
+  formulas beside a square plot instead of above it would give it the whole height.
 - **Tangent planes are drawn as big clipped sheets.** A local patch at the point would read better.
 - `flux` and `gradsurf` still stay flat though they need 3D.
 - Names crossing shapes' outlines in geometry and plots (the largest class of overlaps in real lessons, ~110).

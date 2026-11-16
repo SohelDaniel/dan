@@ -637,3 +637,51 @@ over the unchanged language section, which the prompt still slices out (verified
 Portfolio: `src/content/projects/dan.md` first (the others moved down one), a 32 s muted clip of
 `scripts/derivative.dan` from `--record` (webm/mp4/poster as the site's `media.sh` does it), five gallery frames,
 the "now" line and the About paragraph mention the tutor. `pnpm build` passes; pushed to `main`, which deploys.
+
+## 2026-11-16: the follow-along audit
+
+**Asked.** A read-only audit of the whole project, and why the lessons are harder to follow than a 3Blue1Brown
+video although the visuals and the words are right. Then: check every statement again, keep the subtitles but
+give them their own space under the video, and build the rest.
+
+**Found (first pass).** One real lesson replayed frame by frame, all 77 answers in 47 chats measured, seven
+3Blue1Brown transcripts measured the same way, a code audit and a literature search by two helpers. The picture
+was the smallest thing on stage (formulas 25% of the window, the surface 5%); a third of picture changes are cued
+with three or fewer words left; labels drew "x?Kx"; a typical answer is 139 words where Grant spends thousands on
+one topic. Code: an interrupt during a staggered animation froze the stage, one malformed each-line ended the
+server, the playground and the MCP HTTP server listened on every interface and the MCP tools read any path.
+
+**Corrected (second pass).** "Nothing rests on a picture, speech fills 90%" was wrong: it was read off muted
+timing. Measured on 1,149 cached clips, the real voice leaves about 0.56 s between sentences, close to Grant's
+0.62 s. The redundancy claim about subtitles was overstated (for second-language learners they help), two
+attributions to Grant were not found at the source, and "longer answers" is not supported by itself. Details and
+sources: `reports/Follow-along audit 2026-11-16.md`.
+
+**Built** (branch `followable-lessons`; each with a test that fails on the old engine):
+- the caption band: the window is the 1280x720 frame plus 110 px for subtitles, the typing bar and the dictionary
+  line; the stage is 614 px tall (was 494);
+- a plot keeps at least 60% of the stage under a band of formulas (was 40%);
+- the picture lands before the next sentence (`kSettle` 0.6 s of stillness, at most 1.6 s);
+- the label font takes each character from the first font file that has it (ᵀ from Arial);
+- `interrupt()` and `skip()` end staggered animations; a slip in an each-line no longer throws; the server logs an
+  unhandled rejection instead of exiting;
+- the servers listen on 127.0.0.1; the MCP tools refuse `files` over HTTP.
+
+**Measured.** Unit tests 101 of 101; `make check` 124 of 124; `make append` as before (152 identical, the 4 known
+artefacts); mean layout score over 52 scripts 97.5 -> 99.6 with the new placer (97.5 -> 97.3 with the old one),
+re-baselined on purpose: grid, pointers and descent dip lower at one half-second sample each, at the moments the
+old engine dipped too, and every final frame scores 100. The last 12 real turns, old engine against new
+(`tools/audit-sessions.mjs --tutor`): samples with an overlap 231 -> 62 of about 4,700; worst moment 82.9 -> 88.3
+on average; mean 98.4 -> 98.9; label flips 11 -> 6; one turn (20261024-195541/002) is slightly lower (mean 93.6 ->
+91.9) with fewer bad samples (88 -> 39). The replayed lesson is 272 s against 267 s. No learning outcome was
+measured: these are layout and timing numbers.
+
+**Tried and dropped.** A first version of the landing rule armed itself whenever more things were moving than a
+frame before: it caught the opening picture of a scene and held the second sentence. It now arms on the line that
+changes the picture, after the talk has begun. A blanket one-second rest after every picture change was not
+built: with the real voice it would have put a second of silence after half the sentences, three times Grant's
+share.
+
+**Not changed.** The prompt and the language. The lesson-shape proposal is in the open list with what would test
+it.
+
