@@ -2,6 +2,7 @@
 #include "rlgl.h"
 #include "../markup/viz/viz.hpp"
 #include <algorithm>
+#include <fcntl.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1175,6 +1176,9 @@ void Recorder::frame() {
                   w_, h_, fps_, path_.c_str());
     pipe_ = popen(cmd, "w");
     if (!pipe_) { path_.clear(); UnloadImage(img); return; }
+    // ours alone: a helper started later (the formula typesetter, on a lesson's first formula) would inherit the
+    // pipe's writing end, ffmpeg would never see it close, and stop() would wait for ffmpeg forever
+    fcntl(fileno(pipe_), F_SETFD, FD_CLOEXEC);
   }
   if (img.width == w_ && img.height == h_) fwrite(img.data, 4, (size_t)w_ * h_, pipe_);
   UnloadImage(img);

@@ -214,6 +214,10 @@ code, no stubs left behind.
 - **The servers listen on 127.0.0.1 only** (chat 4747, playground 4748, MCP over HTTP 4749); Tailscale Funnel
   reaches 4749 through the loopback. Over HTTP the MCP tools refuse `files` (`makeServer({ localFiles: false })`):
   a remote caller naming a path would have any file on this Mac read and handed on.
+- **A child started while a video records must not inherit the recorder's pipe.** The formula typesetter is
+  spawned on a lesson's first formula; when that came after the first frame it held the writing end of ffmpeg's
+  input, ffmpeg never saw it close, and `Recorder::stop()` waited forever (Save video never finished: one hung
+  2.5 hours on 2026-11-16). The pipe is close-on-exec now; any new `popen`/spawn near a recording needs the same.
 - **`interrupt()` and `skip()` end staggered animations too** (`a.delay = 0`): at dt 0 a delay never runs out, and
   interrupt's loop to the end used to spin forever (the stage froze when the learner typed during a stagger).
 - **Subagents cost the user's weekly limit.** Eleven max-effort agents at once used up the Fable credits mid-run
@@ -300,6 +304,12 @@ Next candidates, roughly by value:
 - **Subtitle style.** The user wants the subtitles (they stay, in the caption band). One study found word-by-word
   highlighting distracting and of no benefit; a static phrase, or words that appear as they are spoken instead of
   the whole sentence ahead of the voice, are the variants to try if reading still pulls the eye.
+- **The lesson-shape A/B is waiting on the user's watching.** `tools/eval/variants/follow.md` (the prompt plus
+  "Following along": say why first; one idea and stay on it; the picture leads) met every pre-registered bar on
+  four questions (`reports/Lesson shape A-B preregistration.md`). The blind pairs are in
+  `.tutor_cache/followable/ab/` (x/y, `key.txt` beside them). Adopt only if the user prefers the variant in 3 of 4:
+  then copy the eleven lines into `chat/prompt.md`, run `node tests/toolbox.mjs`, and look at the two extra
+  `binding:` lints it drew on pd and integral.
 - **Merge `followable-lessons`** once the user has watched it (`.tutor_cache/followable/before.mp4` and
   `after.mp4` are the same lesson on both engines).
 - **From the code audit, not done:** no watchdog on a voice stream that stalls mid-sentence (the stage waits up to

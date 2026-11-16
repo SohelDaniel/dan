@@ -687,3 +687,18 @@ share.
 **Not changed.** The prompt and the language. The lesson-shape proposal is in the open list with what would test
 it.
 
+**Later the same day: the lesson-shape A/B, and a video save that never finished.** The user said to run the
+experiment. A variant prompt (eleven lines added to `chat/prompt.md`: say why first; one idea and stay on it; the
+picture leads, at most two formula lines over a plot), four questions, opus at high effort, one run per arm, the
+bar written and committed before generating (`reports/Lesson shape A-B preregistration.md`). Measured, control
+against variant: first sentence gives a reason to watch 0 of 4 -> 4 of 4; most formula lines over a plot 4 / 4 / 1
+-> 2 / 1 / 1; words 723 -> 654; Say lines 46 -> 35; check 4 of 4 both; layout 99.3 -> 99.8; binding lints 10 -> 14.
+No row vetoes; the variant got shorter, not longer (it offers the second idea instead of teaching it). The pairs
+were rendered as narrated videos named x and y at random for the user to watch blind; their verdict is open.
+
+Rendering them found a bug that was there before: the sixth video hung for 2.5 hours at 0% CPU. `sample` showed
+the main thread in `Recorder::stop()`, and `lsof` showed the formula typesetter holding the writing end of
+ffmpeg's input pipe: it had been spawned after the first frame (that lesson's first formula arrives on a cue), so
+ffmpeg never saw end of input. The pipe is close-on-exec now; the same lesson records in 22 s with the fix. The
+fix is committed but the live tutor was not restarted a second time (the user was using it).
+
