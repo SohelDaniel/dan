@@ -31,6 +31,11 @@
 
 namespace mk {
 
+// The window is the video frame (rm::W x rm::H: title, stage, sliders) with a caption band under it. The
+// subtitles, the typing bar and the dictionary line live in the band, so the picture never gives them room.
+constexpr int kCaptionBand = 110;
+constexpr int kWindowH = rm::H + kCaptionBand;
+
 inline bool isAxes(const std::string &schema) { return schema == "axes" || schema == "plane"; }
 // a 3D world, z up (space.cpp): projected through one mapping, drawn as 2D strokes and triangles by depth
 inline bool isSpace(const std::string &schema) { return schema == "space"; }
@@ -442,6 +447,7 @@ private:
   bool worldExtent(const Mark &m, float &x0, float &x1, float &y0, float &y1);
   std::vector<double> listNums(const Mark &m, const std::string &key);
   float opacityOf(const Obj &o);
+  void drawCaptionBand();
   void drawSubtitle();
   // ---- what the learner sets (controls.cpp)
   struct Control { std::string id, name; double value = 0, lo = 0, hi = 1; float width = 0; Rectangle track{}; };
@@ -501,6 +507,14 @@ private:
   static constexpr float kRest = 1.0f;
   float quiet_ = 0;            // seconds with nothing moving and no voice (an explicit wait counts)
   bool restDue_ = false;       // a formula changed since the last sentence started
+  // the picture lands before the next sentence: when a line changed the picture during a sentence (or right
+  // after it), the next one waits until the stage has been still for kSettle (3Blue1Brown's median gap between
+  // sentences is 0.62 s; research_notes/Pacing/), for at most kSettleMax (an entrance and its beat). A change
+  // that landed while the voice was still speaking holds nothing
+  static constexpr float kSettle = 0.6f, kSettleMax = 1.6f;
+  float still_ = 0;            // seconds since anything last arrived or moved (the voice, pulses and waits aside)
+  float settleHeld_ = 0;       // how long the next sentence has been held for the picture
+  bool settleDue_ = false;     // a line changed the picture since the last sentence started
   bool anySay_ = false;        // a sentence has been spoken in this scene (set-up formulas before the first need no rest)
   bool readbackPrinted_ = false;
   bool idleSent_ = false;

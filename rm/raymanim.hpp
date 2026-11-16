@@ -65,6 +65,7 @@ RateFunc rateByName(const std::string &name); // unknown -> smooth
 // ---------------------------------------------------------------- text
 void initFonts(const char *preferred = nullptr); // call after InitWindow
 void initFontMetrics(const char *preferred = nullptr); // no window needed: exact text sizes for headless runs
+bool glyphKnown(int codepoint);                 // some font file we load draws it (else it shows as "?")
 Vector2 measureMetrics(const std::string &s, float size);  // the headless measure (to compare with the GPU font)
 bool fontsReady();
 Vector2 measure(const std::string &s, float size);

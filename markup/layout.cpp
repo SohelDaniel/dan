@@ -16,7 +16,10 @@ namespace mk {
 
 using namespace rm;
 
-static const Rectangle kStage{40, 66, 1200, 494};
+static const Rectangle kStage{40, 66, 1200, 614}; // the video frame under the title, down to the slider row
+// formulas above a plot are its caption: the plot keeps at least this share of the stage's height (3Blue1Brown's
+// axes take 50 to 75% of the frame, docs/3b1b-habits.md; this is 51% of ours)
+static const float kPlotShare = 0.6f;
 
 std::string Engine::schemaNow() const { return schema_ != "auto" ? schema_ : autoSchema_; }
 bool Engine::inDataView(const Mark &m) const { return views_.empty() || (!curData_.empty() && dataViewOf(m) == curData_); }
@@ -637,18 +640,19 @@ Rectangle Engine::layoutBand(const std::string &s, bool alone, float dt) {
     m->positioned = true;
     y += above + h + annotationRoom(*m) + 14;
   }
-  // the picture below the band moves with it, eased (a new formula never snaps a plot aside). A plot keeps
-  // at least 40% of the stage, and the band never spills onto it: a taller band has the whole stage drawn
-  // smaller (fitStage, bandFit), as anything else that runs past the bottom does. The room it needs only
-  // grows within a scene (blocks flowed into rows on the larger stage must not let it grow back and re-wrap them)
+  // the picture below the band moves with it, eased (a new formula never snaps a plot aside). The picture
+  // leads: a plot keeps at least kPlotShare of the stage, and the band never spills onto it: a taller band has
+  // the whole stage drawn smaller (fitStage, bandFit), as anything else that runs past the bottom does. The room
+  // it needs only grows within a scene (blocks flowed into rows on the larger stage must not let it grow back
+  // and re-wrap them)
   bandNeed_ = std::max(bandNeed_, total > 0 && !alone ? total + 6 : 0.f);
-  float want = plotOnStage() ? std::min(bandNeed_, S.height * 0.6f) : bandNeed_;
+  float want = plotOnStage() ? std::min(bandNeed_, S.height * (1 - kPlotShare)) : bandNeed_;
   bandH_ = opt_.instant || bandH_ < 0 ? want : smoothApproach(bandH_, want, dt, 9);
   // room first, then the newcomer: a block arriving in a growing band waits for it (and for the stage to shrink)
   if (bandH_ < want - 4 || bandNeed_ > want + 4)
     for (Mark *m : arriving) m->appear = 0;
   stage.y += bandH_;
-  stage.height = std::max(S.height - bandH_, S.height * 0.4f);
+  stage.height = std::max(S.height - bandH_, S.height * kPlotShare);
   return stage;
 }
 
@@ -658,12 +662,12 @@ bool Engine::plotOnStage() const {
   return std::any_of(views_.begin(), views_.end(), [](const View &v) { return isAxes(v.schema) || isSpace(v.schema); });
 }
 
-// the largest scale at which the band fits above a plot's 40% (a plot is never drawn larger than 1, nor anything
-// smaller than 0.6, as fitStage); no limit with no plot on stage
+// the largest scale at which the band fits above a plot's share (a plot is never drawn larger than 1, nor
+// anything smaller than 0.6, as fitStage); no limit with no plot on stage
 float Engine::bandFit() const {
   if (!plotOnStage()) return std::numeric_limits<float>::infinity();
   if (bandNeed_ <= 0) return 1;
-  return std::clamp(0.6f * kStage.height / bandNeed_, 0.6f, 1.f);
+  return std::clamp((1 - kPlotShare) * kStage.height / bandNeed_, 0.6f, 1.f);
 }
 
 // on a plot, a block with x= y= sits at its data point instead

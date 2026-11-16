@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace rm {
 
@@ -120,6 +121,7 @@ static std::vector<int> fontCodepoints() {
   static const std::pair<int, int> blocks[] = {
       {0x20, 0x7E},     {0xA0, 0x17F},    // ASCII, Latin-1, Latin Extended-A
       {0x370, 0x3FF},                     // Greek
+      {0x1D00, 0x1DBF},                   // small raised and lowered letters (xᵀ, aᵢ)
       {0x2000, 0x206F}, {0x2070, 0x209F}, // punctuation, super- and subscripts
       {0x20A0, 0x20BF}, {0x2100, 0x218F}, // currency, letterlike symbols, number forms
       {0x2190, 0x21FF}, {0x2200, 0x22FF}, // arrows, mathematical operators
@@ -147,27 +149,69 @@ struct Metrics {
 };
 static Metrics gMetrics, gMonoMetrics;
 
-static bool loadMetrics(const char *path, const std::vector<int> &cps, Metrics &m) {
-  if (!path || !FileExists(path)) return false;
-  int size = 0, count = 0;
-  unsigned char *data = LoadFileData(path, &size);
-  if (!data) return false;
-  GlyphInfo *g = LoadFontData(data, size, 64, cps.data(), (int)cps.size(), FONT_DEFAULT, &count);
-  UnloadFileData(data);
-  if (!g || count == 0) return false;
-  for (int i = 0; i < count; i++)
-    m.adv[g[i].value] = g[i].advanceX > 0 ? (float)g[i].advanceX : (float)(g[i].image.width + g[i].offsetX);
+// One set of glyphs (at 64 px) from several font files: each codepoint from the first file that has it. No
+// face covers everything an explanation writes (Arial Unicode has ℝ and ⇌ but no ᵀ; Arial has ᵀ), and what
+// none has is drawn as "?". A later file is scaled and shifted so its capital H matches the first one's:
+// mixed in one word, the letters keep one size and one line.
+static std::vector<GlyphInfo> loadGlyphs(const std::vector<const char *> &files, std::vector<int> want) {
+  std::vector<GlyphInfo> out;
+  float refH = 0, refTop = 0; // the first face's capital H: height and top
+  for (const char *file : files) {
+    if (want.empty()) break;
+    if (!file || !FileExists(file)) continue;
+    int bytes = 0;
+    unsigned char *data = LoadFileData(file, &bytes);
+    if (!data) continue;
+    auto capital = [&](int size, float &h, float &top) {
+      int cp = 'H', n = 0;
+      GlyphInfo *g = LoadFontData(data, bytes, size, &cp, 1, FONT_DEFAULT, &n);
+      bool ok = g && n == 1 && g[0].image.height > 0;
+      if (ok) { h = (float)g[0].image.height; top = (float)g[0].offsetY; }
+      if (g) UnloadFontData(g, n);
+      return ok;
+    };
+    int size = 64, shift = 0;
+    float h = 0, top = 0;
+    if (refH <= 0) capital(64, refH, refTop);
+    else if (capital(64, h, top)) {
+      size = std::max(8, (int)std::lround(64 * refH / h));
+      if (capital(size, h, top)) shift = (int)std::lround(refTop - top);
+    }
+    int count = 0;
+    GlyphInfo *g = LoadFontData(data, bytes, size, want.data(), (int)want.size(), FONT_DEFAULT, &count);
+    UnloadFileData(data);
+    if (!g) continue;
+    std::unordered_set<int> got;
+    for (int i = 0; i < count; i++) {
+      g[i].offsetY += shift;
+      out.push_back(g[i]); // its image goes with it
+      got.insert(g[i].value);
+    }
+    MemFree(g);
+    std::erase_if(want, [&](int c) { return got.count(c) > 0; });
+  }
+  return out;
+}
+
+static bool loadMetrics(const std::vector<const char *> &files, const std::vector<int> &cps, Metrics &m) {
+  std::vector<GlyphInfo> g = loadGlyphs(files, cps);
+  if (g.empty()) return false;
+  for (auto &k : g) {
+    m.adv[k.value] = k.advanceX > 0 ? (float)k.advanceX : (float)(k.image.width + k.offsetX);
+    UnloadImage(k.image);
+  }
   if (m.adv.count('?')) m.fallback = m.adv['?'];
-  UnloadFontData(g, count);
   m.ready = true;
   return true;
 }
 
 void initFontMetrics(const char *preferred) {
   auto cps = fontCodepoints();
-  for (const char *c : fontCandidates(preferred)) if (loadMetrics(c, cps, gMetrics)) break;
-  for (const char *c : kMonoFonts) if (loadMetrics(c, cps, gMonoMetrics)) break;
+  loadMetrics(fontCandidates(preferred), cps, gMetrics);
+  for (const char *c : kMonoFonts) if (loadMetrics({c}, cps, gMonoMetrics)) break;
 }
+
+bool glyphKnown(int codepoint) { return gMetrics.adv.count(codepoint) > 0; }
 
 // MeasureTextEx, from metrics (same rules: widest line, spacing per character of the longest line)
 static Vector2 measureWith(const Metrics &m, const std::string &s, float size, float spacing) {
@@ -191,20 +235,32 @@ Vector2 measureMetrics(const std::string &s, float size) {
   return gMetrics.ready ? measureWith(gMetrics, s, size, spacingFor(size)) : Vector2{0, 0};
 }
 
+// the glyphs as one font: packed into an atlas the way LoadFontEx packs a single file's
+static bool fontFrom(std::vector<GlyphInfo> glyphs, Font &font) {
+  if (glyphs.empty()) return false;
+  font = Font{};
+  font.baseSize = 64;
+  font.glyphCount = (int)glyphs.size();
+  font.glyphPadding = 4;
+  font.glyphs = (GlyphInfo *)MemAlloc((unsigned int)(sizeof(GlyphInfo) * glyphs.size()));
+  std::copy(glyphs.begin(), glyphs.end(), font.glyphs);
+  Image atlas = GenImageFontAtlas(font.glyphs, &font.recs, font.glyphCount, font.baseSize, font.glyphPadding, 0);
+  font.texture = LoadTextureFromImage(atlas);
+  for (int i = 0; i < font.glyphCount; i++) { // each glyph's own image in the atlas's format, as raylib keeps it
+    UnloadImage(font.glyphs[i].image);
+    font.glyphs[i].image = ImageFromImage(atlas, font.recs[i]);
+  }
+  UnloadImage(atlas);
+  return font.texture.id != 0;
+}
+
 void initFonts(const char *preferred) {
   std::vector<int> cps = fontCodepoints();
   initMono(cps);
-  for (const char *c : fontCandidates(preferred)) {
-    if (!c || !FileExists(c)) continue;
-    gFont = LoadFontEx(c, 64, cps.data(), (int)cps.size());
-    if (gFont.texture.id != 0 && gFont.glyphCount > 0) {
-      GenTextureMipmaps(&gFont.texture);
-      SetTextureFilter(gFont.texture, TEXTURE_FILTER_TRILINEAR);
-      gFontReady = true;
-      return;
-    }
-  }
-  gFont = GetFontDefault();
+  if (fontFrom(loadGlyphs(fontCandidates(preferred), cps), gFont)) {
+    GenTextureMipmaps(&gFont.texture);
+    SetTextureFilter(gFont.texture, TEXTURE_FILTER_TRILINEAR);
+  } else gFont = GetFontDefault();
   gFontReady = true;
 }
 

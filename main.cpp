@@ -235,7 +235,7 @@ int main(int argc, char **argv) {
     wakeDisplay(); // a sleeping display gives no GL context, and the hidden window would crash
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(rm::W, rm::H, "tutor snapshot");
+    InitWindow(rm::W, mk::kWindowH, "tutor snapshot");
     if (!IsWindowReady()) {
       std::fprintf(stderr, "snapshot: no window (is the display asleep?)\n");
       return 2;
@@ -246,7 +246,7 @@ int main(int argc, char **argv) {
     opt.quiet = true;
     mk::Engine eng(opt);
     eng.load(path);
-    RenderTexture2D rt = LoadRenderTexture(rm::W, rm::H);
+    RenderTexture2D rt = LoadRenderTexture(rm::W, mk::kWindowH);
     std::vector<std::string> times;
     for (size_t s = 0, e; s <= at.size(); s = e + 1) {
       e = at.find(',', s);
@@ -299,7 +299,7 @@ int main(int argc, char **argv) {
   SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (live || !record.empty() ? 0 : FLAG_VSYNC_HINT));
   if (live) keepAwake();
   SetTraceLogLevel(LOG_WARNING);
-  InitWindow(rm::W, rm::H, ("tutor — " + path).c_str());
+  InitWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
   if (windowX >= 0 && windowY >= 0) SetWindowPosition(windowX, windowY);
   SetTargetFPS(record.empty() ? 60 : 0);
   SetExitKey(live ? KEY_NULL : KEY_ESCAPE); // live: Esc cancels typing, it doesn't close the stage
@@ -507,10 +507,11 @@ int main(int argc, char **argv) {
       std::string label = "part " + std::to_string(partNow) + " of " + std::to_string(eng.partSteps().size()) + "  ·  shift ← → for the others";
       text(label, {W - 24.f, 20}, 15, fade(col::muted, std::min(1.f, (4 - partT) / 0.8f)), 1, 0);
     }
-    if (live) {
+    if (live) { // the learner's side of the talk, in the caption band
       using namespace rm;
+      const float band = H;
       if (typing) { // the prompt bar
-        Rectangle bar{170, 630, 940, 50};
+        Rectangle bar{170, band + 22, 940, 50};
         roundedBox(bar, 14, 2, col::blue, fade(col::bg, 0.96f));
         std::string shown = typed;
         while (measure(shown, 24).x > bar.width - 60 && !shown.empty()) shown.erase(0, 1);
@@ -520,14 +521,14 @@ int main(int argc, char **argv) {
         text("Enter to ask  ·  start with ? to ask about this moment  ·  Esc to cancel", {bar.x + bar.width, bar.y + bar.height + 8}, 14,
              col::muted, 1, 0);
       } else if (uiState == "thinking") { // your question, and a breathing dot while the answer is on its way
-        if (!echo.empty()) text("\u201c" + echo + "\u201d", {W / 2.f, 600}, 22, fade(col::muted, 0.9f), 0.5f, 0.5f);
+        if (!echo.empty()) text("\u201c" + echo + "\u201d", {W / 2.f, band + 28}, 22, fade(col::muted, 0.9f), 0.5f, 0.5f);
         for (int i = 0; i < 3; i++) {
           float p = 0.5f + 0.5f * std::sin(uiT * 5 - i * 0.7f);
-          DrawCircleV({W / 2.f - 18 + i * 18.f, 640}, 4 + 2 * p, fade(col::blue, 0.35f + 0.65f * p));
+          DrawCircleV({W / 2.f - 18 + i * 18.f, band + 64}, 4 + 2 * p, fade(col::blue, 0.35f + 0.65f * p));
         }
       } else if (uiState == "listening") { // a check question was asked: your turn
         float p = 0.5f + 0.5f * std::sin(uiT * 2.5f);
-        textBg("your turn  ·  just start typing", {W / 2.f, 652}, 17, fade(col::fg, 0.7f + 0.3f * p),
+        textBg("your turn  ·  just start typing", {W / 2.f, band + 86}, 17, fade(col::fg, 0.7f + 0.3f * p),
                fade(col::blue, 0.25f), 0.5f, 0.5f, 10);
       }
     }

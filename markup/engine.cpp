@@ -524,6 +524,8 @@ void Engine::reset() {
   idleSent_ = false;
   quiet_ = 0;
   restDue_ = false;
+  still_ = settleHeld_ = 0;
+  settleDue_ = false;
   anySay_ = false;
   timeline.clear();
   emit("reset");
@@ -572,11 +574,13 @@ void Engine::interrupt() {
       const Value *cur = o ? findProp(o->props, a.prop) : nullptr;
       recordSet(a.id, a.prop, cur ? *cur : Value::number(a.from), a.finalVal);
     }
+    a.delay = 0; // one still waiting its turn in a stagger ends too: at dt 0 its delay would never run out
     a.t = a.dur + 1;
   }
   tickActives(0);
   while (!finished()) update(0);
   opt_.instant = was;
+  settleDue_ = false; // everything is in place: the next beat starts at once
   for (auto &id : order_) if (Obj *o = find(id)) o->appear = 1;
   readbackPrinted_ = false;
 }
@@ -1067,6 +1071,10 @@ void Engine::execStep(size_t idx) {
 
 void Engine::execLine(const Line &ln) {
   if (opt_.verbose) std::fprintf(stderr, "[%6.2fs] line %d: %s\n", clock_, ln.lineNo, ln.raw.c_str());
+  // a line that changes the picture once the talk has begun: the next sentence waits for it to land (update)
+  if (anySay_ && (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::GROUP || ln.verb == Verb::MORPH ||
+                  ln.verb == Verb::SCENE || ln.verb == Verb::CAMERA || ln.verb == Verb::SEND))
+    settleDue_ = true;
   switch (ln.verb) {
   case Verb::MARK: doMark(ln); break;
   case Verb::LINK: doLink(ln); break;
@@ -1723,10 +1731,12 @@ void Engine::skip() {
       const Value *cur = o ? findProp(o->props, a.prop) : nullptr;
       recordSet(a.id, a.prop, cur ? *cur : Value::number(a.from), a.finalVal);
     }
+    a.delay = 0;
     a.t = a.dur + 1;
   }
   tickActives(0);
-  for (auto &id : order_) if (Obj *o = find(id)) o->appear = 1;
+  for (auto &id : order_) if (Obj *o = find(id)) { o->appear = 1; o->enterIn = 0; }
+  still_ = kSettle; // skipped ahead: nothing to wait for
 }
 
 void Engine::resume() { waitingPause_ = false; }
@@ -1748,6 +1758,7 @@ void Engine::seekStep(size_t step) {
   opt_.instant = was;
   say_.lingering = 0;
   for (auto &id : order_) if (Obj *o = find(id)) o->appear = 1;
+  settleDue_ = restDue_ = false; // the stage is as it was at that step: nothing to wait for
   readbackPrinted_ = false;
 }
 
@@ -1828,6 +1839,16 @@ void Engine::update(float dt) {
         break;
       }
     }
+    if (next.hook.empty() && next.main.verb == Verb::SAY && settleDue_ && !opt_.instant) {
+      // the picture changed during the last sentence: it lands, and is seen for a moment, before the next begins
+      if (still_ < kSettle && settleHeld_ < kSettleMax) {
+        settleHeld_ += dt;
+        say_.lingering = std::max(say_.lingering, 0.7f); // the words stay readable meanwhile
+        break;
+      }
+      settleDue_ = false;
+      settleHeld_ = 0;
+    }
     size_t idx = cursor_++;
     if (!script_.steps[idx].hook.empty()) continue; // armed: runs when the voice reaches |hook|
     execStep(idx);
@@ -1838,6 +1859,14 @@ void Engine::update(float dt) {
   bool moving = say_.active;
   for (auto &a : actives_) if (a.kind != Active::WAIT) moving = true;
   quiet_ = moving ? 0 : quiet_ + dt;
+  // still: nothing arriving or moving. A value easing or travelling, the camera, a thing fading in all count
+  // (one held back for room, at appear 0, is not on its way yet); the voice, a pulse and a wait don't
+  bool changing = false;
+  for (auto &a : actives_)
+    if (a.kind == Active::NUM || a.kind == Active::STR || a.kind == Active::FLIGHT || a.kind == Active::CAM || a.kind == Active::CLEAR) changing = true;
+  for (auto &id : order_)
+    if (Obj *o = find(id); o && (o->enterIn > 0 || (o->appear > 0 && o->appear < 1))) changing = true;
+  still_ = changing ? 0 : still_ + dt;
   captionT_ += dt;
   // the name heads the empty stage; when the first thing arrives it goes to the corner (0.6 s)
   if (headline_ < 1 && (opt_.instant || !stageEmpty())) headline_ = opt_.instant ? 1 : std::min(1.f, headline_ + dt / 0.6f);

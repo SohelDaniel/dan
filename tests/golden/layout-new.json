@@ -18,9 +18,9 @@
   "maxOverlaps": 0
  },
  "chat/examples/heart.dan": {
-  "mean": 98.7,
-  "worst": 68.2,
-  "final": 100,
+  "mean": 98.2,
+  "worst": 74.5,
+  "final": 98,
   "maxOverlaps": 3
  },
  "chat/exemplars/bsearch.dan": {
@@ -43,14 +43,14 @@
  },
  "chat/exemplars/descent.dan": {
   "mean": 99.8,
-  "worst": 86.4,
+  "worst": 90.9,
   "final": 100,
   "maxOverlaps": 1
  },
  "chat/exemplars/heart.dan": {
-  "mean": 98.7,
-  "worst": 68.2,
-  "final": 100,
+  "mean": 98.2,
+  "worst": 74.5,
+  "final": 98,
   "maxOverlaps": 3
  },
  "chat/exemplars/median.dan": {
@@ -114,7 +114,7 @@
   "maxOverlaps": 0
  },
  "scripts/compound.dan": {
-  "mean": 99.5,
+  "mean": 100,
   "worst": 97,
   "final": 100,
   "maxOverlaps": 1
@@ -126,14 +126,14 @@
   "maxOverlaps": 0
  },
  "scripts/derivative.dan": {
-  "mean": 99.2,
-  "worst": 58.5,
+  "mean": 100,
+  "worst": 97.6,
   "final": 100,
-  "maxOverlaps": 5
+  "maxOverlaps": 1
  },
  "scripts/descent.dan": {
-  "mean": 99.9,
-  "worst": 97.2,
+  "mean": 99.5,
+  "worst": 82.8,
   "final": 100,
   "maxOverlaps": 1
  },
@@ -150,10 +150,10 @@
   "maxOverlaps": 0
  },
  "scripts/grid.dan": {
-  "mean": 99.6,
-  "worst": 92.8,
+  "mean": 98.1,
+  "worst": 61.5,
   "final": 100,
-  "maxOverlaps": 1
+  "maxOverlaps": 2
  },
  "scripts/hide.dan": {
   "mean": 100,
@@ -204,10 +204,10 @@
   "maxOverlaps": 1
  },
  "scripts/pointers.dan": {
-  "mean": 100,
-  "worst": 99.3,
+  "mean": 99.8,
+  "worst": 92.8,
   "final": 100,
-  "maxOverlaps": 1
+  "maxOverlaps": 3
  },
  "scripts/recursion.dan": {
   "mean": 100,
@@ -228,14 +228,14 @@
   "maxOverlaps": 0
  },
  "scripts/showcase.dan": {
-  "mean": 99.5,
-  "worst": 80,
+  "mean": 99.6,
+  "worst": 70,
   "final": 100,
   "maxOverlaps": 1
  },
  "scripts/space-cross.dan": {
   "mean": 99.9,
-  "worst": 96.5,
+  "worst": 97.5,
   "final": 100,
   "maxOverlaps": 1
  },
@@ -246,7 +246,7 @@
   "maxOverlaps": 0
  },
  "scripts/space-downhill.dan": {
-  "mean": 95.3,
+  "mean": 95.5,
   "worst": 90.6,
   "final": 100,
   "maxOverlaps": 3

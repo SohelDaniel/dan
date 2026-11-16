@@ -8,7 +8,7 @@
 namespace mk {
 using namespace rm;
 
-static const float kTrackW = 150, kRowY = 572;
+static const float kTrackW = 150, kRowY = 700; // the row under the stage, inside the video frame
 
 bool Engine::learnerSets(const Mark &m) {
   const Value *s = findProp(m.props, "set");
@@ -25,7 +25,7 @@ static void rangeOf(const Mark &m, double value, double &lo, double &hi) {
   if (hi <= lo) hi = lo + 1;
 }
 
-// one row, centred between the stage and the subtitles: name, track, value
+// one row, centred under the stage: name, track, value
 std::vector<Engine::Control> Engine::controls() {
   std::vector<Control> out;
   float total = 0;

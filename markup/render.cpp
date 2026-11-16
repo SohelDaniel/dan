@@ -755,14 +755,14 @@ void Engine::drawSubtitle() {
     lines.back().push_back(i);
     w += ww + space;
   }
-  // at most two lines, in their reserved zone: a long sentence pages along with the voice
+  // at most two lines, in the caption band: a long sentence pages along with the voice
   size_t first = 0;
   if (lines.size() > 2) {
     size_t at = 0, said = say_.active ? say_.nextWord : say_.words.size();
     for (size_t k = 0; k < lines.size(); k++) if (!lines[k].empty() && lines[k].front() < std::max<size_t>(said, 1)) at = k;
     first = std::min(at - at % 2, lines.size() - 2);
   }
-  float y = 592;
+  float y = H + 14;
   for (size_t li = first; li < lines.size() && li < first + 2; li++) {
     auto &L = lines[li];
     float lw = 0;
@@ -783,16 +783,22 @@ void Engine::drawSubtitle() {
   }
 }
 
+// the strip under the video frame: a shade darker than the stage, with a hairline where the frame ends
+void Engine::drawCaptionBand() {
+  DrawRectangle(0, H, W, kCaptionBand, lerpColor(col::bg, BLACK, 0.3f));
+  DrawRectangle(0, H, W, 1, fade(col::muted, 0.3f));
+}
+
 void Engine::drawHud() {
   if (showDict_ && !caption_.empty()) {
     float a = captionT_ < 0.3f ? captionT_ / 0.3f : captionT_ > 8 ? 0.45f : 1.f;
-    text("dictionary  " + caption_, {W / 2.f, 694}, 16, fade(col::muted, a), 0.5f, 0.5f);
+    text("dictionary  " + caption_, {W / 2.f, H + 92.f}, 16, fade(col::muted, a), 0.5f, 0.5f);
   }
   if (opt_.recording) return; // a video shows the lesson, not the window's keys or its progress bar
   text("space pause   → skip   R restart   D dictionary   S screenshot", {W - 14.f, 12}, 14, fade(col::muted, 0.7f), 1, 0);
   // progress
   float p = script_.steps.empty() ? 1.f : (float)cursor_ / script_.steps.size();
-  DrawRectangle(0, H - 3, (int)(W * p), 3, fade(col::blue, 0.6f));
+  DrawRectangle(0, kWindowH - 3, (int)(W * p), 3, fade(col::blue, 0.6f));
   if (paused_) textBg("paused", {W / 2.f, 40}, 22, col::fg, fade(col::grid, 0.9f));
   else if (waitingPause_) textBg("press → to continue", {W / 2.f, 40}, 20, col::fg, fade(col::grid, 0.9f));
 }
@@ -845,7 +851,7 @@ void Engine::draw() {
     text(title_, lerp(Vector2{(float)W / 2, (float)H * 0.42f}, Vector2{24, 14}, k), 62 + (24 - 62) * k,
          lerpColor(col::fg, col::muted, k), 0.5f * (1 - k), 0.5f * (1 - k));
   }
-  // the stage, scaled when the scene outgrew it; title, subtitles and hints stay at screen size
+  // the stage, scaled when the scene outgrew it; title, hints and the caption band stay at screen size
   Rectangle S = stageRect();
   Vector2 c{S.x + S.width / 2, S.y + S.height / 2}; // the stage's centre is the same at every scale
   // multiplied into the current matrix, not replacing it (BeginMode2D would drop the high-DPI scaling
@@ -940,6 +946,7 @@ void Engine::draw() {
   drawFlights();
   drawInfo();
   rlPopMatrix();
+  drawCaptionBand(); // over anything a zoomed stage drew past the frame's bottom edge
   drawSubtitle();
   drawControls();
   drawHud();

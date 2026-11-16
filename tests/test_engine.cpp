@@ -108,8 +108,8 @@ TEST_CASE("the learner's slider sets the param it belongs to, and a morph in fli
   Engine e(instant());
   played(e, "mark k param value=1 range=[0,2] label=\"k\" set=learner\n");
   // press left of the track and sweep right: the drag starts on the track and ends at the top of the range
-  for (float x = 0; x < 1280; x += 4) e.pointer({x, 572}, true);
-  e.pointer({1279, 572}, false);
+  for (float x = 0; x < 1280; x += 4) e.pointer({x, 700}, true);
+  e.pointer({1279, 700}, false);
   CHECK(e.readback(false).find("value=2") != std::string::npos);
 }
 
@@ -175,8 +175,8 @@ TEST_CASE("after the learner drags a slider, {k} says the value they set") {
   o.quiet = true;
   Engine e(o);
   played(e, "mark k param value=1 range=[0,2] label=\"k\" set=learner\n");
-  for (float x = 0; x < 1280; x += 4) e.pointer({x, 572}, true);
-  e.pointer({1279, 572}, false);
+  for (float x = 0; x < 1280; x += 4) e.pointer({x, 700}, true);
+  e.pointer({1279, 700}, false);
   REQUIRE(e.appendText("Say: \"Now k is {k}.\"\n"));
   CHECK(e.spokenLines() == std::vector<std::string>{"Now k is 2."});
 }
@@ -907,4 +907,74 @@ TEST_CASE("back a sentence: restart the one playing, or go to the one before whe
   e.update(1.f / 30);
   CHECK(e.sayingNow().find("First a sits") != std::string::npos);
   CHECK(e.readback(false).find("v=2") != std::string::npos);
+}
+
+// ---- the picture leads (2026-11-16): room, landing, and an interrupt that always ends
+
+TEST_CASE("under a tall block a plot keeps most of the stage: the stage is drawn smaller, the plot is not squeezed") {
+  Engine e(instant());
+  played(e, "schema plane x=[-2,2] y=[-2,2]\n"
+            "mark src code text=\"a;\\nb;\\nc;\\nd;\\ne;\\nf;\\ng;\\nh;\\ni;\\nj;\\nk;\\nl;\"\n"
+            "mark p dot x=1 y=1\n");
+  place::Picture p = e.picture();
+  const place::Ink *plot = nullptr;
+  for (auto &i : p.ink) if (i.kind == place::Ink::Frame && i.what == "the plot") plot = &i;
+  REQUIRE(plot);
+  CHECK(plot->box.h >= 0.58f * p.stage.h); // it used to be left 40%
+  const place::Ink *src = body(p, "src");
+  REQUIRE(src);
+  CHECK(src->box.y + src->box.h <= plot->box.y); // and the block still never reaches into it
+}
+
+// when the second sentence starts, measured from the end of the first
+static float gapAfterFirst(const std::string &text) {
+  EngineOptions o; // live timing, estimated voice
+  o.quiet = true;
+  o.voice = false;
+  Engine e(o);
+  REQUIRE(e.loadText(text));
+  for (int i = 0; i < 60 * 60 && !e.finished(); i++) e.update(1.f / 60);
+  float end1 = -1, start2 = -1;
+  int says = 0;
+  for (auto &ev : e.timeline) {
+    float t = std::stof(ev);
+    std::string kind = ev.substr(ev.find(' ') + 1, 3);
+    if (kind == "say" && ++says == 2) start2 = t;
+    else if (kind == "end" && says == 1) end1 = t;
+  }
+  REQUIRE(start2 >= 0);
+  return start2 - end1;
+}
+
+TEST_CASE("a thing that arrives on a sentence's last word has landed before the next sentence starts; one that landed long ago, or nothing new, holds nothing") {
+  initFonts();
+  const std::string open = "mark a box label=\"a\"\n";
+  float late = gapAfterFirst(open + "Say: \"Here it |go|comes.\"\n@go mark b box label=\"b\"\nSay: \"Two.\"\n");
+  CHECK(late >= 0.55f); // b has faded in and been seen still for a beat (the next sentence used to start at once)
+  CHECK(late <= 1.7f);  // never longer than an entrance and its beat
+  float moved = gapAfterFirst("mark d bar v=1\nSay: \"Now it |go|grows.\"\n@go morph d.v -> 5 1.6s\nSay: \"Two.\"\n");
+  CHECK(moved >= 1.05f); // the move outlasts the sentence; when it lands it is seen still (it used to be talked over)
+  CHECK(gapAfterFirst(open + "Say: \"Here |go|it comes, and then quite a few more words follow it all the way to the end.\"\n"
+                             "@go mark b box label=\"b\"\nSay: \"Two.\"\n") < 0.1f);
+  CHECK(gapAfterFirst(open + "Say: \"One.\"\nSay: \"Two.\"\n") < 0.1f); // the opening picture is no reason to wait
+}
+
+TEST_CASE("an interrupt during a staggered pulse ends at once (the ones still waiting their turn used to loop forever)") {
+  initFonts();
+  EngineOptions o;
+  o.quiet = true;
+  o.voice = false;
+  Engine e(o);
+  REQUIRE(e.loadText("mark a array items=[1,2,3,4,5,6]\nSay: \"Count |go|them one by one, slowly, all the way along the row.\"\n"
+                     "@go indicate a[0:6] stagger=0.5s\nSay: \"Done.\"\n"));
+  for (int i = 0; i < 60; i++) e.update(1.f / 60); // a second in: the first cells pulse, the rest wait
+  e.interrupt();
+  CHECK(e.finished());
+}
+
+TEST_CASE("a raised T is drawn, not a question mark: what the first font file lacks comes from the next") {
+  initFonts();
+  CHECK(rm::glyphKnown(0x1D40)); // ᵀ as in xᵀKx: Arial Unicode has none, Arial does
+  CHECK(rm::glyphKnown(0x211D)); // ℝ: the other way round
+  CHECK(rm::measureMetrics("xᵀKx", 64).x < rm::measureMetrics("x?Kx", 64).x + 12); // and it is a small letter
 }

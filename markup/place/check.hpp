@@ -31,7 +31,7 @@ struct Ink {
 
 struct Picture {
   Rect canvas{0, 0, 1280, 720};
-  Rect stage{40, 66, 1200, 494};
+  Rect stage{40, 66, 1200, 614};
   std::vector<Ink> ink;
   std::set<std::pair<int, int>> allowed; // intended overlaps (ascending pairs): related, on/in/over …
   int add(Ink i) { ink.push_back(std::move(i)); return (int)ink.size() - 1; }
