@@ -71,7 +71,8 @@ Each with a test that fails on the old engine.
 2. **The picture leads.** A plot keeps at least 60% of the stage (it was 40%); a taller band of formulas has the
    whole stage drawn smaller. Old engine: a plot under a 12-line block got 231 of 617 px; now 60%.
 3. **The picture lands before the next sentence.** A line that changed the picture holds the next sentence until
-   the stage has been still for 0.6 s (at most 1.6 s). On the replayed lesson: 272 s against 267 s.
+   the stage has been still for 0.6 s (at most 1.6 s). On the replayed lesson: 265.4 s against 263.0 s with the
+   real voice.
 4. **A font fallback**: a character the first font file lacks comes from the next, matched in size.
 5. **Bugs:** an interrupt during a staggered animation froze the stage (the old engine hangs on the new test); a
    slip like `{i+}` in an each-line threw and ended the server; the server now also survives an unhandled

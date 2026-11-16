@@ -673,8 +673,10 @@ re-baselined on purpose: grid, pointers and descent dip lower at one half-second
 old engine dipped too, and every final frame scores 100. The last 12 real turns, old engine against new
 (`tools/audit-sessions.mjs --tutor`): samples with an overlap 231 -> 62 of about 4,700; worst moment 82.9 -> 88.3
 on average; mean 98.4 -> 98.9; label flips 11 -> 6; one turn (20261024-195541/002) is slightly lower (mean 93.6 ->
-91.9) with fewer bad samples (88 -> 39). The replayed lesson is 272 s against 267 s. No learning outcome was
-measured: these are layout and timing numbers.
+91.9) with fewer bad samples (88 -> 39). The replayed lesson is 272 s against 267 s on muted timing, and 265.4 s
+against 263.0 s recorded with the real voice (`.tutor_cache/followable/before.mp4`, `after.mp4`). At the same
+moments in it the plane is 357 px tall where it was 179, and the surface about 80% larger in area. No learning
+outcome was measured: these are layout and timing numbers.
 
 **Tried and dropped.** A first version of the landing rule armed itself whenever more things were moving than a
 frame before: it caught the opening picture of a scene and held the second sentence. It now arms on the line that
