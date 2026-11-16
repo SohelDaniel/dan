@@ -196,6 +196,9 @@ public:
   void voiceProgress(int &total, int &ready, int &failed); // every line's voice: on disk (ready) or failed
   std::vector<std::string> spokenLines();   // every Say as it will be spoken, {expr} read off the stage
   std::string pulsing(const std::string &id); // what of this thing pulses right now ("a[2]", "a"), "" if nothing
+  bool pulseBox(const std::string &id, Rectangle &out); // what the pulse on this thing rings right now (a part of a formula too)
+  bool refBox(const std::string &ref, Rectangle &out);   // a thing, cell, span or formula part ("f[part]"), as drawn now
+  static std::string spokenSymbol(const std::string &word); // "x₁," -> x1, "S" -> s: a letter with its subscript, or ""
   // numbers and names said aloud: how many, how many on stage at their word, pointed by the script, pointed ahead
   std::string pointingReport() const;
   // numbers said aloud with the words they span ("seven hundred eighty-four", "zero point one four"); pure, for tests too
@@ -691,8 +694,8 @@ private:
   bool annotationHost(const Mark &m, Rectangle &out); // the formulas it names a part of (its name stays off the rest)
   int partLabelSide(const Mark &m, const Mark &block); // -1 above, 1 below: where its name goes off a formula it names a row of
   bool texPartBox(const Mark &m, const std::string &part, Rectangle &out);
+  std::vector<Rectangle> texTwinBoxes(const Mark &m, const std::string &part); // where else a pointed-at symbol stands
   void layoutAnnotations();
-  bool refBox(const std::string &ref, Rectangle &out); // a thing, cell, span or formula part, as drawn now
   void drawFlights();
   void drawFurniture();
   std::vector<std::pair<std::string, Rectangle>> screenZones();

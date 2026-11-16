@@ -20,19 +20,109 @@ static Rectangle unite(Rectangle a, Rectangle b) {
   return {x0, y0, std::max(a.x + a.width, b.x + b.width) - x0, std::max(a.y + a.height, b.y + b.height) - y0};
 }
 
-// the glyphs of formula m written in \textcolor{part}{…}, where the formula is going this frame
+// the plain character a glyph draws: a digit, a point, or a Latin letter in whatever style MathJax set it (0: neither)
+static char glyphChar(const std::string &key) {
+  if (key.empty() || key == "rect") return 0;
+  unsigned long c = std::strtoul(key.c_str(), nullptr, 16);
+  if ((c >= '0' && c <= '9') || c == '.' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return (char)c;
+  if (c == 0x210E) return 'h'; // the italic h has a code point of its own
+  static const std::pair<unsigned long, char> styles[] = {{0x1D400, 'A'}, {0x1D41A, 'a'}, {0x1D434, 'A'},
+                                                           {0x1D44E, 'a'}, {0x1D468, 'A'}, {0x1D482, 'a'}};
+  for (auto &[lo, base] : styles) if (c >= lo && c < lo + 26) return (char)(base + (c - lo));
+  return 0;
+}
+
+// Where a number or a symbol stands in a formula: the glyphs of each place, in reading order.
+//   "#12"  the digits of 12 on one line (full size if any are: a subscript 12 is not the number twelve)
+//   "~x"   the letter x (either case);  "~x1"  x with its subscript 1
+static std::vector<std::vector<int>> texPlaces(const TexLayout &L, const std::string &what) {
+  std::vector<std::vector<int>> places;
+  const int n = (int)L.glyphs.size();
+  auto ch = [&](int i) { return glyphChar(L.glyphs[i].key); };
+  auto digit = [&](int i) { char c = ch(i); return (c >= '0' && c <= '9') || c == '.'; };
+  auto height = [&](int i) { int s = L.glyphs[i].shape; return s >= 0 && s < (int)L.shapes.size() ? L.shapes[s].box.height : 0.f; };
+  if (what.size() < 2) return places;
+  const std::string want = what.substr(1);
+  if (what[0] == '#') {
+    float tall = 0;
+    for (int i = 0; i < n; i++) if (digit(i) && ch(i) != '.') tall = std::max(tall, height(i));
+    std::vector<std::vector<int>> small;
+    for (int i = 0; i < n;) {
+      if (!digit(i)) { i++; continue; }
+      std::vector<int> run{i};
+      std::string s(1, ch(i));
+      int j = i + 1; // the digits that follow on the same line
+      for (; j < n && digit(j) && std::fabs(L.glyphs[j].at.y - L.glyphs[j - 1].at.y) < 40 && L.glyphs[j].at.x > L.glyphs[j - 1].at.x; j++) {
+        run.push_back(j);
+        s += ch(j);
+      }
+      if (s == want) (height(i) >= 0.85f * tall ? places : small).push_back(run);
+      i = j;
+    }
+    return places.empty() ? small : places;
+  }
+  if (what[0] != '~' || !std::isalpha((unsigned char)want[0])) return places;
+  const std::string sub = want.substr(1);
+  for (int i = 0; i < n; i++) {
+    if (std::tolower((unsigned char)ch(i)) != std::tolower((unsigned char)want[0])) continue;
+    std::vector<int> run{i};
+    std::string s; // its subscript: the lowered digits right after it
+    for (int j = i + 1; j < n && j <= i + (int)sub.size() + 2; j++)
+      if (digit(j) && L.glyphs[j].at.y > L.glyphs[i].at.y + 40 && s.size() < sub.size()) { run.push_back(j); s += ch(j); }
+    if (s == sub) places.push_back(run);
+  }
+  return places;
+}
+
+// the glyphs of formula m written in \textcolor{part}{…}, where the formula is going this frame. A part "#3@1" or
+// "~x1@0" is the place a spoken number or symbol stands (pointing ahead): its second 3, its first x₁
 bool Engine::texPartBox(const Mark &m, const std::string &part, Rectangle &out) {
   TexPtr L = texNow(m);
   if (!L || !L->ok) return false;
   float px = texSize(m) / 1000.f;
   Vector2 o = m.tpos - Vector2{L->w * px / 2, L->h * px / 2};
   out = {0, 0, 0, 0};
-  for (auto &g : L->glyphs) {
-    if (g.color != part || g.shape < 0 || g.shape >= (int)L->shapes.size()) continue;
+  auto add = [&](const TexGlyph &g) {
+    if (g.shape < 0 || g.shape >= (int)L->shapes.size()) return;
     const Rectangle &b = L->shapes[g.shape].box;
     out = unite(out, {o.x + (g.at.x + b.x) * px, o.y + (g.at.y + b.y) * px, b.width * px, b.height * px});
+  };
+  if (!part.empty() && (part[0] == '#' || part[0] == '~')) {
+    size_t at = part.rfind('@');
+    auto places = texPlaces(*L, part.substr(0, at));
+    if (places.empty()) return false;
+    size_t k = at == std::string::npos ? 0 : (size_t)std::atoi(part.c_str() + at + 1);
+    for (int gi : places[k % places.size()]) add(L->glyphs[gi]);
+    return out.width > 0;
   }
+  for (auto &g : L->glyphs) if (g.color == part) add(g);
   return out.width > 0;
+}
+
+// the other places the symbol of a part "~x@k" stands in formula m (its twins), where the formula is going: at most
+// three, or the hint would be noise
+std::vector<Rectangle> Engine::texTwinBoxes(const Mark &m, const std::string &part) {
+  std::vector<Rectangle> out;
+  TexPtr L = texNow(m);
+  size_t at = part.rfind('@');
+  if (!L || !L->ok || part.empty() || part[0] != '~' || at == std::string::npos) return out;
+  auto places = texPlaces(*L, part.substr(0, at));
+  if (places.size() < 2 || places.size() > 4) return out;
+  float px = texSize(m) / 1000.f;
+  Vector2 o = m.tpos - Vector2{L->w * px / 2, L->h * px / 2};
+  size_t k = (size_t)std::atoi(part.c_str() + at + 1) % places.size();
+  for (size_t p = 0; p < places.size(); p++) {
+    if (p == k) continue;
+    Rectangle r{0, 0, 0, 0};
+    for (int gi : places[p]) {
+      const TexGlyph &g = L->glyphs[gi];
+      if (g.shape < 0 || g.shape >= (int)L->shapes.size()) continue;
+      const Rectangle &b = L->shapes[g.shape].box;
+      r = unite(r, {o.x + (g.at.x + b.x) * px, o.y + (g.at.y + b.y) * px, b.width * px, b.height * px});
+    }
+    if (r.width > 0) out.push_back(r);
+  }
+  return out;
 }
 
 bool Engine::annotationTarget(const Mark &m, Rectangle &out) {

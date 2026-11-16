@@ -1469,6 +1469,7 @@ void Engine::startSay(const Line &ln) {
     for (auto &sw : say_.words) raw.push_back(sw.text);
     sayTokens(raw, toks, owner);
     auto nums = readNumbers(toks);
+    std::map<std::string, int> mentions; // how often this sentence has said a number or symbol of a formula so far
     for (size_t i = 0; i < say_.words.size(); i++) {
       const SayWord &sw = say_.words[i];
       for (auto &h : sw.hooks) fireHook(h);
@@ -1486,10 +1487,35 @@ void Engine::startSay(const Line &ln) {
           if (std::getenv("TUTOR_DUMP_POINT")) std::fprintf(stderr, "point: line %d \"%s\" -> %s\n", ln.lineNo, sw.text.c_str(), holder.c_str());
         }
       };
-      for (auto &n : nums) if (owner[n.first] == i && pointable(n, toks)) consider(holderOfValue(n.v, n.percent));
-      for (size_t t = 0; t < toks.size(); t++)
-        if (owner[t] == i && toks[t].size() == 1 && std::isalpha((unsigned char)toks[t][0]) && toks[t] != "a" && toks[t] != "i")
-          consider(holderOfName(toks[t]));
+      // inside a formula the pointer goes to the very glyphs, not to the whole formula: the n-th time the
+      // sentence says a number or a symbol, the n-th place it stands (texPartBox reads "#3@1", "~x1@0")
+      auto inFormula = [&](const std::string &holder, const std::string &glyphs) {
+        Mark *hm = mark(holder);
+        if (!hm || effectiveKind(*hm) != "tex") return holder;
+        return holder + "[" + glyphs + "@" + std::to_string(mentions[holder + glyphs]++) + "]";
+      };
+      for (auto &n : nums)
+        if (owner[n.first] == i && pointable(n, toks)) {
+          std::string holder = holderOfValue(n.v, n.percent);
+          consider(n.percent ? holder : inFormula(holder, "#" + fmtNum(n.v)));
+        }
+      if (std::string sym = spokenSymbol(sw.text); !sym.empty()) { // x, S, x₁: a letter, with its subscript
+        bool word = sym == "a" || sym == "i"; // words, unless arithmetic stands next to them ("a times x"), or it
+        if (word) {                           // is a capital A inside a sentence ("stretching x by A")
+          static const std::set<std::string> arith = {"times", "plus", "minus", "over", "squared", "cubed", "equals"};
+          for (size_t t = 0; t < toks.size(); t++)
+            if (owner[t] == i && ((t > 0 && arith.count(toks[t - 1])) || (t + 1 < toks.size() && arith.count(toks[t + 1])))) word = false;
+          size_t first = sw.text.find_first_not_of("([\"'");
+          const std::string &before = i > 0 ? say_.words[i - 1].text : std::string(".");
+          if (sym == "a" && first != std::string::npos && sw.text[first] == 'A' && !before.empty() && std::string(".?!:").find(before.back()) == std::string::npos)
+            word = false;
+        }
+        if (!word) consider(inFormula(holderOfName(sym), "~" + sym));
+      } else {
+        for (size_t t = 0; t < toks.size(); t++) // "x-y": the letters of a hyphenated word
+          if (owner[t] == i && toks[t].size() == 1 && std::isalpha((unsigned char)toks[t][0]) && toks[t] != "a" && toks[t] != "i")
+            consider(inFormula(holderOfName(toks[t]), "~" + toks[t]));
+      }
     }
     spoken_[ln.uid] = said;
     for (auto &h : say_.trailing) fireHook(h);
@@ -1659,7 +1685,9 @@ void Engine::tickActives(float dt) {
       continue;
     }
     if (a.kind == Active::PULSE && o) {
-      o->pulse = rate::there_and_back(k);
+      // there on its word: up within a tenth of its time, held, then fading. A slow swell was still faint when the
+      // next word's pointer took its place (a formula read aloud: one ring hopping from term to term)
+      o->pulse = k < 0.1f ? k / 0.1f : k < 0.55f ? 1.f : 1 - rate::smooth((k - 0.55f) / 0.45f);
       o->pulseRef = a.prop;
       if (k >= 1) o->pulse = 0;
     } else if (a.kind == Active::NUM && o) {

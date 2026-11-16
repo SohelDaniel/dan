@@ -424,12 +424,30 @@ void Engine::drawPulses() {
   for (auto &[id, m] : marks_) {
     if (m.pulse <= 0.01f) continue;
     Rectangle b;
-    if (!anchorBox(m.pulseRef.empty() ? id : m.pulseRef, b)) continue;
+    if (!pulseBox(id, b)) continue;
     float g = 6 + 10 * m.pulse;
     Rectangle rr{b.x - g, b.y - g, b.width + 2 * g, b.height + 2 * g};
     DrawRectangleRoundedLinesEx(rr, 0.25f, 8, 3.5f, fade(col::yellow, m.pulse * stageFade_));
     DrawRectangleRounded(rr, 0.25f, 8, fade(col::yellow, 0.08f * m.pulse * stageFade_));
+    // a symbol read out of a formula: quieter rings where the same symbol stands elsewhere in it (the a of the
+    // matrix and the a of the product), so the eye sees where the one being read goes
+    size_t part = m.pulseRef.find("[~");
+    if (part == std::string::npos) continue;
+    for (Rectangle t : texTwinBoxes(m, m.pulseRef.substr(part + 1, m.pulseRef.find(']') - part - 1))) {
+      t.x += m.pos.x - m.tpos.x; // measured where the formula is going
+      t.y += m.pos.y - m.tpos.y;
+      Rectangle tr{t.x - 5, t.y - 5, t.width + 10, t.height + 10};
+      DrawRectangleRoundedLinesEx(tr, 0.25f, 8, 2, fade(col::yellow, 0.45f * m.pulse * stageFade_));
+    }
   }
+}
+
+// what a pulse rings: the thing, the cell, or the part of a formula it points at (it used to ring the whole formula
+// for a part); glyphs that are no longer there (the formula changed meanwhile) leave the whole formula
+bool Engine::pulseBox(const std::string &id, Rectangle &out) {
+  Mark *m = mark(id);
+  if (!m || m->pulse <= 0.01f) return false;
+  return refBox(m->pulseRef.empty() ? id : m->pulseRef, out) || anchorBox(id, out);
 }
 
 // the box a reference names as it is drawn now: a thing, a cell or span, or a formula part f[id]

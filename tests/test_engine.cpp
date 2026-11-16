@@ -978,3 +978,93 @@ TEST_CASE("a raised T is drawn, not a question mark: what the first font file la
   CHECK(rm::glyphKnown(0x211D)); // ℝ: the other way round
   CHECK(rm::measureMetrics("xᵀKx", 64).x < rm::measureMetrics("x?Kx", 64).x + 12); // and it is a small letter
 }
+
+// ---- pointing inside a formula (2026-11-16): the voice names a term, the stage rings that term
+
+// the scene played with estimated voice until the sentence starting `said` is `into` seconds in and a ring is up
+// on formula f: the ring's box, and what it points at
+static bool ringAt(Engine &e, const std::string &said, float into, Rectangle &ring, std::string &ref) {
+  for (int i = 0; i < 60 * 60 && !e.finished(); i++) {
+    e.update(1.f / 60);
+    if (e.sayingNow().find(said) != std::string::npos && e.sayingFor() >= into && e.pulseBox("f", ring)) {
+      ref = e.pulsing("f");
+      return true;
+    }
+  }
+  return false;
+}
+
+TEST_CASE("pointing at a part of a formula rings that part, not the whole formula") {
+  const std::string formula = "mark f tex tex=\"y = \\textcolor{slope}{3}\\,x + \\textcolor{lift}{5}\"\n";
+  Engine warm(instant()); // typeset once, so the timed engine below finds the layout ready (live, the helper answers in ms)
+  played(warm, formula);
+  EngineOptions o;
+  o.quiet = true;
+  o.voice = false;
+  Engine e(o);
+  REQUIRE(e.loadText(formula + "Say: \"Look |s|here, at the slope of this line, for a moment.\"\n@s indicate f[slope]\n"));
+  Rectangle ring, whole;
+  std::string ref;
+  REQUIRE(ringAt(e, "Look", 0.3f, ring, ref));
+  CHECK(ref == "f[slope]");
+  REQUIRE(e.refBox("f", whole));
+  CHECK(ring.width < 0.25f * whole.width);               // the 3 alone (it used to be the whole formula)
+  CHECK(ring.x > whole.x + 0.2f * whole.width);          // after "y ="
+  CHECK(ring.x + ring.width < whole.x + 0.6f * whole.width); // and before "x + 5"
+}
+
+TEST_CASE("a number or a symbol said aloud is ringed where it stands in the formula; said again, its next place") {
+  const std::string formula = "mark f tex tex=\"2\\cdot 3 + 2\\cdot 4 + x_1^2 + x_2\"\n";
+  Engine warm(instant());
+  played(warm, formula);
+  EngineOptions o;
+  o.quiet = true;
+  o.voice = false;
+  Engine e(o);
+  REQUIRE(e.loadText(formula +
+                     "Say: \"Two times three.\"\nSay: \"Plus two times four, where the second two is this one.\"\n"
+                     "Say: \"Then x₁ squared.\"\nSay: \"And x₂ last of all.\"\n"));
+  Rectangle whole, r3, r4, x1, x2;
+  std::string ref;
+  REQUIRE(ringAt(e, "Two times three", 0.75f, r3, ref)); // by now "three" has been reached
+  CHECK(ref == "f[#3@0]");
+  REQUIRE(e.refBox("f", whole));
+  CHECK(r3.width < 0.15f * whole.width);
+  REQUIRE(ringAt(e, "Plus two times four", 1.0f, r4, ref));
+  CHECK(ref.rfind("f[#", 0) == 0);
+  REQUIRE(ringAt(e, "Then x", 0.15f, x1, ref));
+  CHECK(ref == "f[~x1@0]");
+  REQUIRE(ringAt(e, "And x", 0.3f, x2, ref));
+  CHECK(ref == "f[~x2@0]");
+  CHECK(x2.x > x1.x + x1.width);       // x₂ stands to the right of x₁
+  CHECK(x1.x > r3.x + r3.width);       // and both after the numbers
+  CHECK(x1.width < 0.2f * whole.width);
+}
+
+TEST_CASE("the second time a sentence says a number, its second place in the formula is ringed") {
+  Engine e(instant());
+  played(e, "mark f tex tex=\"2\\cdot 3 + 2\\cdot 4\"\nmark g tex tex=\"a\\,x + b\"\n");
+  Rectangle first, second, a;
+  REQUIRE(e.refBox("f[#2@0]", first));
+  REQUIRE(e.refBox("f[#2@1]", second));
+  CHECK(second.x > first.x + first.width);   // the other 2, further right
+  REQUIRE(e.refBox("g[~a@0]", a));           // a letter, in MathJax's italic
+  Rectangle whole;
+  REQUIRE(e.refBox("g", whole));
+  CHECK(a.width < 0.3f * whole.width);
+  CHECK(Engine::spokenSymbol("x₁,") == "x1");
+  CHECK(Engine::spokenSymbol("K") == "k");
+  CHECK(Engine::spokenSymbol("x²") == "x");
+  CHECK(Engine::spokenSymbol("the") == "");
+}
+
+TEST_CASE("the article a is not the symbol a: \"a dot product\" points at nothing; \"a times x\" and a capital A inside a sentence do") {
+  auto pointers = [](const std::string &say) {
+    Engine e(instant());
+    played(e, "mark f tex tex=\"A\\,x = a\\,x\"\n" + say);
+    return e.pointingReport();
+  };
+  CHECK(pointers("Say: \"That is the rule of a dot product.\"\n").find("0 pointed ahead") != std::string::npos);
+  CHECK(pointers("Say: \"Here a times b.\"\n").find("1 pointed ahead") != std::string::npos);          // a; no b on stage
+  CHECK(pointers("Say: \"Stretching by A changes it.\"\n").find("1 pointed ahead") != std::string::npos); // the matrix
+}

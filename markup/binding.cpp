@@ -195,13 +195,40 @@ std::string Engine::holderOfValue(double v, bool percent) {
   return plain.empty() && formulas.empty() ? "" : "?";
 }
 
-// the one visible thing whose label carries this letter as a word ("P", "f(x, y) = …")
+// a word of the narration as the symbol it names: one letter, with its subscript if it has one ("x₁," -> "x1",
+// "K" -> "k"); "" for anything else. An exponent is not part of the name ("x²" -> "x")
+std::string Engine::spokenSymbol(const std::string &word) {
+  static const char *sup[] = {"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"};
+  std::string w = word;
+  for (const char *s : sup)
+    for (size_t p; (p = w.find(s)) != std::string::npos;) w.erase(p, std::strlen(s));
+  w = lowerAscii(plainDigits(w));
+  while (!w.empty() && !std::isalnum((unsigned char)w.back())) w.pop_back();
+  while (!w.empty() && !std::isalnum((unsigned char)w.front())) w.erase(w.begin());
+  if (w.empty() || w.size() > 4 || !std::isalpha((unsigned char)w[0])) return "";
+  for (size_t i = 1; i < w.size(); i++) if (!std::isdigit((unsigned char)w[i])) return "";
+  return w;
+}
+
+// the one visible thing whose label carries this letter as a word ("P", "f(x, y) = …"), or this symbol with its
+// subscript ("x1" for x₁, x_1 or x_{1})
 std::string Engine::holderOfName(const std::string &letter) {
-  auto has = [&](const std::string &t) {
-    std::string tok;
-    for (size_t i = 0; i <= t.size(); i++) {
-      if (i < t.size() && std::isalpha((unsigned char)t[i])) tok += t[i];
-      else { if (lowerAscii(tok) == letter) return true; tok.clear(); }
+  auto has = [&](const std::string &text) {
+    if (letter.size() == 1) { // a letter standing alone as a word: the x of "x₁ = 2", not the A of "Aᵀy"
+      std::string plain = plainDigits(text), tok;
+      for (size_t i = 0; i <= plain.size(); i++) {
+        unsigned char c = i < plain.size() ? (unsigned char)plain[i] : ' ';
+        if (std::isalpha(c) || c >= 0x80) tok += (char)c; // a raised T or a Greek letter is part of the name
+        else { if (lowerAscii(tok) == letter) return true; tok.clear(); }
+      }
+      return false;
+    }
+    std::string t; // a letter with its subscript, however it is written: x₁, x_1, x_{1} -> x1
+    for (char c : lowerAscii(plainDigits(text))) if (c != '_' && c != '{' && c != '}') t += c;
+    for (size_t at = t.find(letter); at != std::string::npos; at = t.find(letter, at + 1)) {
+      bool inWord = at > 0 && std::isalpha((unsigned char)t[at - 1]);                                    // "max1"
+      bool longer = at + letter.size() < t.size() && std::isdigit((unsigned char)t[at + letter.size()]); // x11
+      if (!inWord && !longer) return true;
     }
     return false;
   };

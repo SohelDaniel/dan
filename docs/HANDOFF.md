@@ -218,6 +218,13 @@ code, no stubs left behind.
   spawned on a lesson's first formula; when that came after the first frame it held the writing end of ffmpeg's
   input, ffmpeg never saw it close, and `Recorder::stop()` waited forever (Save video never finished: one hung
   2.5 hours on 2026-11-16). The pipe is close-on-exec now; any new `popen`/spawn near a recording needs the same.
+- **Pointing goes inside a formula.** A pulse rings the part it points at (`pulseBox` -> `refBox`; it used to ring
+  the whole formula even for `indicate f[part]`). Pointing ahead targets the glyphs of a spoken number or symbol:
+  `f[#3@1]` is the second 3, `f[~x1@0]` the first x₁ (`texPlaces`, annotate.cpp; the n-th time a sentence says
+  it, its n-th place), with quieter rings where the same symbol stands elsewhere (`texTwinBoxes`). The pulse is
+  up within a tenth of its time and held: a slow swell was replaced by the next word's pointer before it showed.
+  "a" and "I" are words unless arithmetic stands next to them, or it is a capital A inside a sentence. It only
+  works for what the narration says by name: "first times first" points at nothing (the prompt asks for names).
 - **`interrupt()` and `skip()` end staggered animations too** (`a.delay = 0`): at dt 0 a delay never runs out, and
   interrupt's loop to the end used to spin forever (the stage froze when the learner typed during a stagger).
 - **Subagents cost the user's weekly limit.** Eleven max-effort agents at once used up the Fable credits mid-run

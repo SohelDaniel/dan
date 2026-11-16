@@ -732,3 +732,17 @@ nothing measurable. Set: Arthur at speed 0.95 (188 wpm). Samples to judge by ear
 `.tutor_cache/followable/voices/`. Not done: paragraph-sized voice requests (the likeliest remaining cause of the
 robotic feel; an engine change).
 
+**Late that night: "it says a x + b x + c x and nothing lights up".** The user, studying: while the tutor reads
+algebra aloud the terms are not highlighted on their words; by the time they find where a went, it has moved on.
+Reproduced on their lesson (a sentence said "first times first plus second times second" with one cue for the
+whole formula) and on a probe: `indicate f[part]` ringed the whole formula (drawPulses asked `anchorBox`, which
+does not know formula parts), and pointing ahead sent a spoken number or symbol to the whole formula too. Built:
+a pulse rings its part; pointing ahead goes to the very glyphs (`f[#3@1]`, `f[~x1@0]`, matched from MathJax's
+character codes, a symbol with its subscript, the n-th mention to the n-th place) with quieter rings on the same
+symbol elsewhere; the pulse is up at once and held; the article "a" is told from the symbol. The prompt gained one
+rule: read algebra by the names on the stage, two or three terms a sentence, never "the first term". On a matrix
+times a vector read aloud, the ring now hops a, x, b, y in the matrix and the vector, with the product's a, x, b, y
+ringed quietly. Unit tests 105 of 105 (four new), check 124 of 124, golden means unchanged (99.6 / 97.3), append as
+before. Not measured: whether it is enough at the real voice's pace (188 words a minute leaves about half a second
+a term).
+
