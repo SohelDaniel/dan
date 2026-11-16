@@ -1,0 +1,22 @@
+[
+ {
+  "id": "pd",
+  "type": "why",
+  "q": "I just learned that a symmetric matrix K is positive definite if x^T K x > 0 for every nonzero x. What does x^T K x actually mean, and why do people say it looks like a bowl?"
+ },
+ {
+  "id": "complex",
+  "type": "why",
+  "q": "why does multiplying by i rotate by 90 degrees?"
+ },
+ {
+  "id": "integral",
+  "type": "why",
+  "q": "why is the integral the area under the curve?"
+ },
+ {
+  "id": "hashtable",
+  "type": "how",
+  "q": "how does a hash table find things so fast?"
+ }
+]
