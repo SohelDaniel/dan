@@ -774,3 +774,49 @@ visible: without the hand d = -0.16, not significant). So: lower the search firs
 writing tip. Leonard's habit of writing each step as he says it is the author's description, not measured.
 
 Proposed, not built (first item of "Open" in the handoff). Frames: `.tutor_cache/followable/ring-replay.png`.
+
+## 2026-11-17: a formula read aloud is written by the voice
+
+The user said yes to the proposal above ("say algebra only while it is being written"), all of it.
+
+**The prompt** (`chat/prompt.md`, live from the first restart): "read algebra the way you would point at it"
+became four habits: a formula comes on with the sentence that first reads it (its line right before the `Say:`,
+with no cue), a step said is a step that appears, one look-up per sentence into a standing formula, a number
+that moves is shown moving (`send`). The derivation rule now tells a rewrite (cued) from a new term read aloud
+(un-cued). The language reference in `README.md` says how a formula read aloud arrives.
+
+**The engine** (`markup/pace.cpp`, new):
+- When a line brings a formula, or new glyphs of one that stands, and the sentence after it (or the rest of the
+  one speaking) says two or more of its numbers and symbols in order, what arrived is held and each term comes in
+  on its word, lit for a moment. The matching is greedy and in order, within eight tokens, dense (within four
+  words of the next thing said) and follows the signs said ("four plus one" is not the 4 and the 1 of one column).
+  What is not read comes in when the sentence ends, unless the next sentence reads on.
+- A cue on the last word of a phrase that reads the formula (the model's habit: "a x₁ plus b |top|x₂") fires where
+  the reading starts, for a line that does nothing but change that formula.
+- Anything that points at a waiting part brings it in; a `send` lands on a term as it appears.
+- Pointing ahead stopped guessing: a number said alone that stands in several places of its formula rings
+  nothing; a capital said alone rings what the formula says it is (`f[=l]`); a guessed place not found rings
+  nothing instead of the whole formula.
+- Offline runs wait for the typesetter (`opt.offline`).
+
+**Found on the way.** The token scan gave a letter the next symbol's index ("a x₁" read as a₁). The matching
+transform lends glyphs by character, so an index of a new symbol could be an old glyph gliding in alone: it is
+now held with its letter. In a fast offline run the plan timed out before the typesetter answered (3 s of dead
+air in a report), hence `opt.offline`. "one" is never a number to pointing, and "two, makes" reads as a plural:
+inside arithmetic the reading counts both.
+
+**Measured.** Unit tests 113 of 113 (eight new cases in `tests/test_engine.cpp`), check 124 of 124, golden means
+unchanged (99.6 new placer, 97.3 old), append 152 identical and the same 4 artefacts, toolbox, compute, lecture
+and mcp tests pass. One baseline re-saved on purpose: the exemplar `vectors.dan` (100 -> 99.5, worst 71.5): its
+closing formula now starts with its sentence, and the 0.3 s in which the plot moves out from under a formula that
+has just landed (there before, between samples) falls on a sample. The sentence that started this, replayed: the
+two wrong rings now ring the matrix meant, "above zero" no longer rings a 0 of a matrix, and the formula it
+opens with arrives on "x transposed A x". The model, asked the same two questions under the new prompt (opus,
+high, the user's profile; one run each): LDLᵀ came as one matrix a sentence with the pivots sent into the layers;
+a matrix times a vector came with each line written before the sentence that reads it and four arrivals written
+by the voice.
+
+**Not measured.** Everything was looked at on silent replays, where word times are estimates: nothing here was
+heard at the real voice's pace. No count over real lessons, and no before-and-after video. A formula read across
+its columns arrives out of step with the words. `cueWhereRead` leaves a cue alone when the change rides on a
+`send`.

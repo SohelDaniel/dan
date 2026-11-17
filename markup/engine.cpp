@@ -582,6 +582,7 @@ void Engine::interrupt() {
   opt_.instant = was;
   settleDue_ = false; // everything is in place: the next beat starts at once
   for (auto &id : order_) if (Obj *o = find(id)) o->appear = 1;
+  for (auto &[id, m] : marks_) arriveAll(m);
   readbackPrinted_ = false;
 }
 
@@ -1075,6 +1076,10 @@ void Engine::execLine(const Line &ln) {
   if (anySay_ && (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::GROUP || ln.verb == Verb::MORPH ||
                   ln.verb == Verb::SCENE || ln.verb == Verb::CAMERA || ln.verb == Verb::SEND))
     settleDue_ = true;
+  // what a line points at has to be there: a part of a formula the voice has not written yet arrives now (pace.cpp)
+  if (ln.verb == Verb::MARK)
+    if (const Value *of = findProp(ln.props, "of"))
+      for (auto &ref : of->type == Value::LIST ? of->list : std::vector<std::string>{of->str}) revealRef(ref);
   switch (ln.verb) {
   case Verb::MARK: doMark(ln); break;
   case Verb::LINK: doLink(ln); break;
@@ -1082,6 +1087,7 @@ void Engine::execLine(const Line &ln) {
   case Verb::MORPH: doMorph(ln); break;
   case Verb::FOCUS:
     focus_ = ln.id == "none" ? "" : ln.id;
+    revealRef(focus_);
     if (!focus_.empty() && !find(baseId(focus_))) warn("focus: '" + focus_ + "' does not exist yet");
     caption(focus_.empty() ? "focus none -> everything at full strength"
                            : "the voice is about " + focus_ + " -> focus: it stays lit, the rest dims (axiom 5)");
@@ -1090,6 +1096,7 @@ void Engine::execLine(const Line &ln) {
     auto targets = staggerTargets(ln.id, ln.stagger);
     for (size_t k = 0; k < targets.size(); k++) {
       Active a;
+      revealRef(targets[k]);
       a.kind = Active::PULSE;
       a.id = baseId(targets[k]);
       a.prop = targets[k];
@@ -1109,6 +1116,7 @@ void Engine::execLine(const Line &ln) {
     bool pairwise = from.size() > 1 && to.size() == from.size(); // a span onto a span as long: cell by cell
     for (size_t k = 0; k < from.size(); k++) {
       Active a;
+      revealRef(from[k]); // the copy leaves from something that is there; where it lands appears as it lands
       a.kind = Active::FLIGHT;
       a.prop = from[k];
       a.dest = pairwise ? to[k] : ln.b;
@@ -1216,6 +1224,7 @@ void Engine::updateProps(Obj &o, const Props &props) {
       o.strBlend[p.key] = {cur->str, opt_.instant ? 1.f : 0.f};
       *cur = p.val;
       if (Mark *mk = mark(o.id); mk && p.key == catProp(*mk)) colorForKey("cat:" + p.val.str); // only a category's new value is a colour (not a label, a pointer's at=)
+      if (Mark *mk = mark(o.id); mk && p.key == "tex") wantPace(*mk, o.strBlend[p.key].first, false);
       Active a;
       a.kind = Active::STR; a.id = o.id; a.prop = p.key; a.dur = opt_.instant ? 0 : 0.8f; a.blocking = false;
       actives_.push_back(a);
@@ -1247,9 +1256,14 @@ void Engine::doMark(const Line &ln) {
     m.appear = opt_.instant ? 1 : 0;
     m.enterIn = entranceDelay();
     m.view = curView_;
+    bool rested = restDue_;
     if (findProp(m.props, "tex")) { logTime("texnew " + ln.id); restDue_ = anySay_; } // a formula appearing is a formula changing (settled 1 s later); the opening formula needs no rest
     order_.push_back(ln.id);
     Mark &mm = marks_.emplace(ln.id, m).first->second;
+    if (findProp(mm.props, "tex")) { // read aloud by the next sentence, it is written by the voice (pace.cpp)
+      wantPace(mm, "", true);
+      mm.pace.rest = mm.pace.wanted && restDue_ && !rested;
+    }
     bornAt_[ln.id] = clock_;
     mm.series = seriesKey(mm);
     claimColor(mm);
@@ -1358,6 +1372,7 @@ void Engine::doMorph(const Line &ln) {
     setProp(o->props, ln.prop, ln.to);
     o->strBlend[ln.prop] = {old, dur > 0 ? 0.f : 1.f};
     if (Mark *om = mark(ln.id); om && !list && ln.prop == catProp(*om)) colorForKey("cat:" + ln.to.str); // a category's new value only
+    if (Mark *om = mark(ln.id); om && !list && ln.prop == "tex") wantPace(*om, old, false); // new terms the next sentence reads come with the voice
     Active a;
     a.kind = Active::STR; a.id = ln.id; a.prop = ln.prop; a.dur = dur;
     a.ease = rateByName(ln.ease);
@@ -1435,6 +1450,7 @@ void Engine::startSay(const Line &ln) {
     if (auto said = spokenWords(ln); said.size() == say_.words.size())
       for (size_t i = 0; i < said.size(); i++) say_.words[i].text = said[i];
   say_.trailing = ln.trailingHooks;
+  if (!opt_.instant) cueWhereRead();
   // word timing: proportional to length, with pauses at punctuation
   std::vector<float> w;
   for (auto &sw : ln.words) {
@@ -1469,6 +1485,7 @@ void Engine::startSay(const Line &ln) {
     for (auto &sw : say_.words) raw.push_back(sw.text);
     sayTokens(raw, toks, owner);
     auto nums = readNumbers(toks);
+    auto reading = readsAlgebra(raw, toks, owner, nums); // said alone, a number or a letter is not read off a formula
     std::map<std::string, int> mentions; // how often this sentence has said a number or symbol of a formula so far
     for (size_t i = 0; i < say_.words.size(); i++) {
       const SayWord &sw = say_.words[i];
@@ -1497,20 +1514,18 @@ void Engine::startSay(const Line &ln) {
       for (auto &n : nums)
         if (owner[n.first] == i && pointable(n, toks)) {
           std::string holder = holderOfValue(n.v, n.percent);
-          consider(n.percent ? holder : inFormula(holder, "#" + fmtNum(n.v)));
+          // said alone ("above zero") where the formula writes it more than once: which one is a guess, so none
+          bool guess = !n.percent && !reading[i] && placesInFormula(holder, n.v) > 1;
+          consider(guess ? "?" : n.percent ? holder : inFormula(holder, "#" + fmtNum(n.v)));
         }
-      if (std::string sym = spokenSymbol(sw.text); !sym.empty()) { // x, S, x₁: a letter, with its subscript
-        bool word = sym == "a" || sym == "i"; // words, unless arithmetic stands next to them ("a times x"), or it
-        if (word) {                           // is a capital A inside a sentence ("stretching x by A")
-          static const std::set<std::string> arith = {"times", "plus", "minus", "over", "squared", "cubed", "equals"};
-          for (size_t t = 0; t < toks.size(); t++)
-            if (owner[t] == i && ((t > 0 && arith.count(toks[t - 1])) || (t + 1 < toks.size() && arith.count(toks[t + 1])))) word = false;
-          size_t first = sw.text.find_first_not_of("([\"'");
-          const std::string &before = i > 0 ? say_.words[i - 1].text : std::string(".");
-          if (sym == "a" && first != std::string::npos && sw.text[first] == 'A' && !before.empty() && std::string(".?!:").find(before.back()) == std::string::npos)
-            word = false;
+      if (!spokenSymbol(sw.text).empty()) { // x, S, x₁: a letter, with its subscript (not the article, not "I")
+        if (std::string sym = saidSymbol(raw, toks, owner, i); !sym.empty()) {
+          std::string holder = holderOfName(sym);
+          // a capital said alone names the thing ("a row of L"): where the formula says what it is (L = …), that is rung
+          size_t c0 = sw.text.find_first_not_of("([\"'");
+          bool thing = !reading[i] && c0 != std::string::npos && std::isupper((unsigned char)sw.text[c0]) && formulaDefines(holder, sym);
+          consider(thing ? holder + "[=" + sym + "]" : inFormula(holder, "~" + sym));
         }
-        if (!word) consider(inFormula(holderOfName(sym), "~" + sym));
       } else {
         for (size_t t = 0; t < toks.size(); t++) // "x-y": the letters of a hyphenated word
           if (owner[t] == i && toks[t].size() == 1 && std::isalpha((unsigned char)toks[t][0]) && toks[t] != "a" && toks[t] != "i")
@@ -1714,6 +1729,7 @@ void Engine::tickActives(float dt) {
     }
     if (k >= 1) {
       if (a.kind == Active::FLIGHT) {
+        revealRef(a.dest);
         Active p;
         p.kind = Active::PULSE;
         p.id = baseId(a.dest);
@@ -1764,6 +1780,7 @@ void Engine::skip() {
   }
   tickActives(0);
   for (auto &id : order_) if (Obj *o = find(id)) { o->appear = 1; o->enterIn = 0; }
+  for (auto &[id, m] : marks_) arriveAll(m);
   still_ = kSettle; // skipped ahead: nothing to wait for
 }
 
@@ -1855,6 +1872,8 @@ void Engine::update(float dt) {
   frameDt_ = dt;
   while (!blocking() && cursor_ < script_.steps.size() && cursor_ < stopAt_) {
     const Step &next = script_.steps[cursor_];
+    // a formula just arrived: is this the sentence that reads it aloud? Known once it is typeset (a frame or two)
+    if (next.hook.empty() && next.main.verb == Verb::SAY && !opt_.instant && pacePending()) break;
     if (next.hook.empty() && next.main.verb == Verb::SAY && restDue_ && !opt_.instant) {
       // a formula changed in the last sentence: it rests, still, before the next sentence starts
       restDue_ = false;
@@ -1883,6 +1902,7 @@ void Engine::update(float dt) {
   }
   tickSay(dt);
   tickActives(dt);
+  if (!opt_.instant) tickPace();
   if (opt_.instant && sampleValues() && !scanPending_) usePrescan(); // the run reads what the prescan can't: as it goes
   bool moving = say_.active;
   for (auto &a : actives_) if (a.kind != Active::WAIT) moving = true;

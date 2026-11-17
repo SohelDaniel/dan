@@ -21,7 +21,7 @@ static Rectangle unite(Rectangle a, Rectangle b) {
 }
 
 // the plain character a glyph draws: a digit, a point, or a Latin letter in whatever style MathJax set it (0: neither)
-static char glyphChar(const std::string &key) {
+char glyphChar(const std::string &key) {
   if (key.empty() || key == "rect") return 0;
   unsigned long c = std::strtoul(key.c_str(), nullptr, 16);
   if ((c >= '0' && c <= '9') || c == '.' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return (char)c;
@@ -74,6 +74,78 @@ static std::vector<std::vector<int>> texPlaces(const TexLayout &L, const std::st
   return places;
 }
 
+// Every number and symbol standing in a formula, in the order it is written: what a voice reading it aloud names.
+// A small digit is an index or a power, not a number said ("x₂ squared"), unless the formula has no full-size one.
+std::vector<TexToken> texTokens(const TexLayout &L) {
+  std::vector<TexToken> out;
+  const int n = (int)L.glyphs.size();
+  auto ch = [&](int i) { return glyphChar(L.glyphs[i].key); };
+  auto digit = [&](int i) { char c = ch(i); return c >= '0' && c <= '9'; };
+  auto height = [&](int i) { int s = L.glyphs[i].shape; return s >= 0 && s < (int)L.shapes.size() ? L.shapes[s].box.height : 0.f; };
+  float tall = 0;
+  for (int i = 0; i < n; i++) if (digit(i)) tall = std::max(tall, height(i));
+  std::vector<char> index(n, 0); // a symbol's subscript: part of the symbol
+  for (int i = 0; i < n;) {
+    if (index[i]) { i++; continue; }
+    if (digit(i)) {
+      TexToken t{"#" + std::string(1, ch(i)), {i}};
+      int j = i + 1; // the digits (and the point) that follow on the same line
+      for (; j < n && (digit(j) || ch(j) == '.') && std::fabs(L.glyphs[j].at.y - L.glyphs[j - 1].at.y) < 40 && L.glyphs[j].at.x > L.glyphs[j - 1].at.x; j++) {
+        t.key += ch(j);
+        t.glyphs.push_back(j);
+      }
+      if (height(i) >= 0.85f * tall) out.push_back(t);
+      i = j;
+      continue;
+    }
+    if (std::isalpha((unsigned char)ch(i))) {
+      TexToken t{"~" + std::string(1, (char)std::tolower((unsigned char)ch(i))), {i}};
+      for (int j = i + 1; j < n && j <= i + 3 && t.key.size() < 4; j++) { // its subscript: the lowered digits right after it
+        float down = L.glyphs[j].at.y - L.glyphs[i].at.y;
+        if (digit(j) && down > 40) { t.key += ch(j); t.glyphs.push_back(j); index[j] = 1; }
+        else if (down > -150) break; // past a power, which is written first; anything on the line ends the symbol ("a x₁": the 1 is x's)
+      }
+      out.push_back(t);
+    }
+    i++;
+  }
+  return out;
+}
+
+// the glyphs a part of a formula names: those written in \textcolor{part}{…}, or the place a spoken number or
+// symbol stands ("#3@1" its second 3, "~x1@0" its first x₁, "=l" what L is said to be: pointing ahead)
+std::vector<int> Engine::texPartGlyphs(const TexLayout &L, const std::string &part) {
+  std::vector<int> out;
+  if (part.size() == 2 && part[0] == '=') { // what the formula says a symbol is: the right-hand side of "L = …"
+    const int n = (int)L.glyphs.size();
+    auto code = [&](int i) { return std::strtoul(L.glyphs[i].key.c_str(), nullptr, 16); };
+    for (int i = 0; i + 1 < n; i++) {
+      if (std::tolower((unsigned char)glyphChar(L.glyphs[i].key)) != part[1] || code(i + 1) != '=') continue;
+      if (i > 0 && std::isalpha((unsigned char)glyphChar(L.glyphs[i - 1].key))) continue; // the L of "D L =" is not being defined
+      int depth = 0;
+      for (int j = i + 2; j < n; j++) { // up to the next comma or equals sign outside brackets
+        unsigned long c = code(j);
+        if (depth == 0 && (c == ',' || c == '=')) break;
+        if (c == '(' || c == '[' || c == 0x239B || c == 0x23A1) depth++;
+        if (c == ')' || c == ']' || c == 0x23A0 || c == 0x23A6) depth--;
+        out.push_back(j);
+      }
+      if (!out.empty()) return out;
+    }
+    auto places = texPlaces(L, std::string("~") + part[1]);
+    return places.empty() ? out : places[0];
+  }
+  if (!part.empty() && (part[0] == '#' || part[0] == '~')) {
+    size_t at = part.rfind('@');
+    auto places = texPlaces(L, part.substr(0, at));
+    if (places.empty()) return out;
+    size_t k = at == std::string::npos ? 0 : (size_t)std::atoi(part.c_str() + at + 1);
+    return places[k % places.size()];
+  }
+  for (int i = 0; i < (int)L.glyphs.size(); i++) if (L.glyphs[i].color == part) out.push_back(i);
+  return out;
+}
+
 // the glyphs of formula m written in \textcolor{part}{…}, where the formula is going this frame. A part "#3@1" or
 // "~x1@0" is the place a spoken number or symbol stands (pointing ahead): its second 3, its first x₁
 bool Engine::texPartBox(const Mark &m, const std::string &part, Rectangle &out) {
@@ -87,15 +159,7 @@ bool Engine::texPartBox(const Mark &m, const std::string &part, Rectangle &out) 
     const Rectangle &b = L->shapes[g.shape].box;
     out = unite(out, {o.x + (g.at.x + b.x) * px, o.y + (g.at.y + b.y) * px, b.width * px, b.height * px});
   };
-  if (!part.empty() && (part[0] == '#' || part[0] == '~')) {
-    size_t at = part.rfind('@');
-    auto places = texPlaces(*L, part.substr(0, at));
-    if (places.empty()) return false;
-    size_t k = at == std::string::npos ? 0 : (size_t)std::atoi(part.c_str() + at + 1);
-    for (int gi : places[k % places.size()]) add(L->glyphs[gi]);
-    return out.width > 0;
-  }
-  for (auto &g : L->glyphs) if (g.color == part) add(g);
+  for (int gi : texPartGlyphs(*L, part)) add(L->glyphs[gi]);
   return out.width > 0;
 }
 
@@ -111,8 +175,9 @@ std::vector<Rectangle> Engine::texTwinBoxes(const Mark &m, const std::string &pa
   float px = texSize(m) / 1000.f;
   Vector2 o = m.tpos - Vector2{L->w * px / 2, L->h * px / 2};
   size_t k = (size_t)std::atoi(part.c_str() + at + 1) % places.size();
+  auto waiting = [&](int gi) { return m.pace.planned && m.pace.layout == L && m.pace.word[gi] >= 0 && m.pace.at[gi] < 0; };
   for (size_t p = 0; p < places.size(); p++) {
-    if (p == k) continue;
+    if (p == k || std::any_of(places[p].begin(), places[p].end(), waiting)) continue; // nor where the voice hasn't written yet
     Rectangle r{0, 0, 0, 0};
     for (int gi : places[p]) {
       const TexGlyph &g = L->glyphs[gi];

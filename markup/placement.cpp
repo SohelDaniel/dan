@@ -128,7 +128,7 @@ place::Picture Engine::picture() {
       if (k == "polygon" || k == "angle" || k == "circle" || k == "rect") continue; // outlines, added below
       if (isAnnotationKind(k)) continue;                                            // stroke and name, added below
       if (isSpace(schemaOf(*m)) && k != "dot") continue;                              // lines added below; shapes are ground
-      if ((alphaOf(*m) < 0.05f && m->appear >= 1) || m->appear <= 0 || ghost(*m)) continue; // hidden, or not entered yet
+      if ((alphaOf(*m) < 0.05f && m->appear >= 1) || m->appear <= 0 || ghost(*m) || unwritten(*m)) continue; // hidden, or not entered yet
       std::string target = pointerTarget(*m);
       if ((pass == 0) != target.empty()) continue;
       Rectangle b = bodyBounds(*m);

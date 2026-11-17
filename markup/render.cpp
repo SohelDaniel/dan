@@ -74,19 +74,12 @@ std::string Engine::labelText(const Mark &m) {
 // A formula is a row of glyphs. It writes itself in left to right; a term written
 // \textcolor{id}{…} takes that thing's color and stays lit while the voice is about it;
 // when the formula changes, glyphs the two formulas share glide to their new places.
-// the glyphs of `to` that `from` doesn't have (the k-th glyph of a character pairs with the k-th in the other)
-static std::set<size_t> newGlyphs(const TexLayout &from, const TexLayout &to) {
-  std::map<std::string, size_t> have, seen;
-  for (auto &g : from.glyphs) have[g.key]++;
-  std::set<size_t> out;
-  for (size_t i = 0; i < to.glyphs.size(); i++)
-    if (seen[to.glyphs[i].key]++ >= have[to.glyphs[i].key]) out.insert(i);
-  return out;
-}
-
 void Engine::drawTex(const Mark &m) {
   float a0 = easeOut(std::clamp(m.appear, 0.f, 1.f)) * stageFade_ * opacityOf(m); // hide fades a formula too
   if (a0 <= 0.003f) return;
+  const Mark::Pace &pc = m.pace;
+  bool undecided = pc.wanted && !pc.planned; // whether the next sentence reads it aloud: until then what arrived waits
+  if (undecided && pc.isNew) return;
   TexPtr now = texNow(m);
   if (!now) { text("…", m.pos, 22, fade(col::muted, a0), 0.5f, 0.5f); return; }
   if (!now->ok) { textBg("TeX: " + now->error, m.pos, 16, fade(col::red, a0), fade(col::bg, 0.9f)); return; }
@@ -131,16 +124,35 @@ void Engine::drawTex(const Mark &m) {
 
   // what a change brings in (the new step, the term that changed) is lit while it arrives and a moment after
   auto lit = [&](Color c, float k) { return k > 0 ? lerpColor(c, fade(col::yellow, c.a / 255.f), 0.85f * k) : c; };
+  // a formula the voice is writing (pace.cpp): a glyph held for its word is not there yet; it arrives in a quarter
+  // of a second, and what the voice names stays lit for a moment, like chalk just put down
+  bool pacing = pc.planned && pc.layout == now;
+  auto paced = [&](size_t i, float &in, float &glow) { // false: this glyph is drawn as ever
+    if (!pacing || pc.word[i] < 0) return false;
+    float since = pc.at[i] < 0 ? -1 : clock_ - pc.at[i];
+    in = since < 0 ? 0 : easeOut(std::clamp(since / 0.25f, 0.f, 1.f));
+    glow = pc.named[i] && since >= 0 ? std::clamp(1 - (since - 0.6f) / 0.9f, 0.f, 1.f) : 0;
+    return true;
+  };
+  auto drawPaced = [&](const TexGlyph &g, Vector2 origin, float in, float glow) {
+    if (in > 0) tex::drawGlyph(*now, g, origin + Vector2{0, (1 - in) * 10}, px, lit(glyphColor(g, in), glow));
+  };
+  float in, glow;
+
   if (!old) {
     // write-in: glyphs fade up one after another as the mark appears
     const float lag = 0.7f;
     float fresh = std::clamp(1 - (clock_ - m.texSettledAt) / 1.5f, 0.f, 1.f);
-    std::set<size_t> brought;
-    if (fresh > 0 && !m.texPrev.empty())
-      if (TexPtr prev = tex::request(texSource(m.texPrev)); prev && prev->ok) brought = newGlyphs(*prev, *now);
+    std::set<size_t> brought, held;
+    if (fresh > 0 && !m.texPrev.empty() && !pacing)
+      if (TexPtr prev = tex::request(texSource(m.texPrev)); prev && prev->ok) brought = texNewGlyphs(*prev, *now);
+    if (undecided)
+      if (TexPtr was = tex::request(texSource(pc.from)); was && was->ok) held = texNewGlyphs(*was, *now);
     size_t n = now->glyphs.size();
     for (size_t i = 0; i < n; i++) {
       const TexGlyph &g = now->glyphs[i];
+      if (paced(i, in, glow)) { drawPaced(g, originOf(*now), in, glow); continue; }
+      if (held.count(i)) continue;
       float gt = std::clamp(m.appear * (1 + lag) - lag * (float)i / std::max<size_t>(1, n), 0.f, 1.f);
       if (gt <= 0) continue;
       float e = easeOut(gt);
@@ -163,6 +175,11 @@ void Engine::drawTex(const Mark &m) {
         continue;
       }
       const TexGlyph &gb = now->glyphs[to[j]];
+      if (paced(to[j], in, glow)) { // held for its word (the index of a symbol still to be said): the old one goes, it comes then
+        tex::drawGlyph(*old, ga, o0 + Vector2{0, -10 * t}, px, glyphColor(ga, 1 - t));
+        drawPaced(gb, o1, in, glow);
+        continue;
+      }
       Vector2 pa = o0 + ga.at * px, pb = o1 + gb.at * px, p = lerp(pa, pb, t);
       bool same = old->shapes[ga.shape].id == now->shapes[gb.shape].id;
       if (same) { tex::drawGlyph(*now, gb, p - gb.at * px, px, glyphColor(gb, 1)); continue; }
@@ -174,6 +191,8 @@ void Engine::drawTex(const Mark &m) {
     size_t have = fromIx.count(key) ? fromIx[key].size() : 0;
     for (size_t j = have; j < to.size(); j++) { // new symbols fade in, settling down
       const TexGlyph &gb = now->glyphs[to[j]];
+      if (undecided) continue;
+      if (paced(to[j], in, glow)) { drawPaced(gb, o1, in, glow); continue; }
       tex::drawGlyph(*now, gb, o1 + Vector2{0, 10 * (1 - t)}, px, lit(glyphColor(gb, t), 1));
     }
   }
@@ -447,7 +466,11 @@ void Engine::drawPulses() {
 bool Engine::pulseBox(const std::string &id, Rectangle &out) {
   Mark *m = mark(id);
   if (!m || m->pulse <= 0.01f) return false;
-  return refBox(m->pulseRef.empty() ? id : m->pulseRef, out) || anchorBox(id, out);
+  const std::string &ref = m->pulseRef.empty() ? id : m->pulseRef;
+  if (refBox(ref, out)) return true;
+  size_t b = ref.find('[');
+  bool guessed = b != std::string::npos && b + 1 < ref.size() && std::string("#~=").find(ref[b + 1]) != std::string::npos;
+  return !guessed && anchorBox(id, out); // a place pointing ahead guessed and didn't find: no ring, not one round everything
 }
 
 // the box a reference names as it is drawn now: a thing, a cell or span, or a formula part f[id]

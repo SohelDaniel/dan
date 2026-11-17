@@ -6,11 +6,9 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-17 (a replay of pointing in a dense formula and a proposal, first item of "Open"; before
-that, 2026-11-16: the follow-along audit, branch `followable-lessons`: subtitles in a caption band under the
-video frame, a plot keeps 60% of the stage, the picture lands before the next sentence, a font fallback for ᵀ, the
-interrupt freeze and a server crash fixed, the servers listen on this machine only; `reports/Follow-along audit
-2026-11-16.md`).
+Last updated: 2026-11-17 (a formula read aloud is written by the voice: `markup/pace.cpp`, the prompt's "say
+algebra only while it is being written", safer pointing; branch `followable-lessons`, not merged). Before that,
+2026-11-16: the follow-along audit (`reports/Follow-along audit 2026-11-16.md`).
 
 ## 1. What it is
 
@@ -134,6 +132,7 @@ engine stays the only author of pixels.
 | `markup/space.cpp`, `markup/viz/space.*` | 3D: one CPU projection (`viz::Space::project`), shapes, the camera in words, painter's-order drawing |
 | `markup/render.cpp` | drawing only, reads layout results |
 | `markup/annotate.cpp`, `area.cpp`, `fields.cpp`, `trails.cpp`, `camera.cpp`, `controls.cpp` | notes (brace, enclose, ...), area diagrams, fields, trails, the 2D camera, learner sliders |
+| `markup/pace.cpp` | **a formula read aloud is written by the voice**: what arrives waits for the word that says it (`wantPace`, `planPace`, `readOn`, `tickPace`), a late cue fires where the reading starts (`cueWhereRead`), and which spoken numbers and letters are algebra being read (`readsAlgebra`) |
 | `markup/binding.cpp` | "words vs picture": `binding:` lints and **pointing ahead** (a spoken number or name gets a pointer) |
 | `markup/expr.*` | expressions, compiled for fields |
 | `markup/tts.*`, `markup/tex.*` | Inworld streaming TTS (48 kHz, sentence context, disk cache); LaTeX through `tools/tex` (MathJax) |
@@ -158,6 +157,14 @@ boxes. The window is the video frame (1280x720) plus a caption band under it (`k
 the typing bar, the dictionary line), so 1280x830 in all, in snapshots and saved videos too. Stage
 `{40,66,1200,614}`, slider row at y 700. With a plot on stage the plot keeps at least 60% of the stage's height
 (`kPlotShare`, layout.cpp): a taller band of formulas has the whole stage drawn smaller instead.
+
+A formula read aloud (`markup/pace.cpp`): when a line brings a formula (a new `tex` mark, or new glyphs of one that
+stands) and the sentence that follows (or the rest of the one speaking, for a cue) says two or more of its numbers
+and symbols, in order, within four words of each other and with the signs it says between them, what arrived is
+held back and each term comes in on its word, lit for a moment; what the sentence does not read comes in when it
+ends, unless the next sentence reads on. The formula's place is kept from the start (layout and the checker's
+boxes do not change). Anything that points at a waiting part brings it in (`revealRef`: `indicate`, an annotation's
+`of=`, `focus`, a `send`'s source at once and its target on landing); `skip` and `interrupt` bring everything in.
 
 Timing between sentences (`Engine::update`): a sentence that changed a formula rests `kRest` (1 s); a line that
 changed the picture after the talk began holds the next sentence until the stage has been still for `kSettle`
@@ -226,6 +233,20 @@ code, no stubs left behind.
   up within a tenth of its time and held: a slow swell was replaced by the next word's pointer before it showed.
   "a" and "I" are words unless arithmetic stands next to them, or it is a capital A inside a sentence. It only
   works for what the narration says by name: "first times first" points at nothing (the prompt asks for names).
+- **A formula written by the voice** (pace.cpp) is live-only: instant engines (`--check`, the shadow, tests with
+  `instant()`) never hold anything back, so test it on a timed engine with the formulas typeset first (`timed()`
+  in tests/test_engine.cpp). It decides only when ink arrives, never where the eye is sent. Things that bite:
+  the matching transform pairs glyphs by character, so the index of a new x₁ may be a glyph the old formula lent
+  (a token counts when its letter arrives, and an index is held with its letter); MathJax writes a power before
+  an index, and a symbol's index search stops at anything on the line ("a x₁": the 1 is x's); "one" is never a
+  number said, and a verb ending in s after a small number makes it unpointable ("two x comes"); a formula read
+  across its columns ("four plus one is five" over column vectors) is matched in the order it is written.
+  Offline runs (`--record`, `--snapshot`, `--layout-report`: `opt.offline`) wait for the typesetter where the live
+  window waits a frame: without that, seconds of the lesson passed before the answer and the plan was dropped.
+- **Pointing ahead does not guess a lone number or letter.** Said next to arithmetic or another symbol it is
+  algebra being read and goes to its n-th place; said alone, a number that stands in several places of its
+  formula rings nothing ("above zero" over three 0s), and a capital the formula defines rings what it is said to
+  be (`f[=l]`: the matrix after "L =", not the letter in "LDLᵀ"). A guessed place that isn't found rings nothing.
 - **`interrupt()` and `skip()` end staggered animations too** (`a.delay = 0`): at dt 0 a delay never runs out, and
   interrupt's loop to the end used to spin forever (the stage froze when the learner typed during a stagger).
 - **Subagents cost the user's weekly limit.** Eleven max-effort agents at once used up the Fable credits mid-run
@@ -277,6 +298,12 @@ Done and measured (details in `docs/history.md`):
 - Pacing: one formula step per sentence and a 1 s rest after it (engine); a digest sentence and `wait 2s`/`3s`
   after subgoal and crux steps (prompt). On 20 derivations: 2+ changes per sentence 15-21% -> 0-4%, rest >= 0.8 s
   1-2% -> 98-100%, gaps >= 2 s 0-2% -> 14-16%; judge's teaching 4.05 -> 3.88 (noise ±0.15).
+- Algebra the voice writes (2026-11-17): a formula read aloud arrives term by term on its words, a late cue moves
+  to where the reading starts, lone numbers and letters are no longer guessed at, and the prompt asks for a step
+  said to be a step written. On the sentence that started it (eight look-ups in ten seconds: 3 ringed right, 3
+  not at all, 2 in the wrong place) the two wrong rings now ring the matrix meant, and the same question
+  regenerated has one matrix a sentence and its steps written; whether it is followable at the real voice's pace
+  is the user's to say.
 - Overlap needs a relation: the checker sees views; the band never spills onto a plot.
 - 3D (`schema space`): chosen right for 34/36 questions; on spatial questions picture 2.88 to 3.46, teaching
   3.12 to 3.58.
@@ -302,18 +329,16 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
-- **Say algebra only while it is being written (proposed 2026-11-17, waiting for the user's yes).** The user still
-  loses spoken algebra after the pointing fix. A replay of one sentence of a real lesson (about ten seconds, eight
-  references into two formulas of about 45 symbols): the ring was right three times, absent three times and in
-  the wrong place twice (a letter ringed where a row of that matrix was meant), and the step the sentence
-  described was never on the stage. Both formulas had arrived whole before the first sentence; one waited about
-  20 s for the voice. 3Blue1Brown's own scene for a matrix times a vector starts with the result invisible and,
-  term by term, colours the two sources, flies copies of them into the result and shows the term there. Proposal:
-  (prompt) no spoken step that is not a line arriving on the stage, a formula arrives with the sentence that
-  first reads it and in pieces, one reference into a standing formula per sentence, `send` for a number that
-  moves; (engine) a formula read aloud arrives term by term on its words with the new term lit, and the guessed
-  ring fires only where it cannot be wrong. Test: the same question under both, as two videos, and a count per
-  reference (new on its word / marked by the script / guessed right / nothing / wrong).
+- **Algebra the voice writes: what is left** (built 2026-11-17; the user is trying it). Not verified at the real
+  voice's pace: every frame checked was from a silent replay, where word times are estimates. The tutor's model
+  still cues a new term on the last word of its phrase (`cueWhereRead` moves such a cue only for a line that does
+  nothing but change that formula; a `send` with the change as its `with` line stays where it is): if that habit
+  holds, teach the un-cued line in an example (`chat/examples/`), not only in prose. A formula read across its
+  columns comes in out of step with the words. The moment a new formula lands, the plot under it takes about
+  0.3 s to move away (an old transient; the exemplar `vectors.dan` now samples it, re-baselined on purpose).
+  A count per reference over real lessons (new on its word / marked by the script / guessed right / nothing /
+  wrong) would turn "better" into a number: one sentence was counted by hand, nothing more. Slowing the voice for
+  a sentence that reads algebra (188 words a minute leaves half a second a term) is untried.
 - **The lesson's shape (from the follow-along audit).** Held back on purpose: the evidence does not support
   "longer answers with a wrong first attempt" as a rule (the prompt's triggers for those moves already match it,
   and added length alone gained nothing in Muller's study). What it supports testing: an opening sentence that

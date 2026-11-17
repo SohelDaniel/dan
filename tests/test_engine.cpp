@@ -1066,5 +1066,165 @@ TEST_CASE("the article a is not the symbol a: \"a dot product\" points at nothin
   };
   CHECK(pointers("Say: \"That is the rule of a dot product.\"\n").find("0 pointed ahead") != std::string::npos);
   CHECK(pointers("Say: \"Here a times b.\"\n").find("1 pointed ahead") != std::string::npos);          // a; no b on stage
+  CHECK(pointers("Say: \"Read it as a x, all of it.\"\n").find("0 pointed ahead") == std::string::npos); // "a x": before a symbol, a symbol
   CHECK(pointers("Say: \"Stretching by A changes it.\"\n").find("1 pointed ahead") != std::string::npos); // the matrix
+}
+
+// ---- a formula read aloud is written by the voice (2026-11-17, pace.cpp)
+
+// `scene` on a timed engine (estimated voice), its formulas typeset beforehand as they are live
+static void timed(Engine &e, const std::string &scene) {
+  Engine warm(instant());
+  played(warm, scene);
+  REQUIRE(e.loadText(scene));
+}
+// played until the sentence starting `said` is `into` seconds in
+static bool until(Engine &e, const std::string &said, float into) {
+  for (int i = 0; i < 60 * 60 && !e.finished(); i++) {
+    e.update(1.f / 60);
+    if (e.sayingNow().find(said) != std::string::npos && e.sayingFor() >= into) return true;
+  }
+  return false;
+}
+static bool logged(Engine &e, const std::string &ev) {
+  return std::any_of(e.timeline.begin(), e.timeline.end(), [&](const std::string &t) { return t.find(ev) != std::string::npos; });
+}
+
+TEST_CASE("a formula the next sentence reads aloud arrives term by term, each on the word that says it") {
+  Engine e(live());
+  timed(e, "mark f tex tex=\"2\\,x_1 + 5\\,x_2 + 7\"\nSay: \"Two x₁, plus five x₂, plus seven, and that is all of it.\"\n");
+  REQUIRE(until(e, "Two x", 0.05f));
+  CHECK(e.texShown("f[#2@0]") == 1);  // said
+  CHECK(e.texShown("f[#5@0]") == 0);  // not yet
+  CHECK(e.texShown("f[#7@0]") == 0);
+  REQUIRE(until(e, "Two x", 1.2f));   // "five" has been reached
+  CHECK(e.texShown("f[~x1@0]") == 1);
+  CHECK(e.texShown("f[#5@0]") == 1);
+  CHECK(e.texShown("f[#7@0]") == 0);
+  CHECK(e.texShown("f") < 1);
+  runOut(e);
+  CHECK(e.texShown("f") == 1);
+  CHECK(logged(e, "texread f"));
+}
+
+TEST_CASE("read as arithmetic, \"one\" is a number and the reading follows the signs said") {
+  Engine e(live());
+  timed(e, "mark f tex tex=\"y = 2 \\cdot 1 + 1 \\cdot 3 = 5\"\nSay: \"Two times one, plus one times three, makes five.\"\n");
+  REQUIRE(until(e, "Two times", 1.3f)); // "two times one," said
+  CHECK(e.texShown("f[#2@0]") == 1);
+  CHECK(e.texShown("f[#1@0]") == 1);
+  CHECK(e.texShown("f[#1@1]") == 0);    // the one after the plus waits for it
+  CHECK(e.texShown("f[#5@0]") == 0);
+  runOut(e);
+  CHECK(e.texShown("f") == 1);
+
+  Engine v(live()); // "four plus one" over column vectors: the 1 under the 4 has no plus before it, the next 1 has
+  timed(v, "mark g tex tex=\"\\begin{pmatrix}4\\\\1\\end{pmatrix} + \\begin{pmatrix}6\\\\3\\end{pmatrix}\"\nSay: \"Across, four plus six, and that is the top.\"\n");
+  REQUIRE(until(v, "Across", 1.6f));    // "six," said
+  CHECK(v.texShown("g[#6@0]") == 1);
+  CHECK(logged(v, "texread g"));
+}
+
+TEST_CASE("a formula no sentence reads writes itself in as before") {
+  Engine e(live());
+  timed(e, "mark f tex tex=\"E = m\\,c^2\"\nSay: \"Here is the most famous formula of them all.\"\n");
+  REQUIRE(until(e, "Here is", 0.2f));
+  CHECK(e.texShown("f") == 1); // nothing is held back for a word
+  CHECK(!logged(e, "texread"));
+}
+
+TEST_CASE("new terms of a standing formula come with the voice; what stood stays") {
+  Engine e(live());
+  timed(e, "mark f tex tex=\"a\\,x\"\nSay: \"Here is one product.\"\n"
+           "morph f.tex -> \"a\\,x + b\\,y + c\\,z\" 0.5s\nSay: \"Now add b times y, and then c times z.\"\n");
+  REQUIRE(until(e, "Now add", 0.1f));
+  CHECK(e.texShown("f[~a@0]") == 1);
+  CHECK(e.texShown("f[~b@0]") == 0);
+  REQUIRE(until(e, "Now add", 1.3f)); // b and y said, c not yet
+  CHECK(e.texShown("f[~b@0]") == 1);
+  CHECK(e.texShown("f[~y@0]") == 1);
+  CHECK(e.texShown("f[~c@0]") == 0);
+  runOut(e);
+  CHECK(e.texShown("f") == 1);
+}
+
+TEST_CASE("a second sentence reads on where the first stopped") {
+  Engine e(live());
+  timed(e, "mark f tex tex=\"a\\,x + b\\,y + c\\,z + d\\,w\"\nSay: \"First a times x, plus b times y.\"\nSay: \"Then c times z, plus d times w.\"\n");
+  REQUIRE(until(e, "Then c", 0.1f));
+  CHECK(e.texShown("f[~b@0]") == 1);
+  CHECK(e.texShown("f[~c@0]") == 0); // it waited through the end of the first sentence
+  REQUIRE(until(e, "Then c", 1.0f));
+  CHECK(e.texShown("f[~c@0]") == 1);
+  CHECK(e.texShown("f[~d@0]") == 0);
+  runOut(e);
+  CHECK(e.texShown("f") == 1);
+}
+
+TEST_CASE("what a line points at is there: a part the voice has not written yet arrives with the pointer, and a skip leaves nothing unwritten") {
+  const std::string scene = "mark f tex tex=\"2\\,x + \\textcolor{tail}{9}\"\n"
+                            "Say: \"Two x is where it starts, and |go|then the rest follows a good while later on.\"\n@go indicate f[tail]\n";
+  Engine e(live());
+  timed(e, scene);
+  REQUIRE(until(e, "Two x", 0.6f));
+  CHECK(e.texShown("f[tail]") == 0);
+  REQUIRE(until(e, "Two x", 2.5f)); // the cue has fired; the sentence has three more seconds to go
+  CHECK(e.texShown("f[tail]") == 1);
+
+  Engine s(live());
+  timed(s, scene);
+  REQUIRE(until(s, "Two x", 0.6f));
+  s.skip();
+  CHECK(s.texShown("f") == 1);
+}
+
+TEST_CASE("a capital said alone rings what the formula says it is; a number said alone, standing in several places, rings nothing") {
+  const std::string formula = "mark f tex tex=\"A = L\\,D, \\quad L = \\begin{pmatrix} 1 & 0 \\\\ 2 & 1 \\end{pmatrix}, \\quad D = \\begin{pmatrix} 2 & 0 \\\\ 0 & 3 \\end{pmatrix}\"\n";
+  Engine e(live());
+  timed(e, formula + "Say: \"That formula stands.\"\nSay: \"Look at a row of L for a moment.\"\n");
+  Rectangle ring, letter;
+  std::string ref;
+  REQUIRE(ringAt(e, "Look at", 1.3f, ring, ref));
+  CHECK(ref == "f[=l]");
+  REQUIRE(e.refBox("f[~l@0]", letter));
+  CHECK(ring.height > 1.5f * letter.height); // the matrix, not the letter in the product
+  CHECK(ring.x > letter.x + letter.width);
+
+  auto pointers = [&](const std::string &say) {
+    Engine i(instant());
+    played(i, formula + say);
+    return i.pointingReport();
+  };
+  CHECK(pointers("Say: \"It stays above zero everywhere.\"\n").find("0 pointed ahead") != std::string::npos);     // three 0s: which one?
+  CHECK(pointers("Say: \"The last pivot is three here.\"\n").find("1 pointed ahead") != std::string::npos);       // the only 3
+  CHECK(pointers("Say: \"Two times one, plus zero.\"\n").find("0 pointed ahead") == std::string::npos);          // read as algebra: pointed
+}
+
+TEST_CASE("a cue on the last word of a formula the sentence has been reading fires where the reading starts; talk that names two symbols far apart is not reading") {
+  Engine e(live());
+  timed(e, "mark f tex tex=\"a\\,x\"\nSay: \"Here is one product.\"\n"
+           "Say: \"Now it grows by b times y, plus c times |go|z.\"\n@go morph f.tex -> \"a\\,x + b\\,y + c\\,z\" 0.5s\n");
+  REQUIRE(until(e, "Now it", 1.75f)); // "b times y," said; the cue word z is still a second away
+  CHECK(e.texShown("f[~b@0]") == 1);
+  CHECK(e.texShown("f[~y@0]") == 1);
+  CHECK(e.texShown("f[~c@0]") == 0);
+  runOut(e);
+  CHECK(e.texShown("f") == 1);
+
+  Engine a(live()); // "a x₁ plus b x₂", the cue on the last word: the index 1 is x's, not a's, and a is no article here
+  timed(a, "mark f tex tex=\"\\begin{bmatrix} a & b \\end{bmatrix} \\begin{bmatrix} x_1 \\\\ x_2 \\end{bmatrix}\"\nSay: \"A row and a column.\"\n"
+           "Say: \"Their product is a x₁ plus b |top|x₂,\"\n"
+           "@top morph f.tex -> \"\\begin{bmatrix} a & b \\end{bmatrix} \\begin{bmatrix} x_1 \\\\ x_2 \\end{bmatrix} = a x_1 + b x_2\" 0.5s\n");
+  REQUIRE(until(a, "Their product", 1.45f)); // "a x₁" said, "b" not yet
+  CHECK(a.texShown("f[~a@1]") == 1);
+  CHECK(a.texShown("f[~b@1]") == 0);
+  runOut(a);
+  CHECK(a.texShown("f") == 1);
+
+  Engine t(live()); // "two" and, nine words on, "one": the matrix is not being read, so it is not held back for them
+  timed(t, "mark g tex tex=\"L = \\begin{pmatrix} 1 & 0 \\\\ 2 & 1 \\end{pmatrix}\"\n"
+           "Say: \"Under the diagonal sits the multiplier two, which we found when we cleared the entry below pivot one.\"\n");
+  REQUIRE(until(t, "Under the", 0.3f));
+  CHECK(t.texShown("g") == 1);
+  CHECK(!logged(t, "texread"));
 }

@@ -104,6 +104,7 @@ int main(int argc, char **argv) {
   opt.tts.apiKey = mk::Tts::loadKey(key);
   opt.voice = !mute && !opt.tts.apiKey.empty();
   opt.recording = !record.empty();
+  opt.offline = !record.empty() || !snapshot.empty() || !layoutReport.empty();
 
   // ---------------------------------------------------------- layout report: play headless, sample the checker
   if (!layoutReport.empty()) {

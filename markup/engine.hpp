@@ -87,6 +87,13 @@ struct Obj {
   std::map<std::string, std::pair<Value, float>> fnBlend; // a function morphing: the one it leaves, and how far
 };
 
+// a number or a symbol standing in a formula, as a pointer names it ("#12", "~x1"), with its glyphs (annotate.cpp)
+struct TexToken { std::string key; std::vector<int> glyphs; };
+std::vector<TexToken> texTokens(const TexLayout &L);
+char glyphChar(const std::string &key);     // the digit or letter a glyph draws, 0 for anything else
+// the glyphs of `to` that `from` doesn't have (the k-th glyph of a character pairs with the k-th in the other)
+std::set<size_t> texNewGlyphs(const TexLayout &from, const TexLayout &to);
+
 // text over a busy 3D picture: a dark outline, then the text (space.cpp)
 void textOutlined(const std::string &s, Vector2 at, float size, Color c, float ax, float ay);
 
@@ -95,6 +102,25 @@ struct Mark : Obj {
   std::string series;        // "plot:<view>" for uncategorised data on a plot: the ink it shares, fixed when made
   std::string texPrev;       // formulas: what it was before its last change, and when that change settled
   float texSettledAt = -1e9f; //   (what the change brought in stays lit for a moment)
+  // a formula the voice reads aloud is written by the voice (pace.cpp): what arrives waits for the word that says it
+  struct Pace {
+    bool wanted = false;        // a sentence may read what just arrived; decided once it is typeset (planned)
+    bool planned = false;
+    bool isNew = false;         // the whole formula arrived, not a change to one already standing
+    bool rest = false;          // it was to rest before the next sentence: it rests after the one that writes it
+    bool done = false;          // all of it has arrived (the rest has been asked for)
+    size_t step = SIZE_MAX;     // the sentence that reads it (SIZE_MAX: its beat is still on the way)
+    size_t fromWord = 0;        //   from this word on (it arrived on a cue)
+    std::string from;           // a change: the formula it was
+    float since = 0;            // when it was asked for
+    float endedAt = -1;         // when its sentence ended with glyphs still waiting (the next sentence may read on)
+    TexPtr layout;              // the formula the plan is for
+    std::vector<size_t> stepOf; // per glyph: its sentence
+    std::vector<int> word;      // per glyph: the word it arrives on (-1 not held back, kAtEnd when the sentence is over)
+    std::vector<float> at;      // per glyph: when it arrived (< 0 not yet)
+    std::vector<char> named;    // per glyph: the voice names it, so it arrives lit
+    static constexpr int kAtEnd = 1 << 30;
+  } pace;
   Vector2 pos{0, 0}, tpos{0, 0};
   bool placed = false;    // has had a first layout (so it doesn't fly in from 0,0)
   bool anchorBottom = false; // pos is bottom-centre (free layout) instead of centre
@@ -172,6 +198,7 @@ struct EngineOptions {
   bool instant = false;     // headless: everything completes immediately
   bool voice = false;       // Inworld realtime TTS
   bool recording = false;   // video time drives the clock (audio is muxed afterwards)
+  bool offline = false;     // frames are not real time (a recording, snapshots, a report): a formula's typesetting is waited for, not left a frame
   bool verbose = false;     // print each line, hook and voice start with times
   bool events = false;      // live: print "@ev ..." lines on stdout (say / word / end / idle / reset)
   bool quiet = false;       // don't print or save the readback when the script finishes (snapshots)
@@ -199,6 +226,9 @@ public:
   bool pulseBox(const std::string &id, Rectangle &out); // what the pulse on this thing rings right now (a part of a formula too)
   bool refBox(const std::string &ref, Rectangle &out);   // a thing, cell, span or formula part ("f[part]"), as drawn now
   static std::string spokenSymbol(const std::string &word); // "x₁," -> x1, "S" -> s: a letter with its subscript, or ""
+  float texShown(const std::string &ref);   // how much of a formula (or a part, "f[part]") the voice has written yet: 0..1
+  struct SaidMath { size_t word; std::string key; char sign; }; // a number or symbol said: its word, its name as a formula's token, a "plus"/"minus" just before it
+  std::vector<SaidMath> spokenMath(const Line &say, size_t fromWord);
   // numbers and names said aloud: how many, how many on stage at their word, pointed by the script, pointed ahead
   std::string pointingReport() const;
   // numbers said aloud with the words they span ("seven hundred eighty-four", "zero point one four"); pure, for tests too
@@ -694,6 +724,25 @@ private:
   bool annotationHost(const Mark &m, Rectangle &out); // the formulas it names a part of (its name stays off the rest)
   int partLabelSide(const Mark &m, const Mark &block); // -1 above, 1 below: where its name goes off a formula it names a row of
   bool texPartBox(const Mark &m, const std::string &part, Rectangle &out);
+  std::vector<int> texPartGlyphs(const TexLayout &L, const std::string &part); // the glyphs a part names
+  // ---- a formula written by the voice (pace.cpp)
+  void wantPace(Mark &m, const std::string &from, bool isNew);
+  bool planPace(Mark &m);                   // false: its typesetting or its sentence has not come yet
+  int readOn(Mark &m, size_t step, size_t fromWord); // a sentence reads what is still waiting: how many things it names
+  bool pacePending();                       // a formula's arrival is undecided: the next sentence waits for it
+  void cueWhereRead();                      // a late cue that brings what the sentence reads fires where the reading starts
+  TexPtr texReady(const std::string &src);  // the layout if it is ready; off real time, waited for
+  void tickPace();
+  void arriveAll(Mark &m);
+  void revealRef(const std::string &ref);   // something points at it, so it is there
+  bool unwritten(const Mark &m);            // a new formula the voice has not begun to write
+  static std::string saidSymbol(const std::vector<std::string> &words, const std::vector<std::string> &toks,
+                                const std::vector<size_t> &owner, size_t i);
+  // which words of a sentence read algebra: a number or a symbol said next to another, or to "times", "plus", …
+  static std::vector<char> readsAlgebra(const std::vector<std::string> &words, const std::vector<std::string> &toks,
+                                        const std::vector<size_t> &owner, const std::vector<SpokenNum> &nums);
+  int placesInFormula(const std::string &holder, double v);          // how often formula `holder` writes the number
+  bool formulaDefines(const std::string &holder, const std::string &sym); // it writes "L = …"
   std::vector<Rectangle> texTwinBoxes(const Mark &m, const std::string &part); // where else a pointed-at symbol stands
   void layoutAnnotations();
   void drawFlights();

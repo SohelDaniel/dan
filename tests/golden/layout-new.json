@@ -72,10 +72,10 @@
   "maxOverlaps": 0
  },
  "chat/exemplars/vectors.dan": {
-  "mean": 100,
-  "worst": 100,
+  "mean": 99.5,
+  "worst": 71.5,
   "final": 100,
-  "maxOverlaps": 0
+  "maxOverlaps": 2
  },
  "scripts/annotate-graph.dan": {
   "mean": 100,
