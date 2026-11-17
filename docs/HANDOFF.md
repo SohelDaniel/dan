@@ -6,9 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-17 (a formula read aloud is written by the voice: `markup/pace.cpp`, the prompt's "say
-algebra only while it is being written", safer pointing; branch `followable-lessons`, not merged). Before that,
-2026-11-16: the follow-along audit (`reports/Follow-along audit 2026-11-16.md`).
+Last updated: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
+term by term, and boxes, arrows, labels, code come in on the word that points at them; `markup/pace.cpp`, the
+prompt's "say a thing only while the stage is showing it arrive", safer pointing; branch `followable-lessons`,
+not merged). Before that, 2026-11-16: the follow-along audit (`reports/Follow-along audit 2026-11-16.md`).
 
 ## 1. What it is
 
@@ -166,6 +167,15 @@ ends, unless the next sentence reads on. The formula's place is kept from the st
 boxes do not change). Anything that points at a waiting part brings it in (`revealRef`: `indicate`, an annotation's
 `of=`, `focus`, a `send`'s source at once and its target on landing); `skip` and `interrupt` bring everything in.
 
+The same for every other thing (`wantWord`, `decideWords`, `waitsForWord`): a mark or link brought by an un-cued
+line between two sentences is undecided until the next sentence is known; if that sentence points at two or more
+of the new things (`[id]`, a pointer ahead for a name or number said, `{id}`), each waits at `appear` 0 and
+arrives when its pointer fires (`revealRef`), or when the sentence ends. What hangs on a waiting thing (a link's
+ends, `at=`/`on=`/`in=`/`over=`/`of=`) waits with it. One new thing, things the sentence does not point at, and a
+scene's opening picture come in as before. **This is the user's rule (2026-11-17): what the voice says arrives on
+its word for everything on the stage, not only algebra.** Build and check follow-along changes on a non-formula
+case too.
+
 Timing between sentences (`Engine::update`): a sentence that changed a formula rests `kRest` (1 s); a line that
 changed the picture after the talk began holds the next sentence until the stage has been still for `kSettle`
 (0.6 s), for at most `kSettleMax` (1.6 s). A change that landed while the voice was still speaking holds nothing.
@@ -243,6 +253,12 @@ code, no stubs left behind.
   across its columns ("four plus one is five" over column vectors) is matched in the order it is written.
   Offline runs (`--record`, `--snapshot`, `--layout-report`: `opt.offline`) wait for the typesetter where the live
   window waits a frame: without that, seconds of the lesson passed before the answer and the plan was dropped.
+- **A thing held for its word** stays at `appear` 0 with its place kept: it is not in `picture()`, does not count
+  as changing (the next sentence does not wait for it), and anything that acts on it (a morph, a re-mark, a
+  `send`, `focus`, a pointer) brings it in. Live, the next sentence's step may not have arrived when the line
+  runs: the thing stays undecided while a sentence is announced (`sayAhead_`, counted from `#!voice`; `prefetched_`
+  misses sentences with `{expr}`), and a formula in a turn's opening picture waits up to 3 s for an announcement
+  (`opt.events`). The timeline logs `onword id` and `texread id`.
 - **Pointing ahead does not guess a lone number or letter.** Said next to arithmetic or another symbol it is
   algebra being read and goes to its n-th place; said alone, a number that stands in several places of its
   formula rings nothing ("above zero" over three 0s), and a capital the formula defines rings what it is said to
@@ -329,6 +345,12 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
+- **The opening picture still stands before the voice.** What a scene shows before its first sentence comes in at
+  once, as streamed (live the server sends those lines before the sentence exists). Holding it for the words
+  would leave the stage empty until the voice starts (several seconds longer): the user's call. The prompt asks
+  for a small opening picture instead; on two regenerated lessons the model did bring later things between
+  sentences (pointers, arrows, a code block held for their words), but whether it keeps the opening small is
+  not measured.
 - **Algebra the voice writes: what is left** (built 2026-11-17; the user is trying it). Not verified at the real
   voice's pace: every frame checked was from a silent replay, where word times are estimates. The tutor's model
   still cues a new term on the last word of its phrase (`cueWhereRead` moves such a cue only for a line that does

@@ -1228,3 +1228,74 @@ TEST_CASE("a cue on the last word of a formula the sentence has been reading fir
   CHECK(t.texShown("g") == 1);
   CHECK(!logged(t, "texread"));
 }
+
+// ---- not only formulas: any thing brought right before the sentence that names it arrives on its word (2026-11-17)
+
+TEST_CASE("two new things a sentence names arrive each on its word, and what hangs on one comes with it") {
+  const std::string scene = "schema graph\nmark x1 box label=\"x₁\"\nSay: \"Start with one input.\"\n"
+                            "mark x2 box label=\"x₂\"\nmark y1 box label=\"y₁\"\nlink w arrow x2 -> y1\n"
+                            "Say: \"Add a second input, x₂, and after it an output, y₁, right here.\"\n";
+  Engine e(live());
+  timed(e, scene);
+  REQUIRE(until(e, "Add a second", 0.3f));
+  CHECK(e.heldForWord("x2"));
+  CHECK(e.heldForWord("y1"));
+  CHECK(e.heldForWord("w"));   // an arrow between two things that are not there yet
+  CHECK(!e.heldForWord("x1"));
+  REQUIRE(until(e, "Add a second", 1.8f)); // "x₂," said
+  CHECK(!e.heldForWord("x2"));
+  CHECK(e.heldForWord("y1"));
+  CHECK(e.heldForWord("w"));
+  REQUIRE(until(e, "Add a second", 4.1f)); // "y₁," said
+  CHECK(!e.heldForWord("y1"));
+  CHECK(!e.heldForWord("w"));
+
+  Engine s(live()); // skipping ahead leaves nothing waiting
+  timed(s, scene);
+  REQUIRE(until(s, "Add a second", 0.3f));
+  s.skip();
+  CHECK(!s.heldForWord("x2"));
+  CHECK(!s.heldForWord("y1"));
+}
+
+TEST_CASE("one new thing lands before its sentence, and an opening picture stands before anyone speaks") {
+  Engine one(live()); // held for its only word it would arrive after the talk about it
+  timed(one, "schema graph\nmark x1 box label=\"x₁\"\nSay: \"Start with one input.\"\nmark x2 box label=\"x₂\"\n"
+             "Say: \"Add a second input, x₂, right here.\"\n");
+  REQUIRE(until(one, "Add a second", 0.05f));
+  CHECK(!one.heldForWord("x2"));
+
+  Engine open(live());
+  timed(open, "schema graph\nmark p box label=\"P\"\nmark q box label=\"Q\"\nSay: \"Here are P and Q, side by side.\"\n");
+  REQUIRE(until(open, "Here are", 0.05f));
+  CHECK(!open.heldForWord("p"));
+  CHECK(!open.heldForWord("q"));
+}
+
+TEST_CASE("live, a formula in an opening picture waits for its sentence to be announced, and is then written by the voice") {
+  const std::string formula = "mark f tex tex=\"2\\,x + 3\\,y\"\n", say = "Say: \"Two x, plus three y, is the whole of it.\"\n";
+  Engine warm(instant());
+  played(warm, formula + say);
+  EngineOptions o = live();
+  o.events = true; // lines are streamed: a sentence may yet be announced
+  Engine e(o);
+  REQUIRE(e.loadText("schema free\n"));
+  e.appendText(formula);
+  run(e, 0.5f);
+  CHECK(e.texShown("f") == 0);
+  e.prefetchVoice(say); // the server announces the sentence as soon as it is written; its beat comes later
+  run(e, 4);
+  CHECK(e.texShown("f") == 0); // announced: it keeps waiting for the beat
+  e.appendText(say);
+  REQUIRE(until(e, "Two x", 0.05f));
+  CHECK(e.texShown("f[#3@0]") == 0);
+  runOut(e);
+  CHECK(e.texShown("f") == 1);
+  CHECK(logged(e, "texread f"));
+
+  Engine n(o); // no sentence is announced: after three seconds it is simply there
+  REQUIRE(n.loadText("schema free\n"));
+  n.appendText(formula);
+  run(n, 5);
+  CHECK(n.texShown("f") == 1);
+}

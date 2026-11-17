@@ -87,9 +87,11 @@ bool Engine::appendText(const std::string &text) {
   if (!opt_.shadow)
     for (size_t i = errs; i < script_.errors.size(); i++) std::fprintf(stderr, "parse: %s\n", script_.errors[i].c_str());
   analyze(false);
-  for (size_t i = from; i < script_.steps.size(); i++) // its Says have arrived: no longer only prefetched
+  for (size_t i = from; i < script_.steps.size(); i++) { // its Says have arrived: no longer only prefetched
+    if (script_.steps[i].main.verb == Verb::SAY && sayAhead_ > 0) sayAhead_--;
     if (script_.steps[i].main.verb == Verb::SAY && !prefetched_.empty() && prefetched_.front() == spokenText(script_.steps[i].main))
       prefetched_.pop_front();
+  }
   if (shadow_) { // read this part's spoken values (and what to point at) before its voice is asked for
     shadow_->appendText(text);
     shadow_->runToEnd();
@@ -524,6 +526,7 @@ void Engine::reset() {
   idleSent_ = false;
   quiet_ = 0;
   restDue_ = false;
+  sayAhead_ = 0;
   still_ = settleHeld_ = 0;
   settleDue_ = false;
   anySay_ = false;
@@ -581,8 +584,9 @@ void Engine::interrupt() {
   while (!finished()) update(0);
   opt_.instant = was;
   settleDue_ = false; // everything is in place: the next beat starts at once
-  for (auto &id : order_) if (Obj *o = find(id)) o->appear = 1;
+  for (auto &id : order_) if (Obj *o = find(id)) { o->appear = 1; o->wait = Obj::Wait::No; }
   for (auto &[id, m] : marks_) arriveAll(m);
+  sayAhead_ = 0;
   readbackPrinted_ = false;
 }
 
@@ -1079,7 +1083,8 @@ void Engine::execLine(const Line &ln) {
   // what a line points at has to be there: a part of a formula the voice has not written yet arrives now (pace.cpp)
   if (ln.verb == Verb::MARK)
     if (const Value *of = findProp(ln.props, "of"))
-      for (auto &ref : of->type == Value::LIST ? of->list : std::vector<std::string>{of->str}) revealRef(ref);
+      for (auto &ref : of->type == Value::LIST ? of->list : std::vector<std::string>{of->str}) revealPart(ref);
+  if (ln.verb == Verb::MORPH || (ln.verb == Verb::MARK && marks_.count(ln.id))) revealRef(ln.id); // a change to a thing still waiting for its word: it is there
   switch (ln.verb) {
   case Verb::MARK: doMark(ln); break;
   case Verb::LINK: doLink(ln); break;
@@ -1264,6 +1269,7 @@ void Engine::doMark(const Line &ln) {
       wantPace(mm, "", true);
       mm.pace.rest = mm.pace.wanted && restDue_ && !rested;
     }
+    else if (effectiveKind(mm) != "param") wantWord(mm); // named by the next sentence along with others, it arrives on its word
     bornAt_[ln.id] = clock_;
     mm.series = seriesKey(mm);
     claimColor(mm);
@@ -1305,7 +1311,7 @@ void Engine::doLink(const Line &ln) {
     l.id = ln.id; l.kind = ln.kind; l.a = ln.a; l.b = ln.b; l.directed = ln.directed;
     l.props = ln.props; l.order = (int)order_.size(); l.appear = opt_.instant ? 1 : 0; l.enterIn = entranceDelay();
     order_.push_back(ln.id);
-    links_.emplace(ln.id, l);
+    wantWord(links_.emplace(ln.id, l).first->second);
   } else {
     Link &l = it->second;
     l.kind = ln.kind; l.a = ln.a; l.b = ln.b; l.directed = ln.directed;
@@ -1779,7 +1785,7 @@ void Engine::skip() {
     a.t = a.dur + 1;
   }
   tickActives(0);
-  for (auto &id : order_) if (Obj *o = find(id)) { o->appear = 1; o->enterIn = 0; }
+  for (auto &id : order_) if (Obj *o = find(id)) { o->appear = 1; o->enterIn = 0; o->wait = Obj::Wait::No; }
   for (auto &[id, m] : marks_) arriveAll(m);
   still_ = kSettle; // skipped ahead: nothing to wait for
 }
@@ -1873,6 +1879,7 @@ void Engine::update(float dt) {
   while (!blocking() && cursor_ < script_.steps.size() && cursor_ < stopAt_) {
     const Step &next = script_.steps[cursor_];
     // a formula just arrived: is this the sentence that reads it aloud? Known once it is typeset (a frame or two)
+    if (next.hook.empty() && next.main.verb == Verb::SAY && !opt_.instant) decideWords(); // and which new things wait for their word
     if (next.hook.empty() && next.main.verb == Verb::SAY && !opt_.instant && pacePending()) break;
     if (next.hook.empty() && next.main.verb == Verb::SAY && restDue_ && !opt_.instant) {
       // a formula changed in the last sentence: it rests, still, before the next sentence starts
@@ -1902,7 +1909,7 @@ void Engine::update(float dt) {
   }
   tickSay(dt);
   tickActives(dt);
-  if (!opt_.instant) tickPace();
+  if (!opt_.instant) { tickPace(); tickWords(); }
   if (opt_.instant && sampleValues() && !scanPending_) usePrescan(); // the run reads what the prescan can't: as it goes
   bool moving = say_.active;
   for (auto &a : actives_) if (a.kind != Active::WAIT) moving = true;
@@ -1913,7 +1920,7 @@ void Engine::update(float dt) {
   for (auto &a : actives_)
     if (a.kind == Active::NUM || a.kind == Active::STR || a.kind == Active::FLIGHT || a.kind == Active::CAM || a.kind == Active::CLEAR) changing = true;
   for (auto &id : order_)
-    if (Obj *o = find(id); o && (o->enterIn > 0 || (o->appear > 0 && o->appear < 1))) changing = true;
+    if (Obj *o = find(id); o && !waitsForWord(*o) && (o->enterIn > 0 || (o->appear > 0 && o->appear < 1))) changing = true;
   still_ = changing ? 0 : still_ + dt;
   captionT_ += dt;
   // the name heads the empty stage; when the first thing arrives it goes to the corner (0.6 s)
@@ -1944,6 +1951,7 @@ void Engine::update(float dt) {
   for (auto &id : order_) {
     Obj *o = find(id);
     if (!o) continue;
+    if (!opt_.instant && waitsForWord(*o)) { o->lit = lit(*o); continue; } // it arrives on the word that points at it
     if (o->enterIn > 0 && !opt_.instant) { o->enterIn -= dt; continue; }
     o->appear = std::min(1.f, o->appear + dt * appearRate);
     o->lit = opt_.instant ? lit(*o) : smoothApproach(o->lit, lit(*o), dt, 7);
@@ -2148,6 +2156,7 @@ void Engine::prepareVoice() {
 std::vector<std::string> Engine::prefetchVoice(const std::string &sayLine) {
   Script s;
   if (!s.parse(sayLine) || s.steps.empty() || s.steps[0].main.verb != Verb::SAY) return {};
+  sayAhead_++; // a sentence is coming: what is brought for it can wait for its beat
   std::string text; // the same text and context queueVoice asks for, so the beat finds it cached or in flight
   for (auto &w : s.steps[0].main.words) {
     if (w.ref) return {}; // its values are read once its beat arrives

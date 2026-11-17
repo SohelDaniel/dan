@@ -12,7 +12,12 @@
 //   tickPace   the voice reaches a word and its glyphs arrive; when the sentence ends with some still waiting, the
 //              next sentence reads on, or they are written in
 //
-// It only decides when ink arrives, never where the eye is sent: a wrong guess shows a term a little early or late.
+// The same holds for every thing, not only formulas: boxes, arrows, curves, cells. Brought between two sentences,
+// the things the next one points at (two or more of them) wait, and each arrives on its word (wantWord,
+// decideWords). One new thing lands before its sentence, as it always did: held for a pointer on the last word it
+// would arrive after the talk about it.
+//
+// It only decides when ink arrives, never where the eye is sent: a wrong guess shows a thing a little early or late.
 #include "engine.hpp"
 #include <algorithm>
 #include <cmath>
@@ -25,6 +30,8 @@ static const size_t kReach = 8;        // how far ahead in the formula a said th
 static const size_t kApart = 4;        // words between two things read: further apart it is talk, not reading
 static const float kUndecided = 4.f;   // seconds a formula waits for its typesetting or its sentence before it just appears
 static const float kNextBeat = 1.2f;   // seconds the unread rest waits for the next sentence's beat to come in
+static const float kAnnounce = 3.f;    // live, seconds a formula in an opening picture waits for its sentence to be announced
+static const float kBeatLost = 20.f;   // seconds before a thing waiting for an announced sentence gives up on it
 
 std::set<size_t> texNewGlyphs(const TexLayout &from, const TexLayout &to) {
   std::map<std::string, size_t> have, seen;
@@ -189,7 +196,8 @@ void Engine::wantPace(Mark &m, const std::string &from, bool isNew) {
   } else {
     bool cleared;
     pc.step = nextSay(script_, cursor_, cleared);
-    if (cleared || (pc.step == SIZE_MAX && prefetched_.empty())) return; // no sentence is coming for it
+    // no sentence is coming for it (live, one may yet be announced: an opening picture is streamed before its first sentence)
+    if (cleared || (pc.step == SIZE_MAX && sayAhead_ == 0 && !opt_.events)) return;
   }
   pc.wanted = true;
   pc.isNew = isNew;
@@ -295,7 +303,8 @@ bool Engine::planPace(Mark &m) {
   if (pc.step == SIZE_MAX) { // its sentence's beat was on the way: is it here?
     bool cleared;
     pc.step = nextSay(script_, cursor_, cleared);
-    if (cleared || (pc.step == SIZE_MAX && (prefetched_.empty() || late))) return drop();
+    float waited = clock_ - pc.since;
+    if (cleared || (pc.step == SIZE_MAX && waited > (sayAhead_ > 0 ? kBeatLost : opt_.events ? kAnnounce : 0))) return drop();
     if (pc.step == SIZE_MAX) return false;
   }
   const Value *v = findProp(m.props, "tex");
@@ -338,6 +347,11 @@ void Engine::arriveAll(Mark &m) {
 }
 
 void Engine::revealRef(const std::string &ref) {
+  if (Obj *o = find(baseId(ref)); o && o->wait != Obj::Wait::No) arriveNow(*o);
+  revealPart(ref);
+}
+
+void Engine::revealPart(const std::string &ref) {
   Mark *m = mark(baseId(ref));
   if (!m || !m->pace.wanted) return;
   Mark::Pace &pc = m->pace;
@@ -345,6 +359,93 @@ void Engine::revealRef(const std::string &ref) {
   if (!pc.planned || b == std::string::npos) { arriveAll(*m); return; }
   for (int g : texPartGlyphs(*pc.layout, ref.substr(b + 1, ref.find(']') - b - 1)))
     if (pc.word[g] >= 0 && pc.at[g] < 0) pc.at[g] = clock_;
+}
+
+// ================================================================ any thing arrives on the word that names it
+// whether a sentence points at a thing: [id] on a word (the script's, or a pointer ahead for its name or number), or
+// its value said ({id})
+static bool pointsAt(const Line &say, const std::string &id) {
+  for (auto &w : say.words) {
+    for (auto &h : w.hooks)
+      if (h == "@pt:" + id || h.rfind("@pt:" + id + "[", 0) == 0) return true;
+    if (!w.ref) continue;
+    for (size_t p = w.text.find(id); p != std::string::npos; p = w.text.find(id, p + 1)) {
+      auto word = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+      bool left = p == 0 || !word(w.text[p - 1]), right = p + id.size() >= w.text.size() || !word(w.text[p + id.size()]);
+      if (left && right) return true;
+    }
+  }
+  return false;
+}
+
+// a new thing between two sentences: the next one may bring it in on a word (not an opening picture: that stands
+// before anyone speaks; not a line fired by a cue: it has its word)
+void Engine::wantWord(Obj &o) {
+  if (opt_.instant || opt_.shadow || say_.active || !sceneSpoken_) return;
+  o.wait = Obj::Wait::Undecided;
+  o.waitSince = clock_;
+  o.enterIn = 0;
+}
+
+void Engine::arriveNow(Obj &o) {
+  o.wait = Obj::Wait::No;
+  o.waitStep = SIZE_MAX;
+  if (anySay_) settleDue_ = true; // it lands before the next sentence begins
+}
+
+// itself, or what it hangs on: a link between waiting things, a label at one, a rider on one
+bool Engine::waitsForWord(const Obj &o, int depth) {
+  if (o.wait != Obj::Wait::No) return true;
+  if (depth > 3) return false;
+  auto on = [&](const std::string &ref) {
+    Obj *t = ref.empty() ? nullptr : find(baseId(ref));
+    return t && t != &o && waitsForWord(*t, depth + 1);
+  };
+  if (auto l = links_.find(o.id); l != links_.end()) return on(l->second.a) || on(l->second.b);
+  for (const char *k : {"at", "on", "in", "over", "of"})
+    if (const Value *v = findProp(o.props, k)) {
+      if (v->type != Value::LIST) { if (on(v->str)) return true; continue; }
+      for (auto &r : v->list) if (on(r)) return true;
+    }
+  return false;
+}
+
+bool Engine::heldForWord(const std::string &id) {
+  Obj *o = find(id);
+  return o && waitsForWord(*o);
+}
+
+// The next sentence is known: of the things brought before it, those it points at wait for their word, when there
+// are two or more (the sentence walks through them). The rest land now, before it starts.
+void Engine::decideWords() {
+  std::vector<Obj *> fresh;
+  for (auto &id : order_)
+    if (Obj *o = find(id); o && o->wait == Obj::Wait::Undecided) fresh.push_back(o);
+  if (fresh.empty()) return;
+  bool cleared;
+  size_t step = nextSay(script_, cursor_, cleared);
+  if (step == SIZE_MAX) { // no sentence yet: its beat is on the way, or none is coming
+    for (Obj *o : fresh)
+      if (cleared || sayAhead_ == 0 || clock_ - o->waitSince > kBeatLost) arriveNow(*o);
+    return;
+  }
+  const Line &say = script_.steps[step].main;
+  std::vector<Obj *> named;
+  for (Obj *o : fresh) if (pointsAt(say, o->id)) named.push_back(o);
+  for (Obj *o : fresh) {
+    if (named.size() < 2 || !std::count(named.begin(), named.end(), o)) { arriveNow(*o); continue; }
+    o->wait = Obj::Wait::Word;
+    o->waitStep = step;
+    logTime("onword " + o->id);
+  }
+}
+
+// a thing whose sentence is over without its word (the pointer never fired) arrives; the pointer itself brings it
+// in through revealRef
+void Engine::tickWords() {
+  decideWords();
+  for (auto &id : order_)
+    if (Obj *o = find(id); o && o->wait == Obj::Wait::Word && cursor_ > o->waitStep && !(say_.active && sayStep_ == o->waitStep)) arriveNow(*o);
 }
 
 // a new formula the voice is to write, of which nothing is there yet: its place is kept, but it is not on the stage
@@ -398,7 +499,7 @@ void Engine::tickPace() {
         if (!blocked && script_.steps[i].hook.empty() && ln.verb == Verb::SAY) nx = i;
       }
       if (nx != SIZE_MAX && readOn(m, nx, 0) >= 2) continue;
-      if (nx == SIZE_MAX && !blocked && !prefetched_.empty() && clock_ - pc.endedAt < kNextBeat) continue; // its beat is on the way
+      if (nx == SIZE_MAX && !blocked && sayAhead_ > 0 && clock_ - pc.endedAt < kNextBeat) continue; // its beat is on the way
       for (size_t k = 0; k < left.size(); k++) pc.at[left[k]] = clock_ + std::min(0.5f, 0.012f * (float)k); // written in, left to right
       last = clock_ + 0.5f;
     } else if (!waiting && !pc.done) {

@@ -80,6 +80,10 @@ struct Obj {
   float appear = 0;   // 0..1 entrance (Create-style)
   float enterIn = 0;  // seconds until its entrance starts (things arriving together enter one after another)
   float lit = 1;      // focus brightness, eased
+  // brought between two sentences, a thing the next one points at arrives on that word (pace.cpp)
+  enum class Wait : char { No, Undecided, Word } wait = Wait::No; // Undecided: its sentence has not come in yet
+  size_t waitStep = SIZE_MAX; // the sentence whose word it waits for
+  float waitSince = 0;
   float pulse = 0;    // indicate: 0..1..0
   std::string pulseRef; // what the pulse points at (the thing, or one cell: a[3])
   // a category (string) property mid-morph: prop -> (old text, progress 0..1)
@@ -227,6 +231,7 @@ public:
   bool refBox(const std::string &ref, Rectangle &out);   // a thing, cell, span or formula part ("f[part]"), as drawn now
   static std::string spokenSymbol(const std::string &word); // "x₁," -> x1, "S" -> s: a letter with its subscript, or ""
   float texShown(const std::string &ref);   // how much of a formula (or a part, "f[part]") the voice has written yet: 0..1
+  bool heldForWord(const std::string &id);  // it waits for the word that points at it (or hangs on something that does)
   struct SaidMath { size_t word; std::string key; char sign; }; // a number or symbol said: its word, its name as a formula's token, a "plus"/"minus" just before it
   std::vector<SaidMath> spokenMath(const Line &say, size_t fromWord);
   // numbers and names said aloud: how many, how many on stage at their word, pointed by the script, pointed ahead
@@ -304,7 +309,7 @@ public:
   std::map<std::string, LabelSlot> linkSlots_;
   int labelFlips = 0;                   // labels that changed side between frames (stability metric)
   std::vector<std::string> flipLog;     // which, when (the first 40), for the layout report
-  std::vector<std::string> timeline;    // "t say|end|tex id": when sentences start and end and formulas settle (pacing)
+  std::vector<std::string> timeline;    // "t say|end|tex id": when sentences start and end and formulas settle (pacing); "texread id" a formula the voice writes, "onword id" a thing held for its word
   // curve and line geometry shared by drawing and labels
   std::vector<Vector2> curvePoints(const Mark &m);
   bool curveEnd(const Mark &m, Vector2 &p);  // where a curve visibly ends: its last point inside its plot
@@ -734,7 +739,15 @@ private:
   TexPtr texReady(const std::string &src);  // the layout if it is ready; off real time, waited for
   void tickPace();
   void arriveAll(Mark &m);
-  void revealRef(const std::string &ref);   // something points at it, so it is there
+  void revealRef(const std::string &ref);   // something points at it or acts on it, so it is there
+  void revealPart(const std::string &ref);  // ... a part of a formula the voice has not written yet
+  // ---- any thing brought right before the sentence that names it arrives on its word (pace.cpp)
+  void wantWord(Obj &o);
+  void decideWords();                       // once the next sentence is known: which new things wait for their word
+  void tickWords();
+  void arriveNow(Obj &o);
+  bool waitsForWord(const Obj &o, int depth = 0);
+  int sayAhead_ = 0;                        // sentences announced ahead of their beat (#!voice) that have not arrived
   bool unwritten(const Mark &m);            // a new formula the voice has not begun to write
   static std::string saidSymbol(const std::vector<std::string> &words, const std::vector<std::string> &toks,
                                 const std::vector<size_t> &owner, size_t i);

@@ -820,3 +820,35 @@ by the voice.
 heard at the real voice's pace. No count over real lessons, and no before-and-after video. A formula read across
 its columns arrives out of step with the words. `cueWhereRead` leaves a cue alone when the change rides on a
 `send`.
+
+## 2026-11-17: for everything, not only algebra
+
+The user, on reading the report above: "it shouldn't be just for algebra, remember. It should be for everything.
+Remember that." The rule is theirs: what the voice says arrives on its word, whatever kind of thing it is.
+
+**The prompt.** "Say algebra only while it is being written" became "say a thing only while the stage is showing
+it arrive", with the same four habits stated for boxes, arrows, points, cells, code and formulas alike: a thing
+comes on with the sentence that first talks about it (its line right before that `Say:`, no cue, the sentence
+pointing at it); a step said is a step that appears; one look-up per sentence into what already stands; what
+moves is shown moving. The opening picture is only what the first sentence introduces as a whole.
+
+**The engine** (pace.cpp). A mark or link brought by an un-cued line between two sentences waits when the next
+sentence points at two or more of the new things, and arrives when its pointer fires; links and labels wait with
+the thing they hang on. One new thing still lands before its sentence (held for a pointer on the last word it
+would arrive after the talk about it, the late-cue problem the audit measured). A scene's opening picture is
+never held. Live, a formula in a turn's opening picture now waits for its sentence to be announced, so the voice
+writes it there too: before this it was written by the voice only where the sentence was already known (a whole
+file, a later beat), which is what my frames had shown and my report had claimed for all cases.
+
+**Measured.** Unit tests 116 of 116 (three more cases), check 124 of 124, golden means 99.6 / 97.3 with no
+baseline changed, append 152 identical and the 4 known artefacts, toolbox, compute, lecture and mcp pass. On the
+four lessons at hand (the user's, three regenerated earlier) nothing but formulas is held: they were written
+with the whole picture first. Two questions regenerated under the new prompt (one neuron; binary search; opus,
+high, one run each): the model brought later things between sentences, and the stage held 2 (the two weight
+arrows, each on its word) and 3 (the lo and hi pointers on their words, the code block on "the first line").
+The binary search lesson scores 91.2 with a worst moment of 64.6 on both the old and the new engine: a closing
+formula lands on the code block, a layout fault of that script's kind, not of this change.
+
+**Not done, on purpose.** The opening picture still comes in as it is streamed, before the voice: holding it for
+the words would keep the stage empty until the voice starts. Put to the user. Nothing was heard at the real
+voice's pace; the live path is covered by a unit test that feeds lines as the server does, not by a real chat.
