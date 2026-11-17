@@ -852,3 +852,42 @@ formula lands on the code block, a layout fault of that script's kind, not of th
 **Not done, on purpose.** The opening picture still comes in as it is streamed, before the voice: holding it for
 the words would keep the stage empty until the voice starts. Put to the user. Nothing was heard at the real
 voice's pace; the live path is covered by a unit test that feeds lines as the server does, not by a real chat.
+
+## 2026-11-17: the opening picture waits for the voice
+
+**Asked.** Should a scene's opening picture also wait for the voice, at the price of a stage that stays empty
+until the voice starts? The user: "Yes, hold it."
+
+**Found.** The engine never had the choice. The chat server sent every line written before the first `Say:`
+straight to the stage ("set-up before any speech: show it now"), seconds before that sentence existed there. The
+first sentence itself only left the server when the second one was written.
+
+**Built.** `chat/beats.mjs` (the server's beat logic, pulled out so it can be tested): the lines before a scene's
+first sentence now go with that sentence's beat. The stage shows the question and the breathing dot until the
+voice starts. In the engine (pace.cpp) a scene's opening picture is no longer exempt: what the first sentence
+names (two or more) arrives on its word, the rest as the sentence starts, staggered as before. The three-second
+wait for an announcement that the last entry added for opening formulas is gone (the server no longer sends them
+alone), so a line typed in the playground shows at once again.
+
+**A fault the live probe showed, and the guard for it.** A regenerated lesson opens with a matrix A, a vector x,
+and "Every layer of your network does exactly this, weights times inputs, so here is the whole arithmetic for A
+times x": both names are the last words. Held for them, the stage showed a title and nothing else for the whole
+sentence while the voice said "this". Now, when nothing else is on the stage and the first name comes more than
+six words in, nothing waits (`nothingToSee`, `kLead`); the same for a formula alone on the stage that is read
+late in its sentence. Named early ("Take two points on the curve, P and Q"), things still arrive on their words.
+
+**Measured.** Unit tests 71 engine cases (713 assertions; the opening cases rewritten, three added), the new
+`tests/beats.mjs` (7 checks), check 124 of 124, golden means 99.6 / 97.3, append 152 identical and the 4 known
+artefacts, toolbox, compute, lecture, mcp and notes pass. One baseline re-saved on purpose:
+`scripts/derivative.dan` (new placer, mean 100 -> 99.2, worst 97.6 -> 56.6). Its P, Q and h now arrive on their
+words, the next sentences start 0.4 s later, and a half-second sample lands on an old transient (Q reaching P
+under the label of the link between them; the old engine caught the same moment at 15.0 s with one overlap). A
+probe fed two lessons to a live stage line by line through `beats()`: the stage was empty until the first beat;
+then the matrix lesson's picture came in as the voice started, and the derivative's curve came in with P and Q
+on their words. Counted on four regenerated lessons: one opening names two things, at the end of its sentence
+(the guard's case); none builds word by word. With the model's present habits the gain is that nothing stands
+ahead of the voice.
+
+**Not verified.** No real chat turn was run on it (the probe drives the stage as the server does; `server.mjs`
+has no tests), and nothing was heard at the real voice's pace. Only the first sentence is looked at: what the
+second sentence names is already standing when it is said.

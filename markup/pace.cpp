@@ -12,14 +12,15 @@
 //   tickPace   the voice reaches a word and its glyphs arrive; when the sentence ends with some still waiting, the
 //              next sentence reads on, or they are written in
 //
-// The same holds for every thing, not only formulas: boxes, arrows, curves, cells. Brought between two sentences,
-// the things the next one points at (two or more of them) wait, and each arrives on its word (wantWord,
-// decideWords). One new thing lands before its sentence, as it always did: held for a pointer on the last word it
-// would arrive after the talk about it.
+// The same holds for every thing, not only formulas: boxes, arrows, curves, cells. Brought ahead of a sentence (a
+// scene's opening picture too), the things that sentence points at (two or more of them) wait, and each arrives on
+// its word (wantWord, decideWords). One new thing lands before its sentence, as it always did: held for a pointer
+// on the last word it would arrive after the talk about it.
 //
 // It only decides when ink arrives, never where the eye is sent: a wrong guess shows a thing a little early or late.
 #include "engine.hpp"
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <regex>
 
@@ -30,7 +31,7 @@ static const size_t kReach = 8;        // how far ahead in the formula a said th
 static const size_t kApart = 4;        // words between two things read: further apart it is talk, not reading
 static const float kUndecided = 4.f;   // seconds a formula waits for its typesetting or its sentence before it just appears
 static const float kNextBeat = 1.2f;   // seconds the unread rest waits for the next sentence's beat to come in
-static const float kAnnounce = 3.f;    // live, seconds a formula in an opening picture waits for its sentence to be announced
+static const int kLead = 6;            // words the voice may speak over an empty stage before the first thing it names arrives
 static const float kBeatLost = 20.f;   // seconds before a thing waiting for an announced sentence gives up on it
 
 std::set<size_t> texNewGlyphs(const TexLayout &from, const TexLayout &to) {
@@ -196,8 +197,7 @@ void Engine::wantPace(Mark &m, const std::string &from, bool isNew) {
   } else {
     bool cleared;
     pc.step = nextSay(script_, cursor_, cleared);
-    // no sentence is coming for it (live, one may yet be announced: an opening picture is streamed before its first sentence)
-    if (cleared || (pc.step == SIZE_MAX && sayAhead_ == 0 && !opt_.events)) return;
+    if (cleared || (pc.step == SIZE_MAX && sayAhead_ == 0)) return; // no sentence is coming for it
   }
   pc.wanted = true;
   pc.isNew = isNew;
@@ -304,7 +304,7 @@ bool Engine::planPace(Mark &m) {
     bool cleared;
     pc.step = nextSay(script_, cursor_, cleared);
     float waited = clock_ - pc.since;
-    if (cleared || (pc.step == SIZE_MAX && waited > (sayAhead_ > 0 ? kBeatLost : opt_.events ? kAnnounce : 0))) return drop();
+    if (cleared || (pc.step == SIZE_MAX && (sayAhead_ == 0 || waited > kBeatLost))) return drop();
     if (pc.step == SIZE_MAX) return false;
   }
   const Value *v = findProp(m.props, "tex");
@@ -324,6 +324,12 @@ bool Engine::planPace(Mark &m) {
   for (auto &t : texTokens(*L)) // an index comes with its letter, even one the old formula could have lent (the 2 of a y₂ that goes)
     if (pc.word[t.glyphs[0]] >= 0) for (int g : t.glyphs) pc.word[g] = Mark::Pace::kAtEnd;
   if (readOn(m, pc.step, pc.fromWord) < 2) return drop();
+  if (pc.isNew) { // alone on the stage and read late in its sentence, it would leave the stage empty: it writes itself in
+    int first = Mark::Pace::kAtEnd;
+    for (int w : pc.word) if (w >= 0) first = std::min(first, w);
+    decideWords();
+    if (first - (int)pc.fromWord > kLead && nothingToSee()) return drop();
+  }
 
   pc.planned = true;
   if (pc.isNew) { m.appear = 1; m.enterIn = 0; } // its place is kept; the ink comes with the voice
@@ -362,29 +368,38 @@ void Engine::revealPart(const std::string &ref) {
 }
 
 // ================================================================ any thing arrives on the word that names it
-// whether a sentence points at a thing: [id] on a word (the script's, or a pointer ahead for its name or number), or
-// its value said ({id})
-static bool pointsAt(const Line &say, const std::string &id) {
-  for (auto &w : say.words) {
+// the word of a sentence that first points at a thing: [id] on it (the script's, or a pointer ahead for its name or
+// number), or its value said ({id}); -1 when the sentence does not point at it
+static int pointsAt(const Line &say, const std::string &id) {
+  for (size_t i = 0; i < say.words.size(); i++) {
+    const auto &w = say.words[i];
     for (auto &h : w.hooks)
-      if (h == "@pt:" + id || h.rfind("@pt:" + id + "[", 0) == 0) return true;
+      if (h == "@pt:" + id || h.rfind("@pt:" + id + "[", 0) == 0) return (int)i;
     if (!w.ref) continue;
     for (size_t p = w.text.find(id); p != std::string::npos; p = w.text.find(id, p + 1)) {
       auto word = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
       bool left = p == 0 || !word(w.text[p - 1]), right = p + id.size() >= w.text.size() || !word(w.text[p + id.size()]);
-      if (left && right) return true;
+      if (left && right) return (int)i;
     }
   }
-  return false;
+  return -1;
 }
 
-// a new thing between two sentences: the next one may bring it in on a word (not an opening picture: that stands
-// before anyone speaks; not a line fired by a cue: it has its word)
+// the stage as the next words find it: nothing on it but things waiting for theirs (a slider is not a picture).
+// Waiting things then leave it empty until the first is named: a few words of that is a picture being built, more
+// is a voice talking about nothing ("every layer does exactly this ... for A times x")
+bool Engine::nothingToSee() {
+  for (auto &[id, m] : marks_)
+    if (!waitsForWord(m) && !unwritten(m) && effectiveKind(m) != "param") return false;
+  return true;
+}
+
+// a new thing ahead of a sentence, a scene's opening picture too: that sentence may bring it in on a word (not a line
+// fired by a cue: it has its word)
 void Engine::wantWord(Obj &o) {
-  if (opt_.instant || opt_.shadow || say_.active || !sceneSpoken_) return;
+  if (opt_.instant || opt_.shadow || say_.active) return;
   o.wait = Obj::Wait::Undecided;
   o.waitSince = clock_;
-  o.enterIn = 0;
 }
 
 void Engine::arriveNow(Obj &o) {
@@ -416,7 +431,7 @@ bool Engine::heldForWord(const std::string &id) {
 }
 
 // The next sentence is known: of the things brought before it, those it points at wait for their word, when there
-// are two or more (the sentence walks through them). The rest land now, before it starts.
+// are two or more (the sentence walks through them). The rest land now, one after another, as it starts.
 void Engine::decideWords() {
   std::vector<Obj *> fresh;
   for (auto &id : order_)
@@ -431,11 +446,21 @@ void Engine::decideWords() {
   }
   const Line &say = script_.steps[step].main;
   std::vector<Obj *> named;
-  for (Obj *o : fresh) if (pointsAt(say, o->id)) named.push_back(o);
+  int first = INT_MAX;
+  for (Obj *o : fresh)
+    if (int w = pointsAt(say, o->id); w >= 0) { named.push_back(o); first = std::min(first, w); }
+  if (named.size() < 2) named.clear();
   for (Obj *o : fresh) {
-    if (named.size() < 2 || !std::count(named.begin(), named.end(), o)) { arriveNow(*o); continue; }
+    if (!std::count(named.begin(), named.end(), o)) { arriveNow(*o); continue; }
     o->wait = Obj::Wait::Word;
     o->waitStep = step;
+  }
+  if (!named.empty() && first > kLead && nothingToSee()) { // the stage would stand empty too long: nothing waits
+    for (Obj *o : named) arriveNow(*o);
+    return;
+  }
+  for (Obj *o : named) {
+    o->enterIn = 0; // on its word, not in a row with the others
     logTime("onword " + o->id);
   }
 }

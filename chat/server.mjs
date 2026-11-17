@@ -7,7 +7,7 @@
 // A turn:
 //   Claude (one persistent `claude -p` process per chat, no tools) answers with a hidden ```plan,
 //   a ```scene, and optionally a ```memory block. Scene lines go to the stage while Claude is still
-//   writing: set-up lines at once, then one beat (a Say and the lines after it) at a time. The engine
+//   writing, one beat (a Say and the lines after it) at a time; the opening picture goes with the first. The engine
 //   reports what it says word by word; the server relays that to the browser (SSE) as the transcript.
 //   Typing while it speaks interrupts: the stage fast-forwards, and Claude is told what was heard.
 //
@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { systemFromArgs } from './system-prompt.mjs';
 import { runPython, substitute, blockHeader } from './compute.mjs';
+import { beats } from './beats.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { lectureRoute } from './lecture/routes.mjs';
@@ -392,7 +393,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   const stateBefore = read('state.dan');
   fs.writeFileSync(file('turn.dan'), '');
   fs.appendFileSync(file('live.dan'), `# --- turn ${S.turn + 1} ---\n`);
-  let mode = 'none', partial = '', memText = '', beat = [], seenSay = false;
+  let mode = 'none', partial = '', memText = '';
   // python blocks run as they close; scene lines wait in order behind them, then get their data written in
   let block = null, ready = Promise.resolve();
   const computeIssues = [];
@@ -409,7 +410,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     ready = ready.then(() => {
       const r = substitute(line, S.data);
       computeIssues.push(...r.problems.map((p) => 'python: ' + p));
-      for (const l of r.lines) sceneLine(l);
+      for (const l of r.lines) scene.line(l);
     }).catch((e) => computeIssues.push(`scene line "${line.trim().slice(0, 60)}": ${e.message || e}`)); // one bad line never ends the turn
   };
   const toStage = (lines) => {
@@ -420,16 +421,8 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     for (const l of lines) if (l.trim().startsWith('Say:')) msg.spoken.push(l.trim().slice(4).trim().replace(/^"|"$/g, '').replace(/\|[^|\s]*\|/g, ''));
     appendStage(chunk);
   };
-  const sceneLine = (line) => {
-    if (line.trim().startsWith('Say:')) {
-      if (!S.cut) stageSend('#!voice ' + line.trim()); // its audio starts now; the beat follows when complete
-      toStage(beat); // the previous beat is complete
-      beat = [line];
-      seenSay = true;
-    } else if (!seenSay) toStage([line]); // set-up before any speech: show it now
-    else beat.push(line);
-  };
-  const endScene = () => { toStage(beat); beat = []; };
+  // a sentence's audio starts as soon as it is written; its beat follows when complete (beats.mjs)
+  const scene = beats({ announce: (say) => { if (!S.cut) stageSend('#!voice ' + say); }, send: toStage });
   const fullLine = (line) => {
     const t = line.trim();
     if (mode === 'none') {
@@ -439,7 +432,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
       return; // anything outside the blocks isn't shown: the stage is the only voice
     }
     if (t.startsWith('```')) {
-      if (mode === 'scene') ready = ready.then(endScene);
+      if (mode === 'scene') ready = ready.then(scene.end);
       if (mode === 'python') runBlock(block);
       mode = 'none';
       return;
@@ -462,7 +455,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (finished) return;
     finished = true;
     if (partial) { fullLine(partial); partial = ''; }
-    if (mode === 'scene') ready = ready.then(endScene);
+    if (mode === 'scene') ready = ready.then(scene.end);
     await ready; // every line, after the python it waits for
     if (error) { msg.error = error; broadcast({ t: 'error', v: error }); }
     times.done = S.turnAt();

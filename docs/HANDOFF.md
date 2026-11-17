@@ -7,9 +7,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
 Last updated: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
-term by term, and boxes, arrows, labels, code come in on the word that points at them; `markup/pace.cpp`, the
-prompt's "say a thing only while the stage is showing it arrive", safer pointing; branch `followable-lessons`,
-not merged). Before that, 2026-11-16: the follow-along audit (`reports/Follow-along audit 2026-11-16.md`).
+term by term, and boxes, arrows, labels, code come in on the word that points at them; the opening picture comes
+in with its first sentence, never ahead of the voice; `markup/pace.cpp`, `chat/beats.mjs`, the prompt's "say a
+thing only while the stage is showing it arrive", safer pointing; branch `followable-lessons`, not merged).
+Before that, 2026-11-16: the follow-along audit (`reports/Follow-along audit 2026-11-16.md`).
 
 ## 1. What it is
 
@@ -77,7 +78,7 @@ make                                  # ./tutor
 Regressions, run after every engine change:
 
 ```
-make test       # unit tests: place, viz (incl. 3D maths), script parser, engine
+make test       # unit tests: place, viz (incl. 3D maths), script parser, engine; python blocks; beats to the stage
 make check      # --check over scripts/*.dan (prints ok/FAIL)
 make golden     # layout score per script vs tests/golden/*.json (--save re-baselines, only on purpose)
 make append     # streamed playback == whole playback
@@ -138,6 +139,7 @@ engine stays the only author of pixels.
 | `markup/expr.*` | expressions, compiled for fields |
 | `markup/tts.*`, `markup/tex.*` | Inworld streaming TTS (48 kHz, sentence context, disk cache); LaTeX through `tools/tex` (MathJax) |
 | `chat/server.mjs` | the chat: settings, fence parser (```plan / ```scene / ```python / ```memory), beats to the stage, SSE transcript, interrupts, background `--check` fed back next turn |
+| `chat/beats.mjs` | what goes to the stage and when, as a scene is written: a sentence is announced (`#!voice`) the moment it is written, its beat (the sentence and the lines after it) is sent when the next sentence is written, and the opening picture goes with the first beat (`tests/beats.mjs`) |
 | `chat/system-prompt.mjs` | builds the system prompt (shared with the eval): `chat/prompt.md` + README's language section + `chat/examples/` + `chat/toolbox.md` |
 | `chat/compute.mjs` | sandboxed python blocks (`sandbox-exec`), output written into scene lines |
 | `chat/explain.mjs` | pause and ask: `?...` answers about the paused frame in a second window |
@@ -171,10 +173,17 @@ The same for every other thing (`wantWord`, `decideWords`, `waitsForWord`): a ma
 line between two sentences is undecided until the next sentence is known; if that sentence points at two or more
 of the new things (`[id]`, a pointer ahead for a name or number said, `{id}`), each waits at `appear` 0 and
 arrives when its pointer fires (`revealRef`), or when the sentence ends. What hangs on a waiting thing (a link's
-ends, `at=`/`on=`/`in=`/`over=`/`of=`) waits with it. One new thing, things the sentence does not point at, and a
-scene's opening picture come in as before. **This is the user's rule (2026-11-17): what the voice says arrives on
-its word for everything on the stage, not only algebra.** Build and check follow-along changes on a non-formula
-case too.
+ends, `at=`/`on=`/`in=`/`over=`/`of=`) waits with it. One new thing, and things the sentence does not point at,
+come in as the sentence starts. **This is the user's rule (2026-11-17): what the voice says arrives on its word
+for everything on the stage, not only algebra.** Build and check follow-along changes on a non-formula case too.
+
+The opening picture is no exception (the user's call, 2026-11-17: "hold it"). Live, the chat server keeps the
+lines before a scene's first sentence and sends them with that sentence's beat (`chat/beats.mjs`), so the stage
+shows the question and the breathing dot until the voice starts, never a finished picture waiting for it. The
+engine then treats the opening like any other new things: what the first sentence names (two or more) arrives on
+its word, the rest as the sentence starts. One guard (`nothingToSee`, `kLead`): when nothing else is on the stage
+and the first name comes more than six words into the sentence, nothing waits, for a formula read aloud too; the
+voice would otherwise talk over an empty stage ("every layer does exactly this ... for A times x").
 
 Timing between sentences (`Engine::update`): a sentence that changed a formula rests `kRest` (1 s); a line that
 changed the picture after the talk began holds the next sentence until the stage has been still for `kSettle`
@@ -257,8 +266,13 @@ code, no stubs left behind.
   as changing (the next sentence does not wait for it), and anything that acts on it (a morph, a re-mark, a
   `send`, `focus`, a pointer) brings it in. Live, the next sentence's step may not have arrived when the line
   runs: the thing stays undecided while a sentence is announced (`sayAhead_`, counted from `#!voice`; `prefetched_`
-  misses sentences with `{expr}`), and a formula in a turn's opening picture waits up to 3 s for an announcement
-  (`opt.events`). The timeline logs `onword id` and `texread id`.
+  misses sentences with `{expr}`). Lines that arrive with no sentence announced show at once (the playground
+  types them one by one; the chat never sends them that way: `chat/beats.mjs`). The timeline logs `onword id`
+  and `texread id`.
+- **The first beat leaves the server when the second sentence is written** (or the scene ends): the opening
+  picture and the first sentence reach the stage together, a little after the first sentence's audio was asked
+  for. An answer whose first sentence is followed by many lines starts later; nothing is lost if the model stops
+  mid-scene (`scene.end` sends what is left).
 - **Pointing ahead does not guess a lone number or letter.** Said next to arithmetic or another symbol it is
   algebra being read and goes to its n-th place; said alone, a number that stands in several places of its
   formula rings nothing ("above zero" over three 0s), and a capital the formula defines rings what it is said to
@@ -345,12 +359,14 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
-- **The opening picture still stands before the voice.** What a scene shows before its first sentence comes in at
-  once, as streamed (live the server sends those lines before the sentence exists). Holding it for the words
-  would leave the stage empty until the voice starts (several seconds longer): the user's call. The prompt asks
-  for a small opening picture instead; on two regenerated lessons the model did bring later things between
-  sentences (pointers, arrows, a code block held for their words), but whether it keeps the opening small is
-  not measured.
+- **The opening picture, what is left** (held for the voice since 2026-11-17; the user is trying it). Only the
+  first sentence is looked at: what it does not name comes in as the voice starts, even if the second sentence
+  is the one that names it (live, later sentences are not known yet). What depends on a waiting thing through an
+  expression (`x2={1+h}`) does not wait with it: in `scripts/derivative.dan` the secant line stands before P and
+  Q arrive. On four regenerated lessons only one opening named two things, at the end of its sentence, so the
+  guard brought them in at once: with the model's present habits the gain is that nothing stands ahead of the
+  voice, more than a build word by word. Not heard at the real voice's pace, and not run through a real chat
+  turn (a probe fed a live stage the way the server does; `chat/server.mjs` itself has no tests).
 - **Algebra the voice writes: what is left** (built 2026-11-17; the user is trying it). Not verified at the real
   voice's pace: every frame checked was from a silent replay, where word times are estimates. The tutor's model
   still cues a new term on the last word of its phrase (`cueWhereRead` moves such a cue only for a line that does

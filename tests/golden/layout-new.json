@@ -126,10 +126,10 @@
   "maxOverlaps": 0
  },
  "scripts/derivative.dan": {
-  "mean": 100,
-  "worst": 97.6,
+  "mean": 99.2,
+  "worst": 56.6,
   "final": 100,
-  "maxOverlaps": 1
+  "maxOverlaps": 4
  },
  "scripts/descent.dan": {
   "mean": 99.5,

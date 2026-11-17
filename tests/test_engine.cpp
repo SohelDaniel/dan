@@ -1258,7 +1258,7 @@ TEST_CASE("two new things a sentence names arrive each on its word, and what han
   CHECK(!s.heldForWord("y1"));
 }
 
-TEST_CASE("one new thing lands before its sentence, and an opening picture stands before anyone speaks") {
+TEST_CASE("one new thing lands before its sentence, between two sentences and in an opening picture") {
   Engine one(live()); // held for its only word it would arrive after the talk about it
   timed(one, "schema graph\nmark x1 box label=\"x₁\"\nSay: \"Start with one input.\"\nmark x2 box label=\"x₂\"\n"
              "Say: \"Add a second input, x₂, right here.\"\n");
@@ -1266,36 +1266,94 @@ TEST_CASE("one new thing lands before its sentence, and an opening picture stand
   CHECK(!one.heldForWord("x2"));
 
   Engine open(live());
-  timed(open, "schema graph\nmark p box label=\"P\"\nmark q box label=\"Q\"\nSay: \"Here are P and Q, side by side.\"\n");
-  REQUIRE(until(open, "Here are", 0.05f));
-  CHECK(!open.heldForWord("p"));
-  CHECK(!open.heldForWord("q"));
+  timed(open, "schema graph\nmark x2 box label=\"x₂\"\nmark bias box label=\"bias\"\nSay: \"Add a second input, x₂, right here.\"\n");
+  REQUIRE(until(open, "Add a second", 0.05f));
+  CHECK(!open.heldForWord("x2"));
+  CHECK(!open.heldForWord("bias"));
 }
 
-TEST_CASE("live, a formula in an opening picture waits for its sentence to be announced, and is then written by the voice") {
+// ---- the opening picture too: it comes in with its first sentence, not ahead of the voice (2026-11-17)
+
+TEST_CASE("an opening picture builds on its first sentence: what the sentence names arrives on its word, the rest as it starts") {
+  const std::string scene = "schema graph\nmark bias box label=\"bias\"\nmark x2 box label=\"x₂\"\nmark y1 box label=\"y₁\"\n"
+                            "link w arrow x2 -> y1\n"
+                            "Say: \"Add a second input, x₂, and after it an output, y₁, right here.\"\n";
+  Engine e(live());
+  timed(e, scene);
+  REQUIRE(until(e, "Add a second", 0.3f));
+  CHECK(!e.heldForWord("bias")); // the sentence does not name it: it is there as the voice starts
+  CHECK(e.heldForWord("x2"));
+  CHECK(e.heldForWord("y1"));
+  CHECK(e.heldForWord("w"));
+  CHECK(logged(e, "onword x2"));
+  REQUIRE(until(e, "Add a second", 1.8f)); // "x₂," said
+  CHECK(!e.heldForWord("x2"));
+  CHECK(e.heldForWord("y1"));
+  REQUIRE(until(e, "Add a second", 4.1f)); // "y₁," said
+  CHECK(!e.heldForWord("y1"));
+  CHECK(!e.heldForWord("w"));
+
+  Engine late(live()); // nothing else on the stage and the names far into the sentence: it would stand empty, so nothing waits
+  timed(late, "schema graph\nmark x2 box label=\"x₂\"\nmark y1 box label=\"y₁\"\n"
+              "Say: \"Every layer of a network does exactly this, and here it is with x₂ and y₁.\"\n");
+  REQUIRE(until(late, "Every layer", 0.05f));
+  CHECK(!late.heldForWord("x2"));
+  CHECK(!late.heldForWord("y1"));
+  CHECK(!logged(late, "onword"));
+
+  Engine soon(live()); // named within a few words, the picture is built by the voice from an empty stage
+  timed(soon, "schema graph\nmark x2 box label=\"x₂\"\nmark y1 box label=\"y₁\"\n"
+              "Say: \"Take an input, x₂, and after it an output, y₁, right here.\"\n");
+  REQUIRE(until(soon, "Take an", 0.05f));
+  CHECK(soon.heldForWord("x2"));
+  CHECK(soon.heldForWord("y1"));
+
+  Engine alone(live()); // a formula likewise: alone on the stage and read late in its sentence, it writes itself in at once
+  timed(alone, "mark f tex tex=\"2\\,x + 3\\,y\"\nSay: \"Here is the whole thing we are going to study today: two x, plus three y.\"\n");
+  REQUIRE(until(alone, "Here is", 0.05f));
+  CHECK(alone.texShown("f") == 1);
+  CHECK(!logged(alone, "texread"));
+
+  Engine silent(live()); // nobody speaks: nothing to wait for
+  timed(silent, "schema graph\nmark x2 box label=\"x₂\"\nmark y1 box label=\"y₁\"\n");
+  run(silent, 0.1f);
+  CHECK(!silent.heldForWord("x2"));
+  CHECK(!silent.heldForWord("y1"));
+}
+
+TEST_CASE("live, an opening picture comes with its first sentence in one beat, and lines sent alone are there at once") {
   const std::string formula = "mark f tex tex=\"2\\,x + 3\\,y\"\n", say = "Say: \"Two x, plus three y, is the whole of it.\"\n";
+  const std::string boxes = "mark x2 box label=\"x₂\"\nmark y1 box label=\"y₁\"\n",
+                    names = "Say: \"Add a second input, x₂, and after it an output, y₁, right here.\"\n";
   Engine warm(instant());
   played(warm, formula + say);
   EngineOptions o = live();
-  o.events = true; // lines are streamed: a sentence may yet be announced
-  Engine e(o);
+  o.events = true; // lines are streamed
+  Engine e(o);     // the chat: a sentence is announced when written, then its beat brings the opening picture with it
   REQUIRE(e.loadText("schema free\n"));
-  e.appendText(formula);
-  run(e, 0.5f);
-  CHECK(e.texShown("f") == 0);
-  e.prefetchVoice(say); // the server announces the sentence as soon as it is written; its beat comes later
-  run(e, 4);
-  CHECK(e.texShown("f") == 0); // announced: it keeps waiting for the beat
-  e.appendText(say);
+  e.prefetchVoice(say);
+  run(e, 2);
+  e.appendText(formula + say);
   REQUIRE(until(e, "Two x", 0.05f));
   CHECK(e.texShown("f[#3@0]") == 0);
   runOut(e);
   CHECK(e.texShown("f") == 1);
   CHECK(logged(e, "texread f"));
 
-  Engine n(o); // no sentence is announced: after three seconds it is simply there
+  Engine g(o);
+  REQUIRE(g.loadText("schema graph\n"));
+  g.prefetchVoice(names);
+  g.appendText(boxes + names);
+  REQUIRE(until(g, "Add a second", 0.3f));
+  CHECK(g.heldForWord("x2"));
+  CHECK(g.heldForWord("y1"));
+  runOut(g);
+  CHECK(!g.heldForWord("y1"));
+
+  Engine n(o); // the playground: a line typed with no sentence in sight shows as it is typed
   REQUIRE(n.loadText("schema free\n"));
-  n.appendText(formula);
-  run(n, 5);
+  n.appendText(formula + boxes);
+  run(n, 0.2f);
   CHECK(n.texShown("f") == 1);
+  CHECK(!n.heldForWord("x2"));
 }

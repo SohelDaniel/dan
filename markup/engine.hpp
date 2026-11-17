@@ -747,6 +747,7 @@ private:
   void tickWords();
   void arriveNow(Obj &o);
   bool waitsForWord(const Obj &o, int depth = 0);
+  bool nothingToSee();                      // nothing on the stage but things waiting for their word
   int sayAhead_ = 0;                        // sentences announced ahead of their beat (#!voice) that have not arrived
   bool unwritten(const Mark &m);            // a new formula the voice has not begun to write
   static std::string saidSymbol(const std::vector<std::string> &words, const std::vector<std::string> &toks,
