@@ -6,7 +6,7 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
+Last updated: 2026-11-23 (the HTTP tool server answers an unknown session with 404 and is kept running by launchd; before: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
 term by term, and boxes, arrows, labels, code come in on the word that points at them; the opening picture comes
 in with its first sentence, never ahead of the voice; `markup/pace.cpp`, `chat/beats.mjs`, the prompt's "say a
 thing only while the stage is showing it arrive", safer pointing; branch `followable-lessons`, not merged).
@@ -52,9 +52,15 @@ tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tail
   returns at the first spoken sentence: clients time a call out at 60 s), `ask`, `stage`, `notes`, `lecture*`.
   The chat's Claude writes a brief, never Dan; `.claude/skills/tutor/SKILL.md` tells Claude Code when and how.
   Claude Code loads them on demand only (`--mcp-config chat/mcp/mcp.json`; no user-scope entry: the user wants to
-  choose). The browser: `chat/mcp/http.mjs` (Streamable HTTP, stateless, only `/mcp/<token>` answers; token in
+  choose). The browser: `chat/mcp/http.mjs` (Streamable HTTP with sessions, only `/mcp/<token>` answers; token in
   `.tutor_cache/mcp-token`) shared by Tailscale Funnel (`chat/mcp/web.sh`); the URL is added once in claude.ai
-  as a custom connector (authless is allowed; the token path is the secret).
+  as a custom connector (authless is allowed; the token path is the secret). `tutor mcp web on` is said once: the
+  server is a launchd agent (`com.tutor.mcp-http`, KeepAlive, starts at login), not a nohup'd process. A request
+  naming a session the server does not know (dropped after 12 h quiet, or from before a restart) is answered
+  **404**, which is what makes an MCP client start a new session by itself; it was 400, and the connector then
+  stayed dead until reconnected by hand. Every request leaves one line in `.tutor_cache/mcp-http.log` (time,
+  method, session known/unknown/new, status; never the token), so "the connector stopped working" can be read off:
+  no line at all means claude.ai never reached this Mac.
 - **Notes to print**: `node tools/notes/notes-pdf.mjs notes.md [out.pdf]`: LaTeX (MathJax) + mermaid, printed by
   Chrome via puppeteer-core (`cd tools/notes && npm install` once).
 - **Images, PDFs and text files**: paste, drop, or 📎 in the browser. They are kept in the chat's `attachments/` folder and sent
@@ -87,6 +93,7 @@ node tests/compute.mjs   # python blocks
 node tests/lecture.mjs   # lecture mode without Claude: outline checks, packaging, the joined lecture plays
 node tests/notes.mjs     # notes to PDF
 node tests/mcp.mjs       # the MCP tools over a stub of the tutor's API
+node tests/mcp-http.mjs  # the HTTP tool server's sessions: an unknown session is 404, and a new one then works
 ```
 
 Measuring with Claude in the loop (`tools/eval/`):
@@ -405,8 +412,16 @@ Next candidates, roughly by value:
   `--record` paths and the chat title reach a shell string; model output could write `#!` control lines to the
   stage's stdin; `chat/server.mjs` has no tests; commits b89c781 and ca4ffe6 still contain a home-folder path
   (rewriting public history is the user's call).
-- **MCP tools, next:** the browser path works (Funnel enabled, the connector saved in claude.ai; the user is
-  trying it). The desktop app is untried (`tutor mcp install`, quit and reopen the app). `show` with files from
+- **MCP tools, the public path is slow (2026-11-23, open).** Measured from this Mac through Tailscale's public
+  entry (`curl --resolve <host>:443:<funnel ingress ip>`): every request takes ~8 s, ~6 s of it the TLS handshake
+  and ~2 s per round trip after; the same server over the tailnet address answers in 0.04 s, DERP latency is 82 ms.
+  A tool call made from a Claude session in that state never reached the server (no line in the request log) and
+  showed as "the connector's server isn't responding". Not yet measured from a machine outside this network, so
+  the hairpin may be part of it. Next: open the root URL from a phone on cellular (a fast 404 = the path is
+  fine); if it is slow there too, look at how the Funnel ingress reaches this node (direct or relayed).
+  For the desktop app and Claude Code the stdio server needs no network at all (`tutor mcp install`).
+- **MCP tools, next:** the browser path worked when first set up (Funnel enabled, the connector saved in
+  claude.ai). The desktop app is untried (`tutor mcp install`, quit and reopen the app). `show` with files from
   the desktop app or browser needs local paths (uploads aren't on disk). The HTTP server could also take the token
   as a header (claude.ai offers "request headers") instead of in the URL. Over HTTP `files` is now refused, so
   `show` and `lecture` with files work from local sessions only.

@@ -891,3 +891,37 @@ ahead of the voice.
 **Not verified.** No real chat turn was run on it (the probe drives the stage as the server does; `server.mjs`
 has no tests), and nothing was heard at the real voice's pace. Only the first sentence is looked at: what the
 second sentence names is already standing when it is said.
+
+## 2026-11-23: the tools "shut down and have to be redone"
+
+**Asked.** The tutor's tools in other Claude chats sometimes stop working and have to be set up again; make it
+start itself.
+
+**Found.** Three separate ways the browser path (claude.ai → Tailscale Funnel → `chat/mcp/http.mjs`) ended up
+dead until something was redone by hand. (1) The server dropped a session after an hour of quiet and lost all
+of them on a restart, and answered a request naming such a session with **400**. The MCP rule is 404: on 404 a
+client starts a new session by itself, on anything else it keeps sending the dead id. Reproduced with one curl.
+(2) The server was a nohup'd process started by `tutor mcp web on`, so it died with the login session and
+nothing brought it back after a restart of the Mac. (3) `tutor mcp install` registered `process.execPath`, which
+under Homebrew is `/opt/homebrew/Cellar/node/<version>/bin/node`: gone after the next `brew upgrade node`.
+The tutor itself was never the problem: `ensureTutor()` already starts `chat/server.mjs --no-open` when a tool
+needs it.
+
+**Built.** `http.mjs`: an unknown session id is 404 (`session not found: initialize again`), no session and not
+an initialize stays 400, sessions idle out after 12 h instead of 1, and every request leaves one line in the
+log. `web.sh`: the server is a launchd agent (`com.tutor.mcp-http`, RunAtLoad, KeepAlive, a PATH that has
+`claude` and Homebrew); `on` replaces a hand-started leftover, `off` removes the agent, `status` says whether
+launchd has it. `install.mjs`: registers Homebrew's `bin/node` symlink when node runs from the Cellar.
+`tests/mcp-http.mjs` (6 checks) starts the real server on a free port.
+
+**Measured.** `tests/mcp-http.mjs` passes; on the old `http.mjs` it fails on exactly the 404 check (got 400).
+`tests/mcp.mjs` passes (unchanged). The live server was switched to the agent and answers a stale session with
+404 both on 127.0.0.1 and through the Funnel hostname. Engine tests were not run: nothing under `markup/`,
+`main.cpp` or the prompt changed.
+
+**Not verified, and a new problem.** Whether claude.ai's connector really re-initializes on 404 could not be
+seen: a tool call made from a Claude session after the fix never reached the server at all (no line in the new
+request log) and showed as "the connector's server isn't responding". Through Tailscale's public entry, measured
+from this Mac, each request takes about 8 s (TLS handshake ~6 s); over the tailnet address the same request takes
+0.04 s. That is in "Open" in the handoff. Until it is understood, the browser path is not reliable, whatever
+this server does.

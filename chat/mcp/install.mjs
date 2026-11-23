@@ -12,7 +12,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.join(HERE, 'server.mjs');
 const DESKTOP = path.join(os.homedir(), 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json');
 const yes = process.argv.includes('-y');
-const entry = { command: process.execPath, args: [SERVER] };
+// Homebrew's node sits under a versioned Cellar folder that is gone after the next `brew upgrade node`; the
+// bin symlink beside it stays. Registering the symlink keeps the tools working across upgrades.
+const stableNode = () => {
+  const m = process.execPath.match(/^(.*)\/Cellar\/node(?:@\d+)?\/[^/]+\/bin\/node$/);
+  const link = m && path.join(m[1], 'bin', 'node');
+  return link && fs.existsSync(link) ? link : process.execPath;
+};
+const entry = { command: stableNode(), args: [SERVER] };
 
 if (!fs.existsSync(path.join(HERE, 'node_modules'))) {
   console.log('installing the MCP SDK (once)...');
