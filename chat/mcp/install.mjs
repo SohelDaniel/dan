@@ -1,6 +1,7 @@
-// Registers the tutor's MCP server with the Claude desktop app (claude_desktop_config.json; the app reads it at
-// launch), and writes chat/mcp/mcp.json for Claude Code, which loads it only when asked (`tutor claude --tools`, or
-// `claude --mcp-config <that file>` anywhere), never in every session. `tutor mcp install [-y]`.
+// Registers the tutor's MCP server where Claude runs on this Mac, so its tools need no network: with Claude Code
+// at user scope (every session; Claude Code loads tool definitions when they are searched for, so an idle session
+// pays almost nothing), with the Claude desktop app (claude_desktop_config.json; the app reads it at launch), and
+// in chat/mcp/mcp.json for `claude --mcp-config <that file>`. `tutor mcp install [-y]`.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,11 +27,14 @@ if (!fs.existsSync(path.join(HERE, 'node_modules'))) {
   spawnSync('npm', ['install', '--silent'], { cwd: HERE, stdio: 'inherit' });
 }
 
-// Claude Code: a config file to load on demand (and no user-scope entry, so ordinary sessions stay light)
+// Claude Code: a user-scope entry (the tools are there in every session, over stdio), and the same entry in a
+// file for sessions started with --strict-mcp-config. Removed first so a moved repo or node is picked up.
 const MCP_JSON = path.join(HERE, 'mcp.json');
 fs.writeFileSync(MCP_JSON, JSON.stringify({ mcpServers: { tutor: entry } }, null, 2) + '\n');
 spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'tutor'], { encoding: 'utf8' });
-console.log(`Claude Code: load the tools when you want them: tutor claude --tools, or claude --mcp-config ${MCP_JSON}`);
+const added = spawnSync('claude', ['mcp', 'add', '--scope', 'user', 'tutor', '--', entry.command, ...entry.args], { encoding: 'utf8' });
+console.log(added.status === 0 ? 'Claude Code: the tutor\'s tools are in every session now (claude mcp get tutor)'
+  : `Claude Code: could not register (is \`claude\` on the PATH?); meanwhile: claude --mcp-config ${MCP_JSON}`);
 
 // Claude desktop app: merge into its config, keeping everything else
 if (fs.existsSync(path.dirname(DESKTOP))) {
@@ -53,4 +57,4 @@ if (fs.existsSync(path.dirname(DESKTOP))) {
     } else console.log('Claude desktop app: skipped');
   }
 } else console.log('Claude desktop app: not installed (no config folder)');
-console.log('claude.ai in the browser cannot reach this machine; use the desktop app there.');
+console.log('claude.ai in the browser cannot reach this machine by itself: that path is `tutor mcp web on` (Tailscale Funnel).');

@@ -925,3 +925,21 @@ request log) and showed as "the connector's server isn't responding". Through Ta
 from this Mac, each request takes about 8 s (TLS handshake ~6 s); over the tailnet address the same request takes
 0.04 s. That is in "Open" in the handoff. Until it is understood, the browser path is not reliable, whatever
 this server does.
+
+
+## 2026-11-23: the tools are local
+
+**Asked.** "Why does it need Tailscale? Make it local."
+
+**Found.** It never needed Tailscale on this Mac. The stdio server (`chat/mcp/server.mjs`) talks to the tutor on
+localhost and starts it when a tool needs it; it was only registered on demand (`--mcp-config`), by an earlier
+choice, and the desktop app's entry had never been written. Tailscale Funnel is only for claude.ai in a web
+browser, where Anthropic's servers have to reach this Mac. `claude mcp list` reports that path as
+`HTTP 502 ... dialing <the Funnel address>`: Anthropic's side cannot reach it at the moment, whatever the server
+answers.
+
+**Built.** The tutor is registered with Claude Code at user scope and in the desktop app's config (the chat tab
+reads it at launch). `tutor mcp install` now does both instead of removing the user-scope entry.
+
+**Measured.** `claude mcp get tutor`: connected, stdio. No tool call was made through it in a new session yet,
+and the desktop app has not been restarted.

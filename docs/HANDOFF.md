@@ -33,7 +33,7 @@ tutor write [f.dan]   # a playground: an editor in the browser, the stage beside
 tutor lecture new F… [--minutes N] [--ask "…"]   # plan a lecture from files (PDF, md, JSON, code, images)
 tutor lecture build|notes|voice|play|show|list [ID] [--parts 3,5]   # also: Lectures in the browser (/lectures)
 tutor claude --tools              # Claude Code with the tutor's MCP tools, this session only
-tutor mcp install [-y]            # the desktop app gets the tools; writes chat/mcp/mcp.json for Claude Code
+tutor mcp install [-y]            # Claude Code (every session) and the desktop app get the tools, locally
 tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tailscale Funnel + a secret URL
 ```
 
@@ -51,8 +51,9 @@ tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tail
   (it starts `chat/server.mjs --no-open` if needed). Tools `show` (brief → `/api/send` with `handoff: true`,
   returns at the first spoken sentence: clients time a call out at 60 s), `ask`, `stage`, `notes`, `lecture*`.
   The chat's Claude writes a brief, never Dan; `.claude/skills/tutor/SKILL.md` tells Claude Code when and how.
-  Claude Code loads them on demand only (`--mcp-config chat/mcp/mcp.json`; no user-scope entry: the user wants to
-  choose). The browser: `chat/mcp/http.mjs` (Streamable HTTP with sessions, only `/mcp/<token>` answers; token in
+  On this Mac they need no network: Claude Code has them at user scope (`claude mcp get tutor`; the user's call
+  on 2026-11-23, replacing "on demand only"), the desktop app through `claude_desktop_config.json`, both written
+  by `tutor mcp install`. Only claude.ai in a web browser needs the public path below. The browser: `chat/mcp/http.mjs` (Streamable HTTP with sessions, only `/mcp/<token>` answers; token in
   `.tutor_cache/mcp-token`) shared by Tailscale Funnel (`chat/mcp/web.sh`); the URL is added once in claude.ai
   as a custom connector (authless is allowed; the token path is the secret). `tutor mcp web on` is said once: the
   server is a launchd agent (`com.tutor.mcp-http`, KeepAlive, starts at login), not a nohup'd process. A request
@@ -419,7 +420,8 @@ Next candidates, roughly by value:
   showed as "the connector's server isn't responding". Not yet measured from a machine outside this network, so
   the hairpin may be part of it. Next: open the root URL from a phone on cellular (a fast 404 = the path is
   fine); if it is slow there too, look at how the Funnel ingress reaches this node (direct or relayed).
-  For the desktop app and Claude Code the stdio server needs no network at all (`tutor mcp install`).
+  The desktop app and Claude Code do not depend on it: they use the stdio server (registered 2026-11-23).
+  `claude mcp list` showed what Anthropic's side sees: `HTTP 502 ... dialing <the Funnel address>`.
 - **MCP tools, next:** the browser path worked when first set up (Funnel enabled, the connector saved in
   claude.ai). The desktop app is untried (`tutor mcp install`, quit and reopen the app). `show` with files from
   the desktop app or browser needs local paths (uploads aren't on disk). The HTTP server could also take the token
