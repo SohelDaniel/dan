@@ -943,3 +943,6 @@ reads it at launch). `tutor mcp install` now does both instead of removing the u
 
 **Measured.** `claude mcp get tutor`: connected, stdio. No tool call was made through it in a new session yet,
 and the desktop app has not been restarted.
+
+**Afterwards.** The user had the public path closed (`tutor mcp web off`): the Funnel is off, the launchd agent
+and its plist are gone, port 4749 is free. The local tools stayed connected.

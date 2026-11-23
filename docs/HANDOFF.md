@@ -413,7 +413,8 @@ Next candidates, roughly by value:
   `--record` paths and the chat title reach a shell string; model output could write `#!` control lines to the
   stage's stdin; `chat/server.mjs` has no tests; commits b89c781 and ca4ffe6 still contain a home-folder path
   (rewriting public history is the user's call).
-- **MCP tools, the public path is slow (2026-11-23, open).** Measured from this Mac through Tailscale's public
+- **MCP tools, the public path is off (the user's call, 2026-11-23: `tutor mcp web off`).** Nothing on this Mac
+  needs it; `tutor mcp web on` brings it back for claude.ai in a web browser. What was found before it was closed: Measured from this Mac through Tailscale's public
   entry (`curl --resolve <host>:443:<funnel ingress ip>`): every request takes ~8 s, ~6 s of it the TLS handshake
   and ~2 s per round trip after; the same server over the tailnet address answers in 0.04 s, DERP latency is 82 ms.
   A tool call made from a Claude session in that state never reached the server (no line in the request log) and
