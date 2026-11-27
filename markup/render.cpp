@@ -836,7 +836,7 @@ void Engine::drawHud() {
     text("dictionary  " + caption_, {W / 2.f, H + 92.f}, 16, fade(col::muted, a), 0.5f, 0.5f);
   }
   if (opt_.recording) return; // a video shows the lesson, not the window's keys or its progress bar
-  text("space pause   → skip   R restart   D dictionary   S screenshot", {W - 14.f, 12}, 14, fade(col::muted, 0.7f), 1, 0);
+  if (opt_.keyHints) text("space pause   → skip   R restart   D dictionary   S screenshot", {W - 14.f, 12}, 14, fade(col::muted, 0.7f), 1, 0);
   // progress
   float p = script_.steps.empty() ? 1.f : (float)cursor_ / script_.steps.size();
   DrawRectangle(0, kWindowH - 3, (int)(W * p), 3, fade(col::blue, 0.6f));

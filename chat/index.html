@@ -3,177 +3,271 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutor Console</title>
+<title>Tutor</title>
 <style>
-  :root {
-    --bg: #f7f6f3; --panel: #ffffff; --side: #efede8; --ink: #1f1e1c; --muted: #6f6c66; --faint: #b9b5ad; --line: #e4e1db;
-    --me: #2f5bd3; --me-ink: #fff; --accent: #c2632f; --ok: #2e7d4f; --warn: #b26a00; --err: #b3261e;
-    --code: #f0eee9; --sel: #e2e6f5; --now: #9a6b00;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --panel: #1f1f1d; --side: #1a1a19; --ink: #ecebe7; --muted: #9a978f; --faint: #5d5b56; --line: #33322f;
-      --me: #4b74e6; --code: #2a2926; --ok: #5cbf86; --warn: #e2a33b; --err: #ef6b62; --sel: #2a3150; --now: #f0c24b; }
-  }
+  /* the colours come from /api/theme (the desktop's theme when it has one); these are the stage's own, until it answers */
+  :root { --bg: #12141a; --dark: #0d0f14; --raised: #1b1e27; --select: #2a3350; --fg: #e8e9ee; --soft: #b4b8c4; --muted: #7d8394;
+    --line: #2a2e3a; --accent: #6f9bff; --error: #ff6b6b; --ok: #7fd1a0; --font: -apple-system; --strip: 0px; }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    display: grid; grid-template-columns: 240px 1fr; }
-  body.noside { grid-template-columns: 0 1fr; }
-  body.noside aside { visibility: hidden; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: grid; grid-template-columns: 224px minmax(0, 1fr) auto; -webkit-font-smoothing: antialiased; }
+  body.app { --strip: 28px; } /* the window's clear title bar: it is dragged by, so nothing to click sits under it */
+  body.noside { grid-template-columns: 0 minmax(0, 1fr) auto; }
+  body.noside #side { display: none; }
+  button, select, textarea, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: transparent; border-radius: 7px; padding: 5px 11px; cursor: pointer; color: var(--soft); }
+  button:hover { color: var(--fg); border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--dark); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); color: var(--dark); }
+  button.plain { border-color: transparent; padding: 4px 8px; }
+  button:disabled { opacity: .45; cursor: default; }
+  h3 { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--accent); margin: 0; font-weight: 600; }
+  ::selection { background: var(--select); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
 
-  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
-  aside .top { padding: 10px; display: flex; gap: 6px; }
-  aside .top button { flex: 1; }
-  #sessions { overflow-y: auto; flex: 1; padding: 0 6px 10px; }
-  .sess { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 7px;
-    cursor: pointer; color: var(--ink); font-size: 13.5px; }
-  .sess:hover { background: var(--line); }
-  .sess.on { background: var(--sel); }
-  .sess small { display: block; color: var(--muted); font-size: 11.5px; }
-  .sess span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* ---- sidebar */
+  #side { background: var(--dark); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; padding-top: var(--strip); }
+  #side .brand { padding: 10px 14px 4px; font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+  #side .brand small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  #side .top { padding: 8px 12px 6px; }
+  #side .top button { width: 100%; }
+  #side .head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 4px; }
+  #side .head button { padding: 0 7px; line-height: 18px; }
+  #side .scroll { overflow-y: auto; flex: 1; padding-bottom: 8px; }
+  .row { display: block; width: 100%; text-align: left; border: 0; border-left: 2px solid transparent; border-radius: 0; background: none; padding: 5px 14px 5px 12px; color: var(--soft); }
+  .row:hover { background: var(--raised); color: var(--fg); border-color: transparent; border-left-color: var(--line); }
+  .row.on { color: var(--fg); background: var(--raised); border-left-color: var(--accent); }
+  .row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row small { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.sub { padding-left: 26px; }
+  .none { color: var(--muted); padding: 4px 14px; font-size: 12px; }
+  #side .foot { border-top: 1px solid var(--line); padding: 8px 12px; display: flex; gap: 6px; }
+  #side .foot button { flex: 1; }
 
-  .main { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; height: 100vh; }
-  header { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line);
-    background: var(--panel); flex-wrap: wrap; }
-  header h1 { font-size: 15px; margin: 0 auto 0 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
-    border-radius: 7px; padding: 5px 10px; cursor: pointer; }
-  button:hover { border-color: var(--muted); }
-  #log { overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
-  .msg { max-width: 720px; width: 100%; margin: 0 auto; }
-  .me .bubble { background: var(--me); color: var(--me-ink); margin-left: auto; width: fit-content; max-width: 85%;
-    padding: 7px 12px; border-radius: 12px 12px 3px 12px; white-space: pre-wrap; }
-  .me .src { text-align: right; color: var(--muted); font-size: 11px; margin-top: 2px; }
-  /* the tutor's spoken lines: a transcript, lit word by word as the stage says them */
-  .ai .said { margin: 0 0 6px; font-size: 16.5px; line-height: 1.55; }
-  .aside { border-left: 3px solid var(--now); padding-left: 12px; }
-  .aside .q { color: var(--muted); margin-bottom: 4px; }
-  .aside p { margin: 0 0 6px; font-size: 15.5px; line-height: 1.5; }
-  .ai .said .w { color: var(--faint); transition: color .12s; }
-  .ai .said .w.on { color: var(--ink); }
-  .ai .said .w.now { color: var(--now); }
-  .ai .said.done .w { color: var(--ink); }
-  .ai .said.ask { font-weight: 600; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
-  .chip { font: 12px ui-monospace, Menlo, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
-  .chip.draw { color: var(--ok); border-color: var(--ok); }
-  .chip.mem { color: var(--accent); border-color: var(--accent); }
-  .chip.cut { color: var(--warn); border-color: var(--warn); }
-  details.more { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel);
-    padding: 6px 12px; font-size: 13px; margin-top: 6px; }
-  details.more summary { cursor: pointer; color: var(--muted); }
-  .ok { color: var(--ok); } .warn { color: var(--warn); }
-  details.more pre { font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; margin: 8px 0 0; }
-  .error { color: var(--err); white-space: pre-wrap; font-size: 13px; }
-  .thinking { color: var(--muted); font-size: 14px; }
-  .thinking::after { content: '…'; animation: blink 1s infinite; }
-  @keyframes blink { 50% { opacity: .2; } }
-  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 460px; }
-  .empty b { color: var(--ink); }
-  form { padding: 12px 16px 16px; background: var(--panel); border-top: 1px solid var(--line); }
-  .row { max-width: 720px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
-  textarea { flex: 1; resize: none; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
-    border-radius: 10px; padding: 9px 12px; min-height: 42px; max-height: 160px; }
-  textarea:focus { outline: 2px solid var(--me); outline-offset: -1px; }
-  #send { background: var(--me); color: #fff; border: none; height: 42px; padding: 0 16px; border-radius: 10px; }
-  .hint { max-width: 720px; margin: 6px auto 0; color: var(--muted); font-size: 12px; }
-  #attach { background: none; border: 1px solid var(--line); color: var(--ink); height: 42px; width: 42px; border-radius: 10px; font-size: 18px; }
-  .files { max-width: 720px; margin: 0 auto 8px; display: flex; flex-wrap: wrap; gap: 6px; }
-  .files:empty { display: none; }
-  .file { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px;
-    padding: 3px 6px; font-size: 12px; background: var(--bg); max-width: 260px; }
-  .file img { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; }
-  .file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .file button { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 14px; }
-  .bubble .att { display: block; margin-top: 4px; font-size: 12px; opacity: .85; }
-  form.drop { outline: 2px dashed var(--me); outline-offset: -6px; }
-  .hint.turn { color: var(--now); }
+  /* ---- the chat: the stage, and the line to ask on */
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; }
+  .titlestrip { flex: none; height: var(--strip); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; padding: 0 90px; }
+  .titlestrip b { color: var(--soft); font-weight: 600; margin-left: 6px; }
+  header { display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 40px; }
+  header button { white-space: nowrap; padding: 4px 9px; font-size: 12px; }
+  header .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .where a { color: var(--accent); cursor: pointer; }
+  header .where .q { color: var(--fg); font-weight: 600; }
+  header .grow { flex: 1; }
+  /* the lesson's parts, in a row of their own: the picture on the box, with what is built and what is not */
+  #parts { display: flex; gap: 6px; align-items: center; padding: 0 12px 7px 44px; border-bottom: 1px solid var(--line); min-height: 8px; }
+  #parts:empty { padding-bottom: 0; }
+  .part { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); padding: 2px 9px; border: 1px solid var(--line); border-radius: 20px; min-width: 0; flex: 0 1 auto; }
+  .part span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .part::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+  .part.done { color: var(--soft); } .part.done::before { background: var(--ok); border-color: var(--ok); }
+  .part.now { color: var(--fg); border-color: var(--accent); } .part.now::before { background: var(--accent); border-color: var(--accent); }
+  #stageWrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 10px; }
+  #canvas { aspect-ratio: 1280 / 830; height: 100%; max-width: 100%; max-height: 100%; background: rgb(22, 27, 38); /* the stage's own ground */ display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  body.web #stageWrap { display: none; }
+  #f { padding: 8px 14px 12px; border-top: 1px solid var(--line); }
+  #f.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  #f .rowline { display: flex; gap: 8px; align-items: flex-end; }
+  #f select { appearance: none; -webkit-appearance: none; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; color: var(--soft); max-width: 150px; }
+  #in { flex: 1; resize: none; max-height: 140px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; outline: none; font-size: 14px; }
+  #in:focus { border-color: var(--accent); }
+  #files, #cfiles { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; }
+  #files:empty, #cfiles:empty { display: none; }
+  .file { display: inline-flex; align-items: center; gap: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 2px 4px 2px 8px; font-size: 12px; }
+  .file img { height: 22px; border-radius: 3px; } .file button { border: 0; padding: 0 5px; }
+  .hint { color: var(--muted); font-size: 11.5px; padding-top: 5px; } .hint.turn { color: var(--accent); }
 
-  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); width: min(640px, 92vw); padding: 16px; }
-  dialog::backdrop { background: rgba(0, 0, 0, .35); }
-  dialog h2 { font-size: 16px; margin: 0 0 4px; }
-  dialog p { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
-  dialog textarea { width: 100%; height: 50vh; max-height: none; font: 13px/1.5 ui-monospace, Menlo, monospace; }
-  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-  @media (max-width: 700px) { body { grid-template-columns: 0 1fr; } aside { visibility: hidden; }
-    body.side-open { grid-template-columns: 200px 1fr; } body.side-open aside { visibility: visible; } }
+  /* ---- the transcript (a pane beside the stage in the app; the page itself in a browser) */
+  #talk { width: 340px; border-left: 1px solid var(--line); background: var(--dark); display: none; flex-direction: column; min-height: 0; height: 100vh; padding-top: var(--strip); }
+  body.talk #talk { display: flex; }
+  #talk .head { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+  #log { flex: 1; overflow-y: auto; padding: 4px 14px 16px; min-height: 0; }
+  body.web #log { max-width: 760px; width: 100%; margin: 0 auto; padding-top: 14px; }
+  .msg { margin: 10px 0; }
+  .msg.me .bubble { background: var(--select); border-radius: 10px; padding: 7px 11px; display: inline-block; max-width: 100%; white-space: pre-wrap; word-break: break-word; }
+  .msg.me .src, .msg .att { color: var(--muted); font-size: 11px; display: block; }
+  .said { margin: 3px 0; color: var(--muted); } .said.done { color: var(--soft); } .said.ask { color: var(--fg); }
+  .said .w.on { color: var(--soft); } .said .w.now { color: var(--accent); }
+  .chip { display: inline-block; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 20px; padding: 0 8px; margin: 0 4px 4px 0; }
+  .thinking { color: var(--muted); } .thinking::after { content: " …"; }
+  details.more { margin-top: 4px; color: var(--muted); font-size: 11.5px; } details.more pre { white-space: pre-wrap; background: var(--bg); padding: 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
+  .ok { color: var(--ok); } .warn { color: var(--accent); } .error { color: var(--error); }
+  .aside { border-left: 2px solid var(--accent); padding-left: 10px; } .aside .q { color: var(--accent); }
+  .empty { color: var(--muted); padding: 30px 6px; }
+
+  /* ---- a course's page */
+  #courseView { display: block; overflow-y: auto; }
+  #courseView .titlestrip { position: sticky; top: 0; background: var(--bg); z-index: 1; }
+  #courseView .page { max-width: 900px; width: 100%; margin: 0 auto; padding: 18px 28px 60px; }
+  #courseView h1 { font-size: 22px; margin: 4px 0 2px; }
+  .question { font-size: 19px; line-height: 1.35; color: var(--fg); border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 14px 0 18px; }
+  .question.none { color: var(--muted); font-size: 14px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; }
+  .sec { margin-top: 22px; } .sec > h3 { margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .piece { display: flex; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; color: var(--soft); }
+  .piece::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--muted); flex: none; margin-top: 5px; }
+  .piece.done { color: var(--fg); } .piece.done::before { background: var(--ok); border-color: var(--ok); }
+  .piece.now { border-color: var(--accent); color: var(--fg); } .piece.now::before { background: var(--accent); border-color: var(--accent); }
+  .dropzone { border: 1px dashed var(--line); border-radius: 8px; padding: 12px; color: var(--muted); text-align: center; }
+  .dropzone.drop { border-color: var(--accent); color: var(--fg); }
+  .frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .frow .n { color: var(--fg); overflow-wrap: anywhere; } .frow small { color: var(--muted); grid-column: 1 / -1; } .frow button { border: 0; padding: 0 6px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .status { color: var(--muted); font-size: 12px; } .status.busy { color: var(--accent); }
+  pre.mapraw { white-space: pre-wrap; color: var(--soft); background: var(--dark); border: 1px solid var(--line); border-radius: 8px; padding: 12px; max-height: 360px; overflow: auto; }
+
+  dialog { background: var(--raised); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; width: min(620px, 92vw); }
+  dialog::backdrop { background: rgba(0, 0, 0, .55); }
+  dialog h2 { margin: 0 0 10px; font-size: 16px; }
+  dialog label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 0; color: var(--soft); }
+  dialog select, dialog input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; min-width: 220px; }
+  dialog textarea { width: 100%; height: 300px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12.5px; }
+  dialog .actions { justify-content: flex-end; margin-top: 12px; }
+  dialog p { color: var(--muted); margin: 0 0 8px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
-<body>
-<aside>
-  <div class="top"><button id="new" title="Start a fresh stage and conversation">+ New</button></div>
-  <nav id="sessions"></nav>
+<body class="web">
+<aside id="side">
+  <div class="brand">Tutor</div>
+  <div class="top"><button id="new" class="primary">New chat</button></div>
+  <div class="scroll">
+    <div class="head"><h3>Courses</h3><button id="newCourse" title="A course: its files, its map and its chats in one place">+</button></div>
+    <nav id="courses"></nav>
+    <div class="head"><h3>Chats</h3></div>
+    <nav id="sessions"></nav>
+  </div>
+  <div class="foot"><button id="settings">Settings</button><a href="/lectures"><button type="button" title="A long lecture prepared from your files, with notes to print">Lectures</button></a></div>
 </aside>
 
-<div class="main">
+<main id="chatView">
+  <div class="titlestrip" id="strip"></div>
   <header>
-    <button id="toggle" title="Show or hide past sessions">☰</button>
-    <h1 id="title">Tutor</h1>
-    <select id="model" title="Model">
-      <option value="sonnet">Sonnet · fast</option>
-      <option value="opus">Opus · best</option>
-      <option value="haiku">Haiku · fastest</option>
-      <option value="fable">Fable · newest</option>
-    </select>
-    <select id="effort" title="How long it thinks before answering: longer is slower to start">
-      <option value="low">thinks: quick</option>
-      <option value="medium">thinks: medium</option>
-      <option value="high">thinks: long</option>
-      <option value="xhigh">thinks: longer</option>
-      <option value="max">thinks: longest</option>
-    </select>
-    <label style="font-size:13px"><input type="checkbox" id="voice"> voice</label>
-    <select id="voiceId" title="Which voice speaks (the stage restarts on the current scene)"></select>
-    <select id="speed" title="How fast it speaks">
-      <option value="0.85">slower</option>
-      <option value="1">normal speed</option>
-      <option value="1.1">a bit faster</option>
-      <option value="1.25">faster</option>
-    </select>
-    <button id="replay" title="Play the last answer again on the stage">Replay</button>
-    <button id="replayAll" title="Play every turn from the start, as one lesson">Lesson</button>
-    <button id="video" title="Save this whole lesson as a video (in Movies/Tutor), with the narration">Save video</button>
-    <button id="save" title="Save the current stage to the library">Save scene</button>
-    <button id="mem" title="What the tutor remembers about you">Memory</button>
-    <a href="/lectures" target="_blank"><button type="button" title="A long lecture prepared from your files (PDF, markdown, JSON...), with notes to print">Lectures</button></a>
+    <button id="toggle" class="plain" title="Show or hide the sidebar">☰</button>
+    <div class="where" id="where"></div>
+    <div class="grow"></div>
+    <button id="replay" title="Play the last answer again">Replay</button>
+    <button id="replayAll" title="Play every answer of this chat from the start, as one lesson">Whole lesson</button>
+    <button id="video" title="Save this lesson as a video with its narration (in Movies/Tutor)">Save video</button>
+    <button id="save" title="Keep what is on the stage now, to load again by name">Save scene</button>
+    <button id="talkBtn" title="What was said, as text">Transcript</button>
   </header>
-
-  <main id="log"></main>
-
+  <div id="parts"></div>
+  <section id="stageWrap"><div id="canvas"></div></section>
+  <div id="webLog"></div>
   <form id="f">
-    <div class="files" id="files"></div>
-    <div class="row">
-      <button type="button" id="attach" title="Attach images, PDFs or text files: markdown, JSON, code (or paste / drop them here)">📎</button>
+    <div id="files"></div>
+    <div id="cfiles"></div>
+    <div class="rowline">
+      <button type="button" id="attach" title="Attach an image, a PDF or a text file">＋</button>
       <input type="file" id="pick" multiple hidden>
-      <textarea id="in" rows="1" placeholder="Ask anything… paste or drop an image, PDF or file (or type straight onto the stage window)" autofocus></textarea>
-      <button id="send">Send</button>
+      <select id="cpick" hidden title="Bring one of the course's files into this question"></select>
+      <textarea id="in" rows="1" placeholder="Ask anything" autofocus></textarea>
+      <button type="button" id="continue" class="primary" hidden title="Play the next part of this lesson">Continue</button>
+      <button id="send">Ask</button>
     </div>
-    <div class="hint" id="hint">The stage answers by speaking and drawing. Typing while it talks interrupts it. Paused (space)? Type ? on the stage to ask about that moment.</div>
+    <div class="hint" id="hint"></div>
   </form>
-</div>
+</main>
 
-<dialog id="memDlg">
-  <h2>Memory</h2>
-  <p>What the tutor knows about you, read at the start of every turn and updated as you go. Edit freely.</p>
-  <textarea id="memText"></textarea>
-  <div class="actions"><button id="memCancel">Close</button><button id="memSave">Save</button></div>
+<main id="courseView" hidden>
+  <div class="titlestrip"></div>
+  <div class="page" id="coursePage"></div>
+</main>
+
+<aside id="talk">
+  <div class="head"><h3>Transcript</h3><button id="talkClose" class="plain">✕</button></div>
+  <div id="log"></div>
+</aside>
+
+<dialog id="setDlg">
+  <h2>Settings</h2>
+  <label>Model <select id="model"><option value="sonnet">Sonnet · fast</option><option value="opus">Opus · best</option><option value="haiku">Haiku · fastest</option><option value="fable">Fable · newest</option></select></label>
+  <label>How long it thinks first <select id="effort"><option value="low">quick</option><option value="medium">medium</option><option value="high">long</option><option value="xhigh">longer</option><option value="max">longest</option></select></label>
+  <label>Voice <input type="checkbox" id="voice"></label>
+  <label>Which voice <select id="voiceId"></select></label>
+  <label>Speed <select id="speed"><option value="0.85">slower</option><option value="0.95">a little slower</option><option value="1">normal</option><option value="1.1">a bit faster</option><option value="1.25">faster</option></select></label>
+  <h2 style="margin-top:14px">What the tutor knows about you</h2>
+  <p>Read with every question and updated as you go. Edit freely.</p>
+  <textarea id="memText" style="height:200px"></textarea>
+  <div class="actions"><button id="setClose">Close</button><button id="memSave" class="primary">Save</button></div>
+</dialog>
+<dialog id="askDlg">
+  <h2 id="askTitle"></h2>
+  <p id="askNote"></p>
+  <input type="text" id="askIn" style="width:100%">
+  <textarea id="askText" hidden></textarea>
+  <div class="actions"><button id="askCancel">Cancel</button><button id="askOk" class="primary">OK</button></div>
 </dialog>
 
 <script>
 const $ = (s) => document.querySelector(s);
+const isApp = !!window.tutorApp; // the app's window: the stage is a pane of this page
+document.body.className = isApp ? 'app' : 'web talk';
 const log = $('#log'), input = $('#in');
-let current = null, block = null; // session id; the tutor block now being spoken into
+if (!isApp) $('#webLog').replaceWith(log); // in a browser the transcript is the page: the stage has its own window
+else $('#webLog').remove();
+let info = null, current = null, block = null, view = 'chat', courseOpen = null, cpicked = [];
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }).then((r) => r.json());
+const get = (u) => fetch(u).then((r) => r.json());
 function ago(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
   if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
   const h = Math.round(m / 60); if (h < 24) return h + ' h ago';
   return new Date(ts).toLocaleDateString();
 }
+
+// ---- the look: the desktop's theme, asked again whenever the window comes forward
+async function wear() {
+  const t = await get('/api/theme').catch(() => null);
+  if (!t) return;
+  const r = document.documentElement.style;
+  for (const k of ['bg', 'dark', 'raised', 'select', 'fg', 'soft', 'muted', 'line', 'accent', 'error', 'ok']) r.setProperty('--' + k, t[k]);
+  r.setProperty('--font', t.font ? `"${t.font}"` : '-apple-system');
+}
+wear();
+window.addEventListener('focus', wear);
+
+// ---- the stage's place: the app puts the stage's own view over #canvas, and has to be told where that is
+let shown = null;
+function place() {
+  if (!isApp) return;
+  const r = $('#canvas').getBoundingClientRect();
+  const show = view === 'chat' && !document.querySelector('dialog[open]') && r.width > 8;
+  const msg = show ? { x: r.left, y: r.top, w: r.width, h: r.height, show: true } : { show: false };
+  const key = JSON.stringify(msg);
+  if (key === shown) return;
+  shown = key;
+  window.webkit.messageHandlers.canvas.postMessage(msg);
+}
+new ResizeObserver(place).observe($('#canvas'));
+window.addEventListener('resize', place);
+// a dialog is part of this page, and the stage's view lies over the page: the stage steps aside while one is open
+for (const d of document.querySelectorAll('dialog')) new MutationObserver(place).observe(d, { attributes: true, attributeFilter: ['open'] });
+
+// ---- a small question to the learner (the app's window has no prompt())
+function askFor({ title, note = '', value = '', long = false }) {
+  return new Promise((done) => {
+    $('#askTitle').textContent = title; $('#askNote').textContent = note;
+    const field = long ? $('#askText') : $('#askIn');
+    $('#askText').hidden = !long; $('#askIn').hidden = long;
+    field.value = value;
+    const close = (v) => { $('#askDlg').close(); $('#askOk').onclick = $('#askCancel').onclick = $('#askIn').onkeydown = null; done(v); };
+    $('#askOk').onclick = () => close(field.value);
+    $('#askCancel').onclick = () => close(null);
+    $('#askIn').onkeydown = (e) => { if (e.key === 'Enter') close(field.value); };
+    $('#askDlg').showModal();
+    field.focus();
+  });
+}
+
+// ---- the transcript
 const near = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120;
 function add(cls, html) {
-  $('.empty')?.remove();
+  log.querySelector('.empty')?.remove();
   const stick = near();
   const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html;
   log.appendChild(d);
@@ -181,20 +275,15 @@ function add(cls, html) {
   return d;
 }
 function userMsg(text, source, files) {
-  const att = (files || []).map((f) => `<span class="att">${f.type.startsWith('image/') ? '🖼' : '📄'} ${esc(f.name)}</span>`).join('');
+  const att = (files || []).map((f) => `<span class="att">${esc(f.name)}</span>`).join('');
   add('me', `<div class="bubble">${esc(text)}${att}</div>` + (source === 'stage' ? '<div class="src">typed on the stage</div>' : source === 'handoff' ? '<div class="src">handed over from another Claude chat</div>' : ''));
 }
-
-// ---- a tutor block: chips, spoken lines, then details
 function newBlock() {
   const b = add('ai', '<div class="chips"></div><div class="lines"></div><div class="tail"></div>');
   b.chips = b.querySelector('.chips'); b.lines = b.querySelector('.lines'); b.tail = b.querySelector('.tail');
   return b;
 }
-function chip(b, cls, text) {
-  if (b.chips.querySelector('.' + cls)) return;
-  b.chips.insertAdjacentHTML('beforeend', `<span class="chip ${cls}">${text}</span>`);
-}
+function chip(b, cls, text) { if (!b.chips.querySelector('.' + cls)) b.chips.insertAdjacentHTML('beforeend', `<span class="chip ${cls}">${text}</span>`); }
 function thinking(b, on) {
   b.tail.querySelector('.thinking')?.remove();
   if (on) b.tail.insertAdjacentHTML('afterbegin', '<div class="thinking">thinking</div>');
@@ -219,73 +308,141 @@ function details(b, m) {
   }
   if (m.plan && m.plan.trim()) html += `<details class="more"><summary>plan</summary><pre>${esc(m.plan.trim())}</pre></details>`;
   const t = m.meta;
-  if (t && t.done != null) {
-    const parts = [];
-    if (t.stage != null) parts.push(`visuals ${t.stage}s`);
-    if (t.voice != null) parts.push(`voice ${t.voice}s`);
-    parts.push(`written ${t.done}s`);
-    html += `<div class="hint">${parts.join(' · ')}</div>`;
-  }
+  if (t && t.done != null) html += `<div class="hint">${[t.stage != null ? `visuals ${t.stage}s` : '', t.voice != null ? `voice ${t.voice}s` : '', `written ${t.done}s`].filter(Boolean).join(' · ')}</div>`;
   if (m.error) html += `<div class="error">${esc(m.error)}</div>`;
   b.tail.insertAdjacentHTML('beforeend', html);
 }
 
-// ---- history
-function emptyState(lib) {
-  log.innerHTML = `<div class="empty"><p><b>Ask anything.</b> The tutor answers on the stage: it speaks, and draws what it's talking about as it says it. This page is the transcript.</p>
-    <p>Type here, or just start typing on the stage window. Interrupt any time.</p>` +
-    (lib.length ? `<p>Saved scenes: ${lib.map((n) => `<code>${esc(n)}</code>`).join(' ')}<br>Say “load the <i>name</i> scene” to reuse one.</p>` : '') + `</div>`;
+// ---- the sidebar, the header, the lesson's parts
+function sidebar() {
+  const mine = (id) => info.sessions.filter((s) => s.course === id);
+  $('#courses').innerHTML = info.courses.length ? info.courses.map((c) => {
+    const open = (view === 'course' && courseOpen === c.id) || (view === 'chat' && info.course?.id === c.id);
+    return `<button class="row${view === 'course' && courseOpen === c.id ? ' on' : ''}" data-course="${esc(c.id)}"><span>${esc(c.name)}</span>` +
+      `<small>${esc(c.question || (c.status === 'planning' ? 'writing its map…' : 'no map yet'))}</small></button>` +
+      (open ? mine(c.id).slice(0, 8).map((s) => `<button class="row sub${view === 'chat' && s.id === current ? ' on' : ''}" data-id="${esc(s.id)}"><span>${esc(s.title)}</span></button>`).join('') : '');
+  }).join('') : '<div class="none">A course keeps its files, its map and its chats together.</div>';
+  const alone = info.sessions.filter((s) => !s.course);
+  $('#sessions').innerHTML = alone.slice(0, 40).map((s) =>
+    `<button class="row${view === 'chat' && s.id === current ? ' on' : ''}" data-id="${esc(s.id)}"><span>${esc(s.title)}</span><small>${s.turns} answer${s.turns === 1 ? '' : 's'} · ${ago(s.updated)}</small></button>`).join('') ||
+    '<div class="none">No chats yet.</div>';
 }
-function sidebar(r) {
-  $('#title').textContent = r.title || 'New session';
-  $('#sessions').innerHTML = r.sessions.map((s) =>
-    `<button class="sess${s.id === r.session ? ' on' : ''}" data-id="${esc(s.id)}"><span>${esc(s.title)}</span>` +
-    `<small>${s.turns} scenes · ${ago(s.updated)}</small></button>`).join('');
+function header() {
+  const c = info.course, q = info.map?.question;
+  $('#where').innerHTML = (c ? `<a data-course="${esc(c.id)}">${esc(c.name)}</a> › ` : '') + `<span class="q">${esc(q || info.title || 'New chat')}</span>`;
+  $('#strip').innerHTML = isApp ? (c ? esc(c.name) + ' ·' : '') + `<b>${esc(info.title || 'New chat')}</b>` : '';
+  const parts = info.map?.parts || [];
+  $('#parts').innerHTML = parts.map((p) => `<span class="part ${p.state}" title="${esc(p.text)}"><span>${esc(p.text.replace(/^\d+\.\s*/, ''))}</span></span>`).join('');
+  place(); // the row of parts came or went: the stage's pane moved
+  // the next part of a lesson waits for a word from the learner: Continue is that word
+  $('#continue').hidden = !parts.some((p) => p.state !== 'done') || !parts.some((p) => p.state === 'done' || p.state === 'now') || info.busy;
+  const files = c ? (info.courseFiles || []) : [];
+  $('#cpick').hidden = !files.length;
+  $('#cpick').innerHTML = '<option value="">course file…</option>' + files.map((f) => `<option>${esc(f.name)}</option>`).join('');
+}
+function emptyState() {
+  log.innerHTML = `<div class="empty"><p><b>Ask anything.</b></p><p>The tutor answers on the stage: it speaks, and draws what it is talking about as it says it. What it says is kept here as text.</p></div>`;
 }
 async function load() {
-  const r = await (await fetch('/api/info')).json();
-  current = r.session;
-  $('#model').value = r.model; $('#effort').value = r.effort || 'low'; $('#voice').checked = !r.mute;
-  voicePicker(r.voice || 'Brian', r.speed || 1);
-  sidebar(r);
+  info = await get('/api/info');
+  current = info.session;
+  if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
+  $('#model').value = info.model; $('#effort').value = info.effort || 'low'; $('#voice').checked = !info.mute;
+  voicePicker(info.voice || 'Brian', info.speed || 1);
+  sidebar(); header();
   log.innerHTML = ''; block = null;
-  if (!r.messages.length) emptyState(r.library);
-  for (const m of r.messages) {
+  if (!info.messages.length) emptyState();
+  for (const m of info.messages) {
     if (m.role === 'user') { userMsg(m.text, m.source, m.files); continue; }
     const b = newBlock();
-    if (m.memory) chip(b, 'mem', '🧠 remembered');
+    if (m.memory) chip(b, 'mem', 'remembered');
+    if (m.map) chip(b, 'mapped', 'map updated');
     if (m.cut) chip(b, 'cut', 'interrupted');
     for (const s of m.spoken || []) spokenLine(b, s, null, true);
-    if (m.text) spokenLine(b, m.text, null, true); // older sessions had a chat reply
+    if (m.text) spokenLine(b, m.text, null, true);
     details(b, m);
   }
   log.scrollTop = log.scrollHeight;
+  $('#hint').textContent = isApp ? 'Click the stage and type to ask there. Space pauses. Typing while it talks interrupts it.' : 'The stage answers by speaking and drawing. Typing while it talks interrupts it.';
 }
-// the voice list comes from Inworld through the server; until it arrives the current voice is the only choice
-async function voicePicker(current, speed) {
-  const pick = $('#voiceId');
-  const option = (v) => `<option value="${esc(v.id)}" title="${esc(v.about)}">${esc(v.name)}</option>`;
-  pick.innerHTML = option({ id: current, name: current, about: '' });
-  pick.value = current;
+async function refresh() { const r = await get('/api/info'); info = { ...info, ...r, courseFiles: info.courseFiles }; sidebar(); header(); }
+async function voicePicker(now, speed) {
+  const pick = $('#voiceId'), option = (v) => `<option value="${esc(v.id)}" title="${esc(v.about)}">${esc(v.name)}</option>`;
+  pick.innerHTML = option({ id: now, name: now, about: '' });
+  pick.value = now;
   $('#speed').value = [...$('#speed').options].some((o) => Number(o.value) === speed) ? String(speed) : '1';
-  const { voices } = await (await fetch('/api/voices')).json();
+  const { voices } = await get('/api/voices');
   if (!voices.length) return;
-  if (!voices.some((v) => v.id === current)) voices.unshift({ id: current, name: current, about: '' });
+  if (!voices.some((v) => v.id === now)) voices.unshift({ id: now, name: now, about: '' });
   pick.innerHTML = voices.map(option).join('');
-  pick.value = current;
+  pick.value = now;
 }
-async function refreshSidebar() { sidebar(await (await fetch('/api/info')).json()); }
+function show(v, id) {
+  view = v; courseOpen = v === 'course' ? id : null;
+  history.replaceState(null, '', v === 'course' ? '#course/' + id : '#'); // a reload comes back to the same page
+  $('#chatView').hidden = v !== 'chat'; $('#courseView').hidden = v !== 'course';
+  document.body.classList.toggle('talk', v === 'chat' && (talkOn || !isApp));
+  sidebar();
+  place();
+}
+let talkOn = false;
 
-// ---- pause and ask: a side answer about a paused moment, kept apart from the lesson's own lines
+// ---- a course's page: its question, its parts, its files, its chats
+async function coursePage(id) {
+  const c = await get('/api/courses/' + id);
+  if (c.error) return show('chat');
+  show('course', id);
+  const busy = c.status === 'planning';
+  $('#coursePage').innerHTML =
+    `<div class="actions"><button id="cBack" class="plain">‹ back to the chat</button></div>
+     <h1 id="cName" title="Click to rename">${esc(c.name)}</h1>
+     <div class="question${c.question ? '' : ' none'}">${esc(c.question || 'No map yet. Add the course\'s files and build it, or just start a chat: the tutor will draft one as you go.')}</div>
+     <div class="actions"><button id="cChat" class="primary">New chat in this course</button>
+       <button id="cPlan" ${busy ? 'disabled' : ''}>${c.map ? 'Rebuild the map from the files' : 'Build the map from the files'}</button>
+       <button id="cEdit">Edit the map</button><span class="status${busy ? ' busy' : ''}" id="cStatus">${busy ? 'reading the files and writing the map…' : c.status === 'failed' ? esc('the map could not be written: ' + (c.error || '')) : ''}</span></div>
+     <div class="cols"><div>
+       <div class="sec"><h3>The parts</h3>${c.parts.length ? c.parts.map((p) => `<div class="piece ${p.state}">${esc(p.text)}</div>`).join('') : '<div class="none" style="padding:0">They appear here once the course has a map.</div>'}</div>
+       ${c.map ? `<div class="sec"><h3>The whole map</h3><pre class="mapraw">${esc(c.map)}</pre></div>` : ''}
+     </div><div>
+       <div class="sec"><h3>Files <button id="cReveal" class="plain">show in Finder</button></h3>
+         <div class="dropzone" id="cDrop">Drop the course's files here (slides, tutorials, homework), or <a id="cBrowse" style="color:var(--accent);cursor:pointer">choose them</a>. Added once, there for every chat.</div>
+         <input type="file" id="cPickFiles" multiple hidden>
+         ${c.files.map((f) => `<div class="frow"><span class="n">${esc(f.name)}</span><button data-rm="${esc(f.name)}" title="Take it out of the course">✕</button><small>${f.pages ? f.pages + ' pages · ' : ''}${esc(f.about || '')}</small></div>`).join('')}</div>
+       <div class="sec"><h3>Chats</h3>${c.chats.map((s) => `<button class="row" data-id="${esc(s.id)}"><span>${esc(s.title)}</span><small>${s.turns} answer${s.turns === 1 ? '' : 's'} · ${ago(s.updated)}</small></button>`).join('') || '<div class="none" style="padding:0">None yet.</div>'}</div>
+     </div></div>`;
+  $('#cBack').onclick = () => show('chat');
+  $('#cChat').onclick = async () => { await post('/api/new', { course: id }); show('chat'); load(); input.focus(); };
+  $('#cPlan').onclick = async () => { const r = await post(`/api/courses/${id}/plan`); if (r.error) $('#cStatus').textContent = r.error; else coursePage(id); };
+  $('#cEdit').onclick = async () => { const t = await askFor({ title: 'The map of ' + c.name, note: 'The tutor reads this with every question, and keeps it up to date. "- [x]" is a part that is done, "- [>]" where you are.', value: c.map, long: true }); if (t != null) { await post(`/api/courses/${id}/map`, { text: t }); coursePage(id); refresh(); } };
+  $('#cName').onclick = async () => { const n = await askFor({ title: 'Rename the course', value: c.name }); if (n) { await post(`/api/courses/${id}/rename`, { name: n }); await refresh(); coursePage(id); } };
+  $('#cReveal').onclick = () => post(`/api/courses/${id}/reveal`);
+  const drop = $('#cDrop'), up = async (list) => {
+    if (!list.length) return;
+    drop.textContent = 'adding…';
+    const files = []; for (const f of list) files.push({ name: f.name, data: await readB64(f) });
+    const r = await post(`/api/courses/${id}/files`, { files });
+    if (r.refused?.length) alert(r.refused.join('\n'));
+    coursePage(id); refresh();
+  };
+  $('#cBrowse').onclick = () => $('#cPickFiles').click();
+  $('#cPickFiles').onchange = (e) => up([...e.target.files]);
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drop'); };
+  drop.ondragleave = () => drop.classList.remove('drop');
+  drop.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('drop'); up([...(e.dataTransfer?.files || [])]); };
+  $('#coursePage').onclick = async (e) => {
+    const rm = e.target.dataset?.rm, open = e.target.closest('[data-id]');
+    if (rm && confirm(`Take "${rm}" out of this course? (It is kept in the course's folder, under files/.removed.)`)) { await post(`/api/courses/${id}/remove`, { name: rm }); coursePage(id); }
+    else if (open) { await post('/api/open', { id: open.dataset.id }); show('chat'); load(); }
+  };
+}
+
+// ---- pause and ask: a side answer about a paused moment
 let aside = null;
 function explainEvent(e) {
-  if (e.state === 'asking')
-    aside = add('aside', `<div class="q">? ${esc(e.q || 'explain this')}</div><div class="lines"><div class="thinking">looking at the paused stage</div></div>`);
+  if (e.state === 'asking') aside = add('aside', `<div class="q">? ${esc(e.q || 'explain this')}</div><div class="lines"><div class="thinking">looking at the paused stage</div></div>`);
   if (!aside) return;
   const lines = aside.querySelector('.lines');
-  if (e.state === 'playing')
-    lines.innerHTML = e.spoken.map((t) => `<p>${esc(t)}</p>`).join('') +
-      '<div class="hint">playing in a second window · close it, then press space on the stage to go on</div>';
+  if (e.state === 'playing') lines.innerHTML = e.spoken.map((t) => `<p>${esc(t)}</p>`).join('') + '<div class="hint">playing in a second window · close it, then press space on the stage to go on</div>';
   else if (e.state === 'failed') lines.innerHTML = `<div class="error">No answer${e.error ? ': ' + esc(e.error) : ''}</div>`;
   else if (e.state === 'done') aside.querySelector('.hint')?.replaceChildren('back to the lesson · press space on the stage to go on');
 }
@@ -295,57 +452,51 @@ const es = new EventSource('/api/events');
 let turnMeta = {};
 es.onmessage = (msg) => {
   const e = JSON.parse(msg.data);
+  if (e.t === 'course') { if (view === 'course' && courseOpen === e.id) coursePage(e.id); refresh(); return; }
+  if (e.t === 'map') { info.map = e.map; info.course = e.course; header(); if (block) chip(block, 'mapped', 'map updated'); return; }
   if (e.t === 'user') {
     userMsg(e.text, e.source, e.files);
     block = newBlock(); turnMeta = {};
     thinking(block, true);
-    $('#hint').textContent = 'The stage answers by speaking and drawing. Typing while it talks interrupts it. Paused (space)? Type ? on the stage to ask about that moment.';
+    info.busy = true; header();
     $('#hint').classList.remove('turn');
     return;
   }
   if (e.t === 'explain') return explainEvent(e);
   if (!block) block = newBlock();
-  if (e.t === 'drawing') chip(block, 'draw', '● drawing on stage');
+  if (e.t === 'drawing') chip(block, 'draw', 'on the stage');
   else if (e.t === 'say') { thinking(block, false); spokenLine(block, e.text, e.uid, false); }
   else if (e.t === 'word') {
     const p = block.lines.querySelector(`p[data-uid="${e.uid}"]`) || log.querySelector(`p.said[data-uid="${e.uid}"]:last-of-type`);
-    if (!p) return;
-    const ws = p.querySelectorAll('.w');
-    ws.forEach((w, k) => { w.classList.toggle('on', k < e.i); w.classList.toggle('now', k === e.i); });
-  } else if (e.t === 'end') {
-    log.querySelectorAll(`p.said[data-uid="${e.uid}"]`).forEach((p) => p.classList.add('done'));
-  } else if (e.t === 'memory') chip(block, 'mem', '🧠 remembered');
+    if (p) p.querySelectorAll('.w').forEach((w, k) => { w.classList.toggle('on', k < e.i); w.classList.toggle('now', k === e.i); });
+  } else if (e.t === 'end') log.querySelectorAll(`p.said[data-uid="${e.uid}"]`).forEach((p) => p.classList.add('done'));
+  else if (e.t === 'memory') chip(block, 'mem', 'remembered');
   else if (e.t === 'stage') turnMeta.stage = e;
-  else if (e.t === 'meta') { turnMeta.meta = e; turnMeta.plan = e.plan; details(block, turnMeta); thinking(block, false); refreshSidebar(); }
+  else if (e.t === 'meta') { turnMeta.meta = e; turnMeta.plan = e.plan; details(block, turnMeta); thinking(block, false); info.busy = false; refresh(); }
   else if (e.t === 'error') block.tail.insertAdjacentHTML('beforeend', `<div class="error">${esc(e.v)}</div>`);
-  else if (e.t === 'video') { // a lesson being saved as a video
+  else if (e.t === 'video') {
     const v = $('#video');
     if (e.state === 'recording') { v.disabled = true; v.textContent = 'Recording…'; }
     else {
       v.disabled = false; v.textContent = 'Save video';
-      const note = add('ai', e.state === 'done'
-        ? `<div class="chips"><span class="chip">🎬 saved: ${esc(e.name)}</span> <button class="reveal">Show in Finder</button></div>`
-        : `<div class="chips"><span class="chip">🎬 the video failed: ${esc(e.error || '')}</span></div>`);
+      const note = add('ai', e.state === 'done' ? `<div class="chips"><span class="chip">saved: ${esc(e.name)}</span> <button class="reveal">Show in Finder</button></div>`
+        : `<div class="chips"><span class="chip">the video failed: ${esc(e.error || '')}</span></div>`);
       const btn = note.querySelector('.reveal');
       if (btn) btn.onclick = () => post('/api/reveal', { path: e.path });
     }
-  }
-  else if (e.t === 'state' && e.v === 'listening') {
+  } else if (e.t === 'state' && e.v === 'listening') {
     $('#hint').textContent = 'Your turn: answer the question (here or on the stage).';
     $('#hint').classList.add('turn');
     input.focus();
   }
 };
 
-const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) })
-  .then((r) => r.json());
 // ---- attachments: images, PDFs and text files, pasted, dropped or picked; they go with the next message
-let pending = []; // { name, type, data (base64), url (a preview) }
+let pending = [];
 const ACCEPT = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'];
-// anything else is sent as a text file (markdown, JSON, CSV, code); the server refuses what is not text
 const asText = (f) => !ACCEPT.includes(f.type) && !/^(image|audio|video)\//.test(f.type);
 const readB64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
-// a photo straight off a phone is too big to send: scale it so its long side is at most 1600 px (what Claude sees anyway)
+// a photo straight off a phone is too big to send: its long side is brought down to 1600 px (what Claude sees anyway)
 async function shrink(file) {
   if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
   const img = await createImageBitmap(file).catch(() => null);
@@ -357,7 +508,7 @@ async function shrink(file) {
 }
 async function addFiles(list) {
   for (let f of list) {
-    if (!ACCEPT.includes(f.type) && !asText(f)) { alert(`${f.name || 'That file'}: images (PNG, JPEG, GIF, WebP), PDFs and text files can be attached.`); continue; }
+    if (!ACCEPT.includes(f.type) && !asText(f)) { alert(`${f.name || 'That file'}: images, PDFs and text files can be attached.`); continue; }
     f = await shrink(f);
     if (f.size > 30e6) { alert(`${f.name}: too big (over 30 MB).`); continue; }
     pending.push({ name: f.name || (f.type === 'application/pdf' ? 'document.pdf' : 'pasted image.png'), type: asText(f) ? 'text/plain' : f.type, data: await readB64(f),
@@ -366,64 +517,71 @@ async function addFiles(list) {
   showFiles();
 }
 function showFiles() {
-  $('#files').innerHTML = pending.map((f, i) => `<span class="file">${f.url ? `<img src="${f.url}" alt="">` : '📄'}<span>${esc(f.name)}</span>` +
-    `<button type="button" data-i="${i}" title="Remove">✕</button></span>`).join('');
+  $('#files').innerHTML = pending.map((f, i) => `<span class="file">${f.url ? `<img src="${f.url}" alt="">` : ''}<span>${esc(f.name)}</span><button type="button" data-i="${i}" title="Remove">✕</button></span>`).join('');
+  $('#cfiles').innerHTML = cpicked.map((n, i) => `<span class="file"><span>from the course: ${esc(n)}</span><button type="button" data-c="${i}" title="Remove">✕</button></span>`).join('');
+  place(); // the form grew or shrank: the stage's pane did too
 }
 $('#files').onclick = (e) => { const i = e.target.dataset?.i; if (i != null) { pending.splice(+i, 1); showFiles(); } };
+$('#cfiles').onclick = (e) => { const i = e.target.dataset?.c; if (i != null) { cpicked.splice(+i, 1); showFiles(); } };
+$('#cpick').onchange = (e) => { if (e.target.value && !cpicked.includes(e.target.value)) cpicked.push(e.target.value); e.target.value = ''; showFiles(); };
 $('#attach').onclick = () => $('#pick').click();
 $('#pick').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
-input.addEventListener('paste', (e) => {
-  const files = [...(e.clipboardData?.files || [])];
-  if (files.length) { e.preventDefault(); addFiles(files); }
-});
+input.addEventListener('paste', (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addFiles(files); } });
 const form = $('#f');
 form.addEventListener('dragover', (e) => { e.preventDefault(); form.classList.add('drop'); });
 form.addEventListener('dragleave', () => form.classList.remove('drop'));
 form.addEventListener('drop', (e) => { e.preventDefault(); form.classList.remove('drop'); addFiles([...(e.dataTransfer?.files || [])]); });
 document.addEventListener('dragover', (e) => e.preventDefault()); // a file dropped beside the box isn't opened as a page
-document.addEventListener('drop', (e) => { if (!form.contains(e.target)) { e.preventDefault(); addFiles([...(e.dataTransfer?.files || [])]); } });
+document.addEventListener('drop', (e) => { if (view === 'chat' && !form.contains(e.target)) { e.preventDefault(); addFiles([...(e.dataTransfer?.files || [])]); } else e.preventDefault(); });
 
-$('#f').onsubmit = (e) => {
-  e.preventDefault();
-  const t = input.value.trim(); if (!t && !pending.length) return;
-  input.value = ''; input.style.height = '';
-  if (t.startsWith('?') && !pending.length) { post('/api/explain', { text: t.slice(1).trim() }); return; } // about the paused moment, beside the lesson
+function send(text) {
   const files = pending.map(({ name, type, data }) => ({ name, type, data }));
-  pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; showFiles();
-  post('/api/send', { text: t, files, model: $('#model').value, effort: $('#effort').value });
+  pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = [];
+  const courseFiles = cpicked; cpicked = [];
+  showFiles();
+  post('/api/send', { text, files, courseFiles, model: $('#model').value, effort: $('#effort').value });
+}
+form.onsubmit = (e) => {
+  e.preventDefault();
+  const t = input.value.trim(); if (!t && !pending.length && !cpicked.length) return;
+  input.value = ''; input.style.height = ''; place();
+  if (t.startsWith('?') && !pending.length) { post('/api/explain', { text: t.slice(1).trim() }); return; } // about the paused moment, beside the lesson
+  send(t);
 };
-input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#f').requestSubmit(); } });
-input.addEventListener('input', () => { input.style.height = ''; input.style.height = input.scrollHeight + 'px'; });
+$('#continue').onclick = () => send('Continue.');
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+input.addEventListener('input', () => { input.style.height = ''; input.style.height = input.scrollHeight + 'px'; place(); });
+
+// ---- buttons
 $('#replay').onclick = () => post('/api/replay-turn');
 $('#replayAll').onclick = () => post('/api/replay-all');
-$('#video').onclick = async () => {
-  const r = await post('/api/video');
-  if (r.error) alert(r.error);
+$('#video').onclick = async () => { const r = await post('/api/video'); if (r.error) alert(r.error); };
+$('#save').onclick = async () => {
+  const name = await askFor({ title: 'Save the stage as', note: 'Say "load the <name> scene" later to bring it back.' }); if (!name) return;
+  const r = await post('/api/save', { name });
+  add('ai', `<div class="hint">${r.ok ? 'Saved as ' + esc(r.name) : esc(r.error)}</div>`);
 };
+$('#toggle').onclick = () => { document.body.classList.toggle('noside'); place(); };
+$('#talkBtn').onclick = $('#talkClose').onclick = () => { talkOn = !talkOn; document.body.classList.toggle('talk', talkOn || !isApp); place(); log.scrollTop = log.scrollHeight; };
+$('#new').onclick = async () => { await post('/api/new'); show('chat'); load(); input.focus(); };
+$('#newCourse').onclick = async () => {
+  const name = await askFor({ title: 'A new course', note: 'Its name. You add its files and build its map on the next page.' }); if (!name) return;
+  const c = await post('/api/courses', { name });
+  await refresh(); coursePage(c.id);
+};
+$('#side').onclick = async (e) => {
+  const c = e.target.closest('[data-course]'), s = e.target.closest('[data-id]');
+  if (s) { if (s.dataset.id !== current || view !== 'chat') { await post('/api/open', { id: s.dataset.id }); show('chat'); load(); } }
+  else if (c) coursePage(c.dataset.course);
+};
+$('#where').onclick = (e) => { const c = e.target.closest('[data-course]'); if (c) coursePage(c.dataset.course); };
+$('#settings').onclick = async () => { $('#memText').value = (await get('/api/memory')).text; $('#setDlg').showModal(); };
+$('#setClose').onclick = () => $('#setDlg').close();
+$('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
 $('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value) });
-$('#toggle').onclick = () => document.body.classList.toggle(matchMedia('(max-width: 700px)').matches ? 'side-open' : 'noside');
-$('#save').onclick = async () => {
-  const name = prompt('Save the current stage as:'); if (!name) return;
-  const r = await post('/api/save', { name });
-  add('ai', `<div class="hint">${r.ok ? 'Saved to library as ' + esc(r.name) : esc(r.error)}</div>`);
-};
-$('#new').onclick = async () => { await post('/api/new'); load(); input.focus(); };
-$('#sessions').onclick = async (e) => {
-  const b = e.target.closest('.sess');
-  if (!b || b.dataset.id === current) return;
-  await post('/api/open', { id: b.dataset.id });
-  load();
-};
-$('#mem').onclick = async () => {
-  const r = await (await fetch('/api/memory')).json();
-  $('#memText').value = r.text;
-  $('#memDlg').showModal();
-};
-$('#memCancel').onclick = () => $('#memDlg').close();
-$('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#memDlg').close(); };
-load();
+load().then(() => { const m = /^#course\/([a-z0-9-]+)$/.exec(location.hash); if (m) coursePage(m[1]); else place(); });
 </script>
 </body>
 </html>

@@ -75,6 +75,8 @@ static TutorShell *gShell;
   }
   decide(WKNavigationActionPolicyAllow);
 }
+// another page is on its way (the lectures page, a reload): the stage steps aside until that page places it
+- (void)webView:(WKWebView *)v didStartProvisionalNavigation:(WKNavigation *)n { gStage.hidden = YES; }
 - (void)reload:(id)sender { [gWeb reload]; }
 @end
 
@@ -164,7 +166,7 @@ void shellPlace(char *out, int size) {
 }
 
 // ---------------------------------------------------------------- the chat server, as a child
-int shellStartServer(int port, const char *logPath) {
+int shellStartServer(int port, const char *logPath, int mute) {
   int toStage[2], fromStage[2], stageErr[2];
   if (pipe(toStage) || pipe(fromStage) || pipe(stageErr)) return -1;
   // out of the low numbers first, so no dup2 below can land on a descriptor that is still to be copied
@@ -187,7 +189,7 @@ int shellStartServer(int port, const char *logPath) {
   posix_spawnattr_init(&at);
   posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT); // nothing else of ours leaks into it
   std::string p = std::to_string(port);
-  const char *argv[] = {"node", "chat/server.mjs", "--app", "--no-open", "--port", p.c_str(), nullptr};
+  const char *argv[] = {"node", "chat/server.mjs", "--app", "--no-open", "--port", p.c_str(), mute ? "--mute" : nullptr, nullptr};
   pid_t pid = -1;
   int rc = posix_spawnp(&pid, "node", &fa, &at, (char *const *)argv, environ);
   posix_spawn_file_actions_destroy(&fa);

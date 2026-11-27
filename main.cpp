@@ -324,18 +324,21 @@ int main(int argc, char **argv) {
   rm::initFonts(font.empty() ? nullptr : font.c_str());
 
   // the app: the interface in the same window, and the chat server as a child that speaks to this stage's stdin
-  const std::string serverLog = ".tutor_cache/server.log", appUrl = "http://127.0.0.1:" + std::to_string(port) + "/";
+  // TUTOR_APP_PAGE: a page of the interface to open on instead of the chat ("#course/<id>"), for looking at it
+  const std::string serverLog = ".tutor_cache/server.log",
+                    appUrl = "http://127.0.0.1:" + std::to_string(port) + "/" + (std::getenv("TUTOR_APP_PAGE") ? std::getenv("TUTOR_APP_PAGE") : "");
   const std::string voiceDefault = opt.tts.voiceId;
   float serverCheck = 0;
   if (app) {
     std::signal(SIGPIPE, SIG_IGN); // a server that went away must not take the window with it
     shellAttach(GetWindowHandle());
     MakeDirectory(".tutor_cache");
-    if (shellStartServer(port, serverLog.c_str()) < 0) std::fprintf(stderr, "tutor: the chat server did not start (is node installed?)\n");
+    if (shellStartServer(port, serverLog.c_str(), mute) < 0) std::fprintf(stderr, "tutor: the chat server did not start (is node installed?)\n");
   }
 
+  if (app) opt.keyHints = false; // the app's interface names the keys; the markup's dictionary line is for writing scripts
   mk::Engine eng(opt);
-  if (app) eng.loadText("");
+  if (app) { eng.loadText(""); eng.setShowDictionary(false); }
   else eng.load(path);
   if (!record.empty()) eng.setShowDictionary(false); // the caption is for learning the language, not for a video
   long modTime = GetFileModTime(path.c_str());
@@ -427,7 +430,7 @@ int main(int argc, char **argv) {
       rm::fitFrame((float)GetScreenWidth(), (float)GetScreenHeight(), (float)rm::W, (float)mk::kWindowH);
       if ((serverCheck += dt) > 1) { // the server is this app's to keep up: started again if it ever stops
         serverCheck = 0;
-        if (!shellServerAlive()) shellStartServer(port, serverLog.c_str());
+        if (!shellServerAlive()) shellStartServer(port, serverLog.c_str(), mute);
       }
     }
 
