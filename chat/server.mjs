@@ -21,7 +21,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { systemFromArgs } from './system-prompt.mjs';
 import { runPython, substitute, blockHeader } from './compute.mjs';
@@ -44,6 +44,7 @@ const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const saved = (() => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch { return {}; } })();
 const PORT = Number(flag('--port', 4747));
 let mute = argv.includes('--mute');
+const APP = argv.includes('--app'); // started by the app (tutor --app): its window holds the stage, reached over descriptors 3, 4, 5
 let voice = flag('--voice', saved.voice || process.env.TUTOR_VOICE || ''); // an Inworld voice id; empty: the engine's default
 let speed = Number(flag('--speed', saved.speed || 1)); // the engine takes 0.5 .. 1.5
 let defaultModel = flag('--model', saved.model || 'sonnet');
@@ -140,9 +141,30 @@ function stageSend(line) {
   if (process.env.TUTOR_DEBUG) console.log('stage<', stageAlive(), line);
   if (stageAlive()) stage.stdin.write(line + '\n');
 }
+// what the stage is told about the voice when it is not started for it (the app's stage is there for good)
+const voiceLine = () => `#!voice-set ${mute ? 'off' : 'on'} ${speed}${voice ? ' ' + voice : ''}`;
+// the app's stage: this process's parent. Its lines go out on 3, its events come in on 4, its diagnostics on 5
+function attachStage() {
+  const gone = () => quit(); // the app closed: nothing is left to talk to
+  stage = { exitCode: null, killed: false, kill() {}, stdin: fs.createWriteStream(null, { fd: 3 }),
+    stdout: fs.createReadStream(null, { fd: 4 }), stderr: fs.createReadStream(null, { fd: 5 }) };
+  stage.stdout.on('end', gone);
+  stage.stdout.on('error', gone);
+  stage.stderr.on('error', () => {});
+  wireStage();
+  stageSend(voiceLine());
+}
 function spawnStage() {
+  if (APP) { // one stage, already running: show the chat's text on it
+    if (!stage) attachStage();
+    stageSend(`#!load ${file('live.dan')}`);
+    return;
+  }
   const args = [file('live.dan'), '--stdin', ...voiceArgs()];
   stage = spawn(TUTOR, args, { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'] }); // cwd ROOT: .inworld_key + caches
+  wireStage();
+}
+function wireStage() {
   stage.stdin.on('error', () => {});
   let errBuf = '';
   stage.stderr.on('data', (d) => {
@@ -217,7 +239,12 @@ function appendStage(text) {
   if (stageAlive()) stage.stdin.write(text);
   else spawnStage(); // the window was closed: reopen it with everything so far
 }
-function restartStage() { if (stageAlive()) stage.kill(); stage = null; spawnStage(); }
+function restartStage() {
+  if (APP) { stageSend(voiceLine()); stageSend(`#!load ${file('live.dan')}`); return; }
+  if (stageAlive()) stage.kill();
+  stage = null;
+  spawnStage();
+}
 
 // the tutor binary on a script, in the background (the server keeps answering meanwhile)
 function runTutor(text, name, flag) {
@@ -634,6 +661,16 @@ const server = http.createServer(async (req, res) => {
   json(res, { error: 'not found' }, 404);
 });
 
+// the app takes the port over from a tutor started in the terminal: two servers would be two stages
+server.on('error', (e) => {
+  if (e.code !== 'EADDRINUSE' || !APP) throw e;
+  try {
+    for (const pid of execFileSync('lsof', ['-ti', `tcp:${PORT}`, '-sTCP:LISTEN']).toString().split('\n').filter(Boolean))
+      if (execFileSync('ps', ['-o', 'command=', '-p', pid]).toString().includes('chat/server.mjs')) process.kill(+pid);
+  } catch {}
+  setTimeout(() => server.listen(PORT, '127.0.0.1'), 600);
+});
+
 // pick up where we left off, unless asked for a fresh start
 const recent = listSessions()[0];
 if (argv.includes('--new') || !recent || !openSession(recent.id)) newSession();
@@ -641,8 +678,9 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`tutor: http://localhost:${PORT}   (session ${S.id}${S.title ? ': ' + S.title : ''})`);
   console.log('type on the stage window, or in the browser console');
   if (!argv.includes('--no-open')) spawn('open', [`http://localhost:${PORT}`], { stdio: 'ignore' });
+  if (APP) stageSend('#!ready'); // the app shows the page now
 });
-const quit = () => { stopClaude(); explainer.close(); if (stageAlive()) stage.kill(); process.exit(0); };
+function quit() { stopClaude(); explainer.close(); if (stageAlive()) stage.kill(); process.exit(0); }
 // a slip in one turn or one request is logged, and the chat goes on: Node would otherwise exit, stage and all
 process.on('unhandledRejection', (e) => console.error('tutor: unhandled error (the server keeps running):', e));
 process.on('SIGINT', quit);

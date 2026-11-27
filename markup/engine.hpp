@@ -224,6 +224,7 @@ public:
   // start synthesising a Say line before its beat arrives (the server sends it as soon as it is written)
   // returns the context it asked with (the sentences before), which the line's beat will ask with too
   std::vector<std::string> prefetchVoice(const std::string &sayLine);
+  void setVoice(bool on, const std::string &voiceId, float rate); // a running stage changes its voice (the app has one stage for good)
   void voiceProgress(int &total, int &ready, int &failed); // every line's voice: on disk (ready) or failed
   std::vector<std::string> spokenLines();   // every Say as it will be spoken, {expr} read off the stage
   std::string pulsing(const std::string &id); // what of this thing pulses right now ("a[2]", "a"), "" if nothing

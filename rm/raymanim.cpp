@@ -350,6 +350,32 @@ std::string fmtNum(double v) {
   return buf;
 }
 
+// ================================================================ the frame in a pane
+static float gScale = 1;
+static Vector2 gAt{0, 0};
+void fitFrame(float paneW, float paneH, float frameW, float frameH) {
+  gScale = std::min(paneW / frameW, paneH / frameH);
+  if (!(gScale > 0)) gScale = 1;
+  gAt = {(paneW - frameW * gScale) / 2, (paneH - frameH * gScale) / 2};
+}
+void beginFrame() {
+  if (gScale == 1 && gAt.x == 0 && gAt.y == 0) return;
+  rlPushMatrix();
+  rlTranslatef(gAt.x, gAt.y, 0);
+  rlScalef(gScale, gScale, 1);
+}
+void endFrame() {
+  if (gScale == 1 && gAt.x == 0 && gAt.y == 0) return;
+  rlDrawRenderBatchActive();
+  rlPopMatrix();
+}
+void beginClip(Rectangle r) {
+  BeginScissorMode((int)(gAt.x + r.x * gScale), (int)(gAt.y + r.y * gScale), (int)(r.width * gScale), (int)(r.height * gScale));
+}
+void endClip() { EndScissorMode(); }
+Vector2 inFrame(Vector2 s) { return {(s.x - gAt.x) / gScale, (s.y - gAt.y) / gScale}; }
+float frameScale() { return gScale; }
+
 // ================================================================ primitives
 void initGraphics() { rlDisableBackfaceCulling(); }
 

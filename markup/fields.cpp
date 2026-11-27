@@ -98,12 +98,12 @@ void Engine::drawFieldMark(Mark &m) {
   if (a <= 0.003f) return;
   const Rectangle &A = axes_.area;
   Color c = colorOf(m);
-  BeginScissorMode((int)A.x, (int)A.y, (int)A.width, (int)A.height);
+  beginClip({A.x, A.y, A.width, A.height});
   if (k == "heat") drawHeat(m, a);
   else if (k == "contour") drawContour(m, a, c);
   else if (k == "slope") drawSlope(m, a, c);
   else if (k == "field") drawVecField(m, a, c);
-  EndScissorMode();
+  endClip();
   for (const TextLabel &l : markLabels(m)) { // a plate under the legend, so the field doesn't run through it
     Rectangle b = labelBox(l);
     DrawRectangleRounded({b.x - 6, b.y - 3, b.width + 12, b.height + 6}, 0.3f, 6, fade(col::bg, 0.85f * a));

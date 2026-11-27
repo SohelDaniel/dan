@@ -12,8 +12,13 @@
 //   ./tutor s.dan --placer old               labels at their old fixed offsets (also TUTOR_PLACER=old); default: placed
 //   ./tutor live.dan --stdin                 live: lines arriving on stdin continue the running script
 //                                            (no restart); a line "#!load <file>" reloads from scratch
+//   ./tutor --app [--port 4747]              the app: one window with the interface and the stage in it; it starts
+//                                            the chat server itself (in $TUTOR_HOME, or here) and stops it on quit
 #include "markup/engine.hpp"
 #include "rm/raymanim.hpp"
+#include "app/shell.h"
+#include <csignal>
+#include <unistd.h>
 #ifdef __APPLE__
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -71,7 +76,8 @@ int main(int argc, char **argv) {
   std::string path, record, font, key, snapshot, at = "end", layoutReport;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
-  bool readbackOnly = false, check = false, live = false, prepareVoice = false;
+  bool readbackOnly = false, check = false, live = false, prepareVoice = false, app = false;
+  int port = 4747;
   mk::EngineOptions opt;
   if (const char *v = std::getenv("TUTOR_VOICE"); v && *v) opt.tts.voiceId = v; // --voice-id wins
   for (int i = 1; i < argc; i++) {
@@ -89,6 +95,8 @@ int main(int argc, char **argv) {
     else if (a == "--check") check = true;
     else if (a == "--prepare-voice") prepareVoice = true;
     else if (a == "--stdin") live = true;
+    else if (a == "--app") app = live = true;
+    else if (a == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
     else if (a == "--snapshot" && i + 1 < argc) snapshot = argv[++i];
     else if (a == "--at" && i + 1 < argc) at = argv[++i];
     else if (a == "--layout-report" && i + 1 < argc) layoutReport = argv[++i];
@@ -99,7 +107,12 @@ int main(int argc, char **argv) {
     else if (path.empty() && a[0] != '-') path = a;
     else return usage();
   }
-  if (path.empty()) return usage();
+  if (path.empty() && !app) return usage();
+  // the app is started by the Dock, from nowhere: its home (the key file, the caches, the server) is given to it
+  if (const char *home = std::getenv("TUTOR_HOME"); app && home && *home && chdir(home) != 0) {
+    std::fprintf(stderr, "tutor: cannot open its home %s\n", home);
+    return 1;
+  }
   if (const char *pl = std::getenv("TUTOR_PLACER"); pl && std::string(pl) == "old") opt.newPlacer = false;
   opt.tts.apiKey = mk::Tts::loadKey(key);
   opt.voice = !mute && !opt.tts.apiKey.empty();
@@ -297,10 +310,12 @@ int main(int argc, char **argv) {
   // recording: a hidden window (the video is the output; nothing to watch while it renders), and no vsync, so
   // frames come as fast as they render (video time is fixed at 1/60 s a frame)
   if (!record.empty()) wakeDisplay();
-  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (live || !record.empty() ? 0 : FLAG_VSYNC_HINT));
+  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) |
+                 (live || !record.empty() ? 0 : FLAG_VSYNC_HINT) | (app ? FLAG_WINDOW_RESIZABLE : 0));
   if (live) keepAwake();
   SetTraceLogLevel(LOG_WARNING);
-  InitWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
+  if (app) InitWindow(1490, 922, "Tutor"); // room for the stage at full size beside a sidebar; the page lays it out
+  else InitWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
   if (windowX >= 0 && windowY >= 0) SetWindowPosition(windowX, windowY);
   SetTargetFPS(record.empty() ? 60 : 0);
   SetExitKey(live ? KEY_NULL : KEY_ESCAPE); // live: Esc cancels typing, it doesn't close the stage
@@ -308,8 +323,20 @@ int main(int argc, char **argv) {
   rm::initGraphics();
   rm::initFonts(font.empty() ? nullptr : font.c_str());
 
+  // the app: the interface in the same window, and the chat server as a child that speaks to this stage's stdin
+  const std::string serverLog = ".tutor_cache/server.log", appUrl = "http://127.0.0.1:" + std::to_string(port) + "/";
+  const std::string voiceDefault = opt.tts.voiceId;
+  float serverCheck = 0;
+  if (app) {
+    std::signal(SIGPIPE, SIG_IGN); // a server that went away must not take the window with it
+    shellAttach(GetWindowHandle());
+    MakeDirectory(".tutor_cache");
+    if (shellStartServer(port, serverLog.c_str()) < 0) std::fprintf(stderr, "tutor: the chat server did not start (is node installed?)\n");
+  }
+
   mk::Engine eng(opt);
-  eng.load(path);
+  if (app) eng.loadText("");
+  else eng.load(path);
   if (!record.empty()) eng.setShowDictionary(false); // the caption is for learning the language, not for a video
   long modTime = GetFileModTime(path.c_str());
   float reloadCheck = 0, endTimer = 0;
@@ -322,11 +349,23 @@ int main(int argc, char **argv) {
   std::mutex inMu;
   std::deque<std::string> inLines;
   if (live) {
-    std::thread([&inMu, &inLines] {
+    std::thread([&inMu, &inLines, app] {
       std::string line;
-      while (std::getline(std::cin, line)) {
+      while (!app && std::getline(std::cin, line)) {
         std::lock_guard<std::mutex> lk(inMu);
         inLines.push_back(line);
+      }
+      // the app: the server may be started again, and its lines then arrive on the same descriptor
+      std::string buf;
+      char chunk[4096];
+      while (app) {
+        ssize_t n = read(STDIN_FILENO, chunk, sizeof chunk);
+        if (n <= 0) { buf.clear(); std::this_thread::sleep_for(std::chrono::milliseconds(100)); continue; }
+        buf.append(chunk, (size_t)n);
+        for (size_t nl; (nl = buf.find('\n')) != std::string::npos; buf.erase(0, nl + 1)) {
+          std::lock_guard<std::mutex> lk(inMu);
+          inLines.push_back(buf.substr(0, nl));
+        }
       }
     }).detach();
   }
@@ -364,6 +403,15 @@ int main(int argc, char **argv) {
     char pre[512] = {0};
     if (std::sscanf(e, "%511[^:]:%f:%d", pre, &burstAt, &burstFrames) == 3) burstPrefix = pre;
   }
+  // TUTOR_APP_SHOT=dir:seconds (the app): the interface (web.png), the stage's own frame (stage.png) and where the
+  // stage sits in the window (place.txt), then quit. Screen capture cannot see this window; this can
+  std::string appShot;
+  float appShotAt = 0;
+  bool appShotAsked = false;
+  if (const char *e = std::getenv("TUTOR_APP_SHOT"); app && e && std::strchr(e, ':')) {
+    appShot.assign(e, std::strrchr(e, ':'));
+    appShotAt = (float)std::atof(std::strrchr(e, ':') + 1);
+  }
   if (const char *e = std::getenv("TUTOR_SHOT"); e && std::strchr(e, ':')) {
     shotFile.assign(e, std::strchr(e, ':'));
     shotAt = (float)std::atof(std::strchr(e, ':') + 1);
@@ -373,6 +421,15 @@ int main(int argc, char **argv) {
     // a hitch is clamped so motion doesn't jump, but not while the voice speaks: then
     // animations must keep pace with the audio clock
     float dt = record.empty() ? std::min(GetFrameTime(), eng.speaking() ? 0.25f : 0.05f) : 1.f / 60.f;
+    if (app) {
+      // the stage's view is a pane of the window: the frame is drawn to fit it, and the pointer is read through that
+      if (double ox, oy; shellCanvas(&ox, &oy)) SetMouseOffset((int)-ox, (int)oy);
+      rm::fitFrame((float)GetScreenWidth(), (float)GetScreenHeight(), (float)rm::W, (float)mk::kWindowH);
+      if ((serverCheck += dt) > 1) { // the server is this app's to keep up: started again if it ever stops
+        serverCheck = 0;
+        if (!shellServerAlive()) shellStartServer(port, serverLog.c_str());
+      }
+    }
 
     if (live) {
       std::string chunk;
@@ -394,11 +451,18 @@ int main(int argc, char **argv) {
           }
           eng.load(path);
           if (from > 0) eng.seekStep(eng.stepAtLine(from));
-          SetWindowTitle(("tutor — " + path).c_str());
+          if (!app) SetWindowTitle(("tutor — " + path).c_str());
         } else if (l.rfind("#!seek ", 0) == 0) { // back into a lecture after a detour: from this step
           eng.seekStep((size_t)std::atol(l.c_str() + 7));
         } else if (l.rfind("#!voice ", 0) == 0) { // a Say line ahead of its beat: start its audio now
           eng.prefetchVoice(l.substr(8));
+        } else if (l == "#!ready") { // the app's server is listening: show its page
+          if (app) shellLoad(appUrl.c_str());
+        } else if (l.rfind("#!voice-set ", 0) == 0) { // "#!voice-set on|off SPEED [VOICE]": the next sentence uses it
+          char on[8] = {0}, id[128] = {0};
+          float rate = 1;
+          if (std::sscanf(l.c_str() + 12, "%7s %f %127s", on, &rate, id) >= 2)
+            eng.setVoice(std::string(on) == "on", *id ? id : voiceDefault, rate);
         } else if (l == "#!interrupt") {
           eng.interrupt();
         } else if (l == "#!pause") { // the learner asked about this moment: hold it
@@ -459,7 +523,7 @@ int main(int argc, char **argv) {
       }
     }
 
-    eng.pointer(GetMousePosition(), IsMouseButtonDown(MOUSE_BUTTON_LEFT));
+    eng.pointer(rm::inFrame(GetMousePosition()), IsMouseButtonDown(MOUSE_BUTTON_LEFT));
     if (!typing && IsKeyPressed(KEY_SPACE)) {
       if (eng.waiting()) eng.resume();
       else eng.togglePause();
@@ -485,6 +549,17 @@ int main(int argc, char **argv) {
     }
     shotClock += dt;
     if (shotAt > 0 && shotClock >= shotAt) { TakeScreenshot(shotFile.c_str()); break; }
+    if (!appShot.empty() && shotClock >= appShotAt && !appShotAsked) {
+      appShotAsked = true;
+      Image img = LoadImageFromScreen();
+      ExportImage(img, (appShot + "/stage.png").c_str());
+      UnloadImage(img);
+      char place[128];
+      shellPlace(place, sizeof place);
+      std::ofstream(appShot + "/place.txt") << place << "\n";
+      shellSnapshot((appShot + "/web.png").c_str());
+    }
+    if (appShotAsked && shellSnapshotDone()) break;
 
     // hot reload: edit the .dan, the stage restarts
     reloadCheck += dt;
@@ -502,6 +577,7 @@ int main(int argc, char **argv) {
     if (int p = eng.currentPart(); p != partNow) { partNow = p; partT = 0; }
     partT += dt;
     BeginDrawing();
+    rm::beginFrame();
     eng.draw();
     if (partNow > 0 && eng.partSteps().size() > 1 && partT < 4 && !rec.active()) { // which part this is, as it starts
       using namespace rm;
@@ -533,6 +609,7 @@ int main(int argc, char **argv) {
                fade(col::blue, 0.25f), 0.5f, 0.5f, 10);
       }
     }
+    rm::endFrame();
     EndDrawing();
     rec.frame();
     if (!burstPrefix.empty() && burstDone < burstFrames && shotClock >= burstAt) {
@@ -556,6 +633,7 @@ int main(int argc, char **argv) {
     }
   }
   rec.stop();
+  if (app) shellStopServer();
   CloseWindow();
 
   // give the recording its narration: each clip delayed to the moment it was spoken

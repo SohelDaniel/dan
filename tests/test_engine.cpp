@@ -1357,3 +1357,28 @@ TEST_CASE("live, an opening picture comes with its first sentence in one beat, a
   CHECK(n.texShown("f") == 1);
   CHECK(!n.heldForWord("x2"));
 }
+
+// ---- the frame in a pane: the app shows the stage beside its interface, at whatever size the window leaves it
+
+TEST_CASE("the frame fits a pane of any size, and the pointer is read back through the same transform") {
+  rm::fitFrame(640, 415, 1280, 830); // half size, same shape
+  CHECK(rm::frameScale() == doctest::Approx(0.5f));
+  Vector2 c = rm::inFrame({320, 207.5f});
+  CHECK(c.x == doctest::Approx(640));
+  CHECK(c.y == doctest::Approx(415));
+
+  rm::fitFrame(1000, 415, 1280, 830); // a wider pane: the frame is centred, bars left and right
+  CHECK(rm::frameScale() == doctest::Approx(0.5f));
+  Vector2 corner = rm::inFrame({180, 0});
+  CHECK(corner.x == doctest::Approx(0));
+  CHECK(corner.y == doctest::Approx(0));
+  Vector2 far = rm::inFrame({820, 415});
+  CHECK(far.x == doctest::Approx(1280));
+  CHECK(far.y == doctest::Approx(830));
+
+  rm::fitFrame(1280, 830, 1280, 830); // its own size: nothing changes, as everywhere outside the app
+  CHECK(rm::frameScale() == 1);
+  Vector2 same = rm::inFrame({77, 99});
+  CHECK(same.x == 77);
+  CHECK(same.y == 99);
+}

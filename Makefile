@@ -10,8 +10,9 @@ MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp
 
 all: tutor manim_demo
 
-tutor: main.cpp $(LIB_SRC) $(MK_SRC) rm/raymanim.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
-	$(CXX) $(CXXFLAGS) main.cpp $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) -lcurl
+# app/shell.mm is the app's window (a web view beside the stage) and the server it starts: `tutor --app`
+tutor: main.cpp app/shell.mm app/shell.h $(LIB_SRC) $(MK_SRC) rm/raymanim.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
+	$(CXX) $(CXXFLAGS) -fobjc-arc main.cpp app/shell.mm $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) -framework WebKit -lcurl
 
 manim_demo: examples/manim_demo.cpp $(LIB_SRC) rm/raymanim.hpp
 	$(CXX) $(CXXFLAGS) examples/manim_demo.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)

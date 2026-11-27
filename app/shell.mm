@@ -1,0 +1,230 @@
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <string>
+#include "shell.h"
+
+extern char **environ;
+
+static NSWindow *gWin;
+static WKWebView *gWeb;
+static NSView *gStage;
+static double gOx, gOy;
+static int gMoved;
+static pid_t gServer = -1;
+
+@interface TutorShell : NSObject <WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate>
+@end
+static TutorShell *gShell;
+
+@implementation TutorShell
+// the page says where its canvas element is ({x, y, w, h} in CSS pixels from the top-left; show: false = not on this page)
+- (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+  if (![m.body isKindOfClass:[NSDictionary class]]) return;
+  NSDictionary *r = m.body;
+  BOOL show = r[@"show"] ? [r[@"show"] boolValue] : YES;
+  double w = [r[@"w"] doubleValue], h = [r[@"h"] doubleValue];
+  if (!show || w < 8 || h < 8) { gStage.hidden = YES; return; }
+  NSView *root = gWin.contentView;
+  NSRect f = NSMakeRect([r[@"x"] doubleValue], root.bounds.size.height - [r[@"y"] doubleValue] - h, w, h);
+  gStage.frame = NSIntegralRect(f);
+  gStage.hidden = NO;
+  // the window toolkit sizes its framebuffer when the window resizes: this is how it learns the view did
+  id d = gWin.delegate;
+  if ([d respondsToSelector:@selector(windowDidResize:)])
+    [d windowDidResize:[NSNotification notificationWithName:NSWindowDidResizeNotification object:gWin]];
+  gOx = gStage.frame.origin.x;
+  gOy = gStage.frame.origin.y;
+  gMoved = 1;
+}
+
+// <input type=file>: the system's open panel
+- (void)webView:(WKWebView *)v runOpenPanelWithParameters:(WKOpenPanelParameters *)p initiatedByFrame:(WKFrameInfo *)f
+    completionHandler:(void (^)(NSArray<NSURL *> *))done {
+  NSOpenPanel *o = [NSOpenPanel openPanel];
+  o.allowsMultipleSelection = p.allowsMultipleSelection;
+  o.canChooseDirectories = NO;
+  [o beginSheetModalForWindow:gWin completionHandler:^(NSModalResponse r) { done(r == NSModalResponseOK ? o.URLs : nil); }];
+}
+- (void)webView:(WKWebView *)v runJavaScriptAlertPanelWithMessage:(NSString *)msg initiatedByFrame:(WKFrameInfo *)f
+    completionHandler:(void (^)(void))done {
+  NSAlert *a = [NSAlert new];
+  a.messageText = msg;
+  [a beginSheetModalForWindow:gWin completionHandler:^(NSModalResponse r) { done(); }];
+}
+- (void)webView:(WKWebView *)v runJavaScriptConfirmPanelWithMessage:(NSString *)msg initiatedByFrame:(WKFrameInfo *)f
+    completionHandler:(void (^)(BOOL))done {
+  NSAlert *a = [NSAlert new];
+  a.messageText = msg;
+  [a addButtonWithTitle:@"OK"];
+  [a addButtonWithTitle:@"Cancel"];
+  [a beginSheetModalForWindow:gWin completionHandler:^(NSModalResponse r) { done(r == NSAlertFirstButtonReturn); }];
+}
+// a link out of the app opens in the browser; the app itself only ever shows its own server
+- (void)webView:(WKWebView *)v decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
+  NSString *host = a.request.URL.host;
+  BOOL own = !host || [host isEqualToString:@"127.0.0.1"] || [host isEqualToString:@"localhost"];
+  if (!own && a.navigationType == WKNavigationTypeLinkActivated) {
+    [[NSWorkspace sharedWorkspace] openURL:a.request.URL];
+    decide(WKNavigationActionPolicyCancel);
+    return;
+  }
+  decide(WKNavigationActionPolicyAllow);
+}
+- (void)reload:(id)sender { [gWeb reload]; }
+@end
+
+// Copy, paste and undo reach a web view only through menu items, and the window toolkit's own menu has none.
+static void addEditMenu() {
+  NSMenu *bar = NSApp.mainMenu;
+  if (!bar || [bar itemWithTitle:@"Edit"]) return;
+  NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+  [edit addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+  [edit addItemWithTitle:@"Redo" action:@selector(redo:) keyEquivalent:@"Z"];
+  [edit addItem:[NSMenuItem separatorItem]];
+  [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+  [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+  [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+  [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+  NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Edit" action:nil keyEquivalent:@""];
+  item.submenu = edit;
+  [bar addItem:item];
+  NSMenu *view = [[NSMenu alloc] initWithTitle:@"View"];
+  [[view addItemWithTitle:@"Reload" action:@selector(reload:) keyEquivalent:@"r"] setTarget:gShell];
+  NSMenuItem *vi = [[NSMenuItem alloc] initWithTitle:@"View" action:nil keyEquivalent:@""];
+  vi.submenu = view;
+  [bar addItem:vi];
+}
+
+void shellAttach(void *nsWindow) {
+  gWin = (__bridge NSWindow *)nsWindow;
+  gShell = [TutorShell new];
+  gStage = gWin.contentView;
+  // the interface runs to the top edge, under a clear title bar that keeps the window's three buttons
+  gWin.styleMask |= NSWindowStyleMaskFullSizeContentView;
+  gWin.titlebarAppearsTransparent = YES;
+  gWin.titleVisibility = NSWindowTitleHidden;
+  gWin.minSize = NSMakeSize(720, 480);
+
+  NSView *root = [[NSView alloc] initWithFrame:gStage.frame];
+  WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
+  [cfg.userContentController addScriptMessageHandler:gShell name:@"canvas"];
+  // the page can tell it is inside the app (and so has a canvas to place)
+  [cfg.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"window.tutorApp = true;"
+                                                                   injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                                                forMainFrameOnly:YES]];
+  gWeb = [[WKWebView alloc] initWithFrame:root.bounds configuration:cfg];
+  gWeb.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  gWeb.UIDelegate = gShell;
+  gWeb.navigationDelegate = gShell;
+  [gWeb setValue:@NO forKey:@"drawsBackground"]; // no white flash before the page paints
+  gStage.autoresizingMask = NSViewNotSizable;
+  gStage.hidden = YES;
+  gWin.contentView = root;
+  gWin.backgroundColor = [NSColor colorWithSRGBRed:0.07 green:0.08 blue:0.11 alpha:1];
+  [root addSubview:gWeb];
+  [root addSubview:gStage]; // above the page
+  addEditMenu();
+  [gWin makeFirstResponder:gWeb];
+}
+
+void shellLoad(const char *url) {
+  [gWeb loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithUTF8String:url]]]];
+}
+
+int shellCanvas(double *ox, double *oy) {
+  *ox = gOx;
+  *oy = gOy;
+  int m = gMoved;
+  gMoved = 0;
+  return m;
+}
+
+static int gSnapDone;
+void shellSnapshot(const char *pngPath) {
+  NSString *path = [NSString stringWithUTF8String:pngPath];
+  gSnapDone = 0;
+  [gWeb takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *img, NSError *err) {
+    if (img) {
+      NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithData:[img TIFFRepresentation]];
+      [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
+    }
+    gSnapDone = 1;
+  }];
+}
+int shellSnapshotDone(void) { return gSnapDone; }
+void shellPlace(char *out, int size) {
+  NSRect f = gStage.frame, r = gWin.contentView.bounds;
+  snprintf(out, (size_t)size, "%.0f %.0f %.0f %.0f %.0f %.0f%s", f.origin.x, r.size.height - f.origin.y - f.size.height,
+           f.size.width, f.size.height, r.size.width, r.size.height, gStage.hidden ? " hidden" : "");
+}
+
+// ---------------------------------------------------------------- the chat server, as a child
+int shellStartServer(int port, const char *logPath) {
+  int toStage[2], fromStage[2], stageErr[2];
+  if (pipe(toStage) || pipe(fromStage) || pipe(stageErr)) return -1;
+  // out of the low numbers first, so no dup2 below can land on a descriptor that is still to be copied
+  auto high = [](int &fd) { int h = fcntl(fd, F_DUPFD_CLOEXEC, 20); close(fd); fd = h; };
+  for (int *fd : {&toStage[0], &toStage[1], &fromStage[0], &fromStage[1], &stageErr[0], &stageErr[1]}) high(*fd);
+  int log = open(logPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  int null = open("/dev/null", O_RDONLY);
+  high(log);
+  high(null);
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  posix_spawn_file_actions_adddup2(&fa, null, 0);
+  posix_spawn_file_actions_adddup2(&fa, log, 1);
+  posix_spawn_file_actions_adddup2(&fa, log, 2);
+  posix_spawn_file_actions_adddup2(&fa, toStage[1], 3);   // it writes lines for the stage here
+  posix_spawn_file_actions_adddup2(&fa, fromStage[0], 4); // and reads the stage's events here
+  posix_spawn_file_actions_adddup2(&fa, stageErr[0], 5);  // and what the stage reports (lints, voice failures)
+  for (int fd = 0; fd <= 5; fd++) posix_spawn_file_actions_addinherit_np(&fa, fd);
+  posix_spawnattr_t at;
+  posix_spawnattr_init(&at);
+  posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT); // nothing else of ours leaks into it
+  std::string p = std::to_string(port);
+  const char *argv[] = {"node", "chat/server.mjs", "--app", "--no-open", "--port", p.c_str(), nullptr};
+  pid_t pid = -1;
+  int rc = posix_spawnp(&pid, "node", &fa, &at, (char *const *)argv, environ);
+  posix_spawn_file_actions_destroy(&fa);
+  posix_spawnattr_destroy(&at);
+  close(log);
+  close(null);
+  close(toStage[1]);
+  close(fromStage[0]);
+  close(stageErr[0]);
+  if (rc != 0) {
+    close(toStage[0]); close(fromStage[1]); close(stageErr[1]);
+    return -1;
+  }
+  // the stage's side: its ordinary stdin, stdout and stderr, so the live protocol needs no other change
+  dup2(toStage[0], STDIN_FILENO);
+  dup2(fromStage[1], STDOUT_FILENO);
+  dup2(stageErr[1], STDERR_FILENO);
+  close(toStage[0]); close(fromStage[1]); close(stageErr[1]);
+  gServer = pid;
+  return pid;
+}
+
+int shellServerAlive(void) {
+  if (gServer <= 0) return 0;
+  int st;
+  if (waitpid(gServer, &st, WNOHANG) == gServer) { gServer = -1; return 0; }
+  return 1;
+}
+
+void shellStopServer(void) {
+  if (gServer <= 0) return;
+  kill(gServer, SIGTERM);
+  for (int i = 0; i < 30; i++) { // it stops Claude and saves the chat on the way out
+    int st;
+    if (waitpid(gServer, &st, WNOHANG) == gServer) { gServer = -1; return; }
+    usleep(100 * 1000);
+  }
+  kill(gServer, SIGKILL);
+  gServer = -1;
+}

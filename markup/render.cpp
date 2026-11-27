@@ -219,14 +219,14 @@ void Engine::drawWorld(const Mark &m) {
     int N = std::min(80, (int)std::ceil(ext * 3 / step) + 2);
     double R = N * step;
     auto T = [&](double x, double y) { return S(M[0] * x + M[1] * y, M[2] * x + M[3] * y); };
-    BeginScissorMode((int)axes_.area.x, (int)axes_.area.y, (int)axes_.area.width, (int)axes_.area.height);
+    beginClip({axes_.area.x, axes_.area.y, axes_.area.width, axes_.area.height});
     for (int i = -N; i <= N; i++) {
       double p = i * step;
       float w = i == 0 ? 2.5f : 1.2f, al = a * (i == 0 ? 0.85f : 0.4f) * e;
       DrawLineEx(T(p, -R), T(p, R), w, fade(c, al));
       DrawLineEx(T(-R, p), T(R, p), w, fade(c, al));
     }
-    EndScissorMode();
+    endClip();
     return;
   }
   if (k == "circle") {
@@ -564,9 +564,9 @@ void Engine::drawMark(const Mark &mc) {
   }
   if (isWorldKind(k)) {
     // under a camera, shapes are clipped to the axes like curves are
-    if (cam_.on) BeginScissorMode((int)axes_.area.x - 4, (int)axes_.area.y - 4, (int)axes_.area.width + 8, (int)axes_.area.height + 8);
+    if (cam_.on) beginClip({axes_.area.x - 4, axes_.area.y - 4, axes_.area.width + 8, axes_.area.height + 8});
     drawWorld(m);
-    if (cam_.on) EndScissorMode();
+    if (cam_.on) endClip();
     return;
   }
   if (isBlockKind(k)) { drawBlock(m); return; }
@@ -683,9 +683,9 @@ void Engine::drawMark(const Mark &mc) {
   if (isFieldKind(k)) { drawFieldMark(m); return; }
   if (isCurveKind(k)) {
     auto pts = curvePoints(m);
-    BeginScissorMode((int)axes_.area.x - 4, (int)axes_.area.y - 4, (int)axes_.area.width + 8, (int)axes_.area.height + 8);
+    beginClip({axes_.area.x - 4, axes_.area.y - 4, axes_.area.width + 8, axes_.area.height + 8});
     strokePartial(pts, easeOut(m.appear), 3.5f, fade(c, m.lit * stageFade_ * opacityOf(m)), false);
-    EndScissorMode();
+    endClip();
     drawLabels(m);
     return;
   }
@@ -699,7 +699,7 @@ void Engine::drawMark(const Mark &mc) {
     if (!std::isfinite(t)) t = axes_.xmax;
     bool hn;
     double nn = num(m, "n", &hn);
-    if (cam_.on) BeginScissorMode((int)axes_.area.x, (int)axes_.area.y, (int)axes_.area.width, (int)axes_.area.height);
+    if (cam_.on) beginClip({axes_.area.x, axes_.area.y, axes_.area.width, axes_.area.height});
     if (hn && nn >= 1) { // n slices: the Riemann picture of an integral (midpoint heights)
       int n = std::min(400, (int)std::round(nn));
       double w = (t - f) / n;
@@ -717,7 +717,7 @@ void Engine::drawMark(const Mark &mc) {
       axes_.fillUnder([&](double x) { return pathAt(*p, x); }, (float)std::max(f, (double)axes_.xmin),
                       (float)std::min(t, (double)axes_.xmax), fade(c, a * 0.32f), 160);
     }
-    if (cam_.on) EndScissorMode();
+    if (cam_.on) endClip();
     drawLabels(m);
     return;
   }
@@ -726,11 +726,11 @@ void Engine::drawMark(const Mark &mc) {
     Vector2 A, B;
     bool hs;
     if (!lineEnds(m, A, B, hs)) return;
-    BeginScissorMode((int)axes_.area.x, (int)axes_.area.y, (int)axes_.area.width, (int)axes_.area.height);
+    beginClip({axes_.area.x, axes_.area.y, axes_.area.width, axes_.area.height});
     Vector2 Bp = lerp(A, B, easeOut(m.appear));
     if (k == "arrow") arrow(A, Bp, 3.5f, fade(c, a), 16);
     else DrawLineEx(A, Bp, 3, fade(c, a));
-    EndScissorMode();
+    endClip();
     drawLabels(m);
   }
 }
@@ -970,9 +970,9 @@ void Engine::draw() {
       DataScope ds(*this, dataViewOf(*m));
       if (isSpace(schemaNow())) { drawTrail(*m); continue; }
       if (!isAxes(schemaNow())) continue;
-      BeginScissorMode((int)axes_.area.x, (int)axes_.area.y, (int)axes_.area.width, (int)axes_.area.height);
+      beginClip({axes_.area.x, axes_.area.y, axes_.area.width, axes_.area.height});
       drawTrail(*m);
-      EndScissorMode();
+      endClip();
     }
   for (auto &id : order_)
     if (Mark *m = mark(id)) {

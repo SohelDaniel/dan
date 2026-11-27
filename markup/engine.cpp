@@ -2153,6 +2153,14 @@ void Engine::prepareVoice() {
   queueVoice(0, true);
 }
 
+void Engine::setVoice(bool on, const std::string &voiceId, float rate) {
+  stopVoice();
+  tts_.reset(); // made again, with the new voice, by the next sentence
+  opt_.voice = on && !opt_.tts.apiKey.empty();
+  opt_.tts.voiceId = voiceId;
+  opt_.tts.speakingRate = std::clamp(rate, 0.5f, 1.5f);
+}
+
 std::vector<std::string> Engine::prefetchVoice(const std::string &sayLine) {
   Script s;
   if (!s.parse(sayLine) || s.steps.empty() || s.steps[0].main.verb != Verb::SAY) return {};

@@ -77,6 +77,18 @@ std::vector<std::string> wrap(const std::string &s, float size, float maxW); // 
 Vector2 measureMono(const std::string &s, float size);                     // monospace (code)
 void textMono(const std::string &s, Vector2 pos, float size, Color c);     // top-left anchored
 
+// ---------------------------------------------------------------- the frame in a pane
+// Everything is drawn in one frame of W x (the window's height). When the window is a pane of another size (the
+// app shows the stage beside its interface), the whole frame goes through one transform: scaled to fit, centred.
+// Everywhere else the scale is 1 and nothing changes. Clip rectangles and the pointer go through it too.
+void fitFrame(float paneW, float paneH, float frameW, float frameH);
+void beginFrame();                       // after BeginDrawing
+void endFrame();                         // before EndDrawing
+void beginClip(Rectangle r);             // BeginScissorMode, for a rectangle of the frame
+void endClip();
+Vector2 inFrame(Vector2 screen);         // a screen position (the mouse) in the frame's coordinates
+float frameScale();
+
 // ---------------------------------------------------------------- primitives
 void initGraphics();                     // call after InitWindow (disables backface culling)
 void stroke(const std::vector<Vector2> &pts, float thick, Color c, bool closed = false);
