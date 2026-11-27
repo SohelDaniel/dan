@@ -418,8 +418,12 @@ The newest working session's notes are the last entry of `docs/history.md`.
 
 Next candidates, roughly by value:
 - **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; the user has
-  not used it yet). `docs/plan-app-courses.md` has the phases; phase 6 is open: a frame and a replay for every
-  past answer, videos per chat rendered in the background. Not checked by anyone's eyes or hands: clicks, typing
+  not used it yet). `docs/plan-app-courses.md` has the phases; of phase 6, every past answer can be replayed by
+  itself ("again" in the transcript, `/api/replay-turn` with `turn`), and what is open is a picture of each
+  answer to browse by and videos per chat rendered in the background (Save video still writes one file for
+  the whole chat to `~/Movies/Tutor`). The installed app was opened, restarted and stopped through `tutor`, and
+  looked at on the real chats; the window manager gave it a tile 720 px wide, where the sidebar puts itself
+  away and the stage is small until the window is widened. Not checked by anyone's eyes or hands: clicks, typing
   and focus in the real window (the interface was looked at through `TUTOR_APP_SHOT` only), a course planned
   from real files (the planner is tested over a stub), dropping files on a course page, behaviour under the
   tiling window manager at small sizes. "Pause and ask" and a lecture played from the page still open a second

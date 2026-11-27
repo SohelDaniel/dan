@@ -50,7 +50,9 @@ continuity are untouched. Decodability: a replayed lesson is the same `.dan` tha
 
 ## Where it stands (2026-11-27)
 
-Phases 1 to 5 are built and committed; phase 6 is open. Nothing has been used by the user yet: see "Open" in the
+Phases 1 to 5 are built and committed, and the app is installed on the author's Mac. Of phase 6: each past
+answer replays by itself; the MCP tools and `tutor` open the app; the Dock entry is in the desktop's own setup
+script. Still open in phase 6: a picture per answer, videos per chat in the background. Nothing has been used by the user yet: see "Open" in the
 handoff for what was and was not checked.
 
 ## Phases
