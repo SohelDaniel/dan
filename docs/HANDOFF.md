@@ -6,7 +6,8 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-23 (the HTTP tool server answers an unknown session with 404 and is kept running by launchd; before: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
+Last updated: 2026-11-27 (research only: the user's study method, one question on top and one constant picture, against the
+learning research and the tutor; `reports/Teaching method audit 2026-11-27.md`, nothing built); before: 2026-11-23 (the HTTP tool server answers an unknown session with 404 and is kept running by launchd; before: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
 term by term, and boxes, arrows, labels, code come in on the word that points at them; the opening picture comes
 in with its first sentence, never ahead of the voice; `markup/pace.cpp`, `chat/beats.mjs`, the prompt's "say a
 thing only while the stage is showing it arrive", safer pointing; branch `followable-lessons`, not merged).
@@ -367,6 +368,17 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
+- **The lesson's spine: one question, one picture** (the user's own study method, researched and audited
+  2026-11-27, nothing built; `reports/Teaching method audit 2026-11-27.md`). What the audit found: a turn is given
+  no map of the course (the learner profile is one flat list for every subject); the prompt and the profile both
+  say to change the picture when a question is asked again, and one topic got three pictures in two days; an
+  answer is one island of 1 to 2 minutes and the next part is chosen at its end, not planned. What to try, in the
+  report's order: a short spine per course or topic (the question checked against every chapter, the parts, the
+  home picture, the notation) given with every question; on a repeat, a new angle inside the same picture; a
+  lesson planned whole and played in parts with a "continue" (the "prepare like Grant" idea below); the question
+  as the title. Judge on Bayes against the 3Blue1Brown video the report takes apart, and by delayed questions,
+  not by how clear it felt. **The user asked for thoughts, not code: wait for their yes, and keep their caution
+  (a habit tried on a few lessons, never a strict rule on its first statement).**
 - **The opening picture, what is left** (held for the voice since 2026-11-17; the user is trying it). Only the
   first sentence is looked at: what it does not name comes in as the voice starts, even if the second sentence
   is the one that names it (live, later sentences are not known yet). What depends on a waiting thing through an

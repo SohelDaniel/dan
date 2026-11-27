@@ -946,3 +946,36 @@ and the desktop app has not been restarted.
 
 **Afterwards.** The user had the public path closed (`tutor mcp web off`): the Funnel is off, the launchd agent
 and its plist are gone, port 4749 is free. The local tools stayed connected.
+
+## 2026-11-27: the user's study method (research and an audit, nothing built)
+
+**Asked.** The user has been teaching themself two courses in ordinary Claude chats with a method of their own
+and thought aloud about it: one true question on top of a course or topic, held like the question of a mystery;
+the named result is the answer, not the question; pieces placed in a whole, like a jigsaw; one constant picture;
+the chat forgets the frame after a week; a long topic in parts with a "continue". Why is a good video so often
+better than a chat answer? "Don't code, just research, audit and tell me your thoughts."
+
+**Found, in the research.** Each part has support, with corrections. A question first, and a guess before the
+teaching (curiosity and memory, the pretesting effect, problem solving before instruction g = 0.36); the mystery
+has to be the content itself (seductive details lower learning); pieces are fine but each must be placed
+(signaling, advance organizers); one picture, a second only as a stated bridge (translating between
+representations is the hard part; a unit square beat a tree for Bayes in two experiments); a frame kept in the
+conversation is lost (multi-turn degradation, about 39%, recovered by restating the request whole); segments cut
+at ideas with a question between them (segmenting, under six minutes, interpolated questions halved mind
+wandering). Matching teaching to a learner type has almost no support, so the method may be more general than
+its author thinks; and a lesson that feels clear is not yet learned.
+
+**Found, in the tutor.** No map of a course reaches a turn; the prompt and the learner profile both say to change
+the picture when a question is repeated (one topic: three pictures in two days, a fourth already named); answers
+are islands of 1 to 2 minutes whose next part is chosen at the end; 2 of the last 13 answers open with a
+question; none says where its topic sits in the course. Lecture mode already has a plan, a bible and parts with
+checks, for files only and slowly.
+
+**The video.** 3Blue1Brown's Bayes lesson from its timed transcript: 14:48, 179 words a minute; the destination
+in the first minute, one puzzle for the next 3.7 with the viewer asked at 1:24, names only after use (prior
+5:35), the unit square at 8:37 as the same sample made continuous, the wider subject placed after the piece, and
+the opening puzzle closed at the end.
+
+**Proposed, not started.** A spine per course given with every question; same picture and a new angle on a
+repeat; a lesson planned whole and played in parts; the question as the title. Sources and what was checked are
+in `reports/Teaching method audit 2026-11-27.md`.
