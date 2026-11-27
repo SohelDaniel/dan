@@ -26,6 +26,8 @@ import { fileURLToPath } from 'node:url';
 import { systemFromArgs } from './system-prompt.mjs';
 import { runPython, substitute, blockHeader } from './compute.mjs';
 import { beats } from './beats.mjs';
+import * as courses from './courses.mjs';
+import { readTheme } from './theme.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { lectureRoute } from './lecture/routes.mjs';
@@ -83,17 +85,20 @@ const extOf = (dir) => (fs.existsSync(path.join(dir, 'state.txt')) ? '.txt' : '.
 const file = (n) => path.join(S.dir, n.endsWith('.dan') ? n.slice(0, -4) + extOf(S.dir) : n);
 const read = (n) => { try { return fs.readFileSync(file(n), 'utf8'); } catch { return ''; } };
 const saveMeta = () => fs.writeFileSync(file('session.json'),
-  JSON.stringify({ sid: S.sid, turn: S.turn, title: S.title, lints: S.lints, updated: Date.now() }, null, 1));
+  JSON.stringify({ sid: S.sid, turn: S.turn, title: S.title, lints: S.lints, course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
 const logMsg = (m) => fs.appendFileSync(file('messages.jsonl'), JSON.stringify({ ...m, ts: Date.now() }) + '\n');
 const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid || null, turn: meta.turn || 0,
-  title: meta.title || '', lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {} });
+  title: meta.title || '', lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {},
+  course: courses.course(meta.course) ? meta.course : null, // the course this chat belongs to, if any
+  sent: meta.sent || [] }); // course files this chat's Claude has already been given
 
-function newSession() {
-  const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+function newSession(course = null) {
+  let id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  for (let n = 2; fs.existsSync(path.join(SESSIONS, id)); n++) id = id.slice(0, 15) + '-' + n; // two in one second
   const dir = path.join(SESSIONS, id);
   fs.mkdirSync(path.join(dir, 'turns'), { recursive: true });
   for (const f of ['state.dan', 'turn.dan', 'messages.jsonl']) fs.writeFileSync(path.join(dir, f), '');
-  switchTo(sessionOf(dir, {}));
+  switchTo(sessionOf(dir, { course }));
   saveMeta();
   loadStage('title "Ask me anything"\n');
 }
@@ -128,7 +133,7 @@ function listSessions() {
   for (const d of fs.readdirSync(SESSIONS)) adopt(path.join(SESSIONS, d));
   return fs.readdirSync(SESSIONS).filter((d) => fs.existsSync(path.join(SESSIONS, d, 'session.json'))).map((d) => {
     const m = JSON.parse(fs.readFileSync(path.join(SESSIONS, d, 'session.json'), 'utf8'));
-    return { id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0 };
+    return { id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0, course: m.course || null };
   }).sort((a, b) => b.updated - a.updated);
 }
 
@@ -356,11 +361,20 @@ function saveAttachments(files) {
   return out;
 }
 
-function submit(text, source, files, handoff = false) {
+// Course files that go with this message: the ones picked for it, and any it names that this chat has not had yet.
+function courseAttachments(text, picked) {
+  if (!S.course) return [];
+  const all = courses.courseFiles(S.course);
+  const want = new Set([...(Array.isArray(picked) ? picked : []).map(String), ...courses.filesNamed(S.course, text).map((f) => f.name).filter((n) => !S.sent.includes(n))]);
+  const out = all.filter((f) => want.has(f.name)).map((f) => ({ name: f.name, type: f.kind === 'pdf' ? 'application/pdf' : '', path: f.path }));
+  for (const f of out) if (!S.sent.includes(f.name)) S.sent.push(f.name);
+  return out;
+}
+function submit(text, source, files, handoff = false, picked = []) {
   text = String(text || '').trim();
   // from another Claude chat (the MCP tools): the brief came from a conversation elsewhere; the learner watches the stage
   if (text && handoff) S.note = (S.note ? S.note + '\n' : '') + '(This question was handed over from a conversation the learner had with another Claude. The brief below is that conversation\'s summary in the learner\'s words; the learner is watching the stage now, so just teach it there.)';
-  const attached = saveAttachments(files);
+  const attached = [...saveAttachments(files), ...courseAttachments(text, picked)];
   if (!text && attached.length) text = attached.some((a) => kindOf(a.name, a.type) !== 'image') ? 'Explain this.' : 'Explain what this shows.';
   if (!text) return;
   broadcast({ t: 'user', text, source, files: attached.map((a) => ({ name: a.name, type: a.type })) });
@@ -384,6 +398,9 @@ function contextFor(text, attached = []) {
   const parts = [];
   const mem = fs.readFileSync(MEMORY, 'utf8');
   if (mem !== S.memSent) { parts.push(`<memory>\n${mem.trim()}\n</memory>`); S.memSent = mem; }
+  // the map goes with every question, whole: a frame that lives only in the conversation is lost in a long one
+  if (S.course) parts.push(courses.courseContext(S.course));
+  parts.push(`<map>\n${read('map.md').trim() || '(none yet)'}\n</map>`);
   const lib = libraryNames();
   if (lib.length) parts.push(`<library>${lib.join(', ')}</library>`);
   const said = text.toLowerCase();
@@ -420,7 +437,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   const stateBefore = read('state.dan');
   fs.writeFileSync(file('turn.dan'), '');
   fs.appendFileSync(file('live.dan'), `# --- turn ${S.turn + 1} ---\n`);
-  let mode = 'none', partial = '', memText = '';
+  let mode = 'none', partial = '', memText = '', mapText = '', courseText = '';
   // python blocks run as they close; scene lines wait in order behind them, then get their data written in
   let block = null, ready = Promise.resolve();
   const computeIssues = [];
@@ -453,7 +470,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   const fullLine = (line) => {
     const t = line.trim();
     if (mode === 'none') {
-      const m = t.match(/^```\s*(scene|memory|plan|python)\b/);
+      const m = t.match(/^```\s*(scene|memory|plan|python|map|course)\b/);
       if (m) mode = m[1];
       if (mode === 'python') block = { ...blockHeader(t), code: '' };
       return; // anything outside the blocks isn't shown: the stage is the only voice
@@ -467,6 +484,8 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (mode === 'scene') queueScene(line);
     else if (mode === 'python') block.code += line + '\n';
     else if (mode === 'memory') memText += line + '\n';
+    else if (mode === 'map') mapText += line + '\n';
+    else if (mode === 'course') courseText += line + '\n';
     else if (mode === 'plan') msg.plan += line + '\n';
   };
   const onText = (v) => {
@@ -504,6 +523,10 @@ function runTurn(text, source, model = defaultModel, attached = []) {
       msg.memory = true;
       broadcast({ t: 'memory' });
     }
+    // the tutor keeps the maps: this chat's (the lesson it is in), and its course's
+    if (mapText.trim()) fs.writeFileSync(file('map.md'), mapText.trim() + '\n');
+    if (courseText.trim() && S.course) courses.writeMap(S.course, courseText);
+    if (mapText.trim() || courseText.trim()) { msg.map = true; broadcast({ t: 'map', ...mapInfo() }); }
     msg.meta = { ...times };
     broadcast({ t: 'meta', ...times, plan: msg.plan.trim() });
     logMsg(msg);
@@ -581,6 +604,20 @@ const body = (req) => new Promise((r) => { let s = ''; req.on('data', (d) => (s 
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const messages = () => read('messages.jsonl').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 const turnFiles = () => fs.readdirSync(path.join(S.dir, 'turns')).sort().map((f) => fs.readFileSync(path.join(S.dir, 'turns', f), 'utf8'));
+// the maps as the page shows them: this chat's lesson, and its course
+const mapInfo = () => {
+  const c = S.course ? courses.course(S.course) : null;
+  return { map: { text: read('map.md'), ...courses.parseMap(read('map.md')) },
+    course: c ? { id: c.id, name: c.name, status: c.status, ...courses.parseMap(courses.readMap(c.id)) } : null };
+};
+const courseView = (id) => {
+  const c = courses.course(id);
+  if (!c) return null;
+  const text = courses.readMap(id);
+  return { ...c, map: text, ...courses.parseMap(text), files: courses.courseFiles(id).map(({ name, kind, size, pages, about }) => ({ name, kind, size, pages, about })),
+    chats: listSessions().filter((s) => s.course === id) };
+};
+const planning = new Set(); // courses whose map is being written now
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -597,8 +634,12 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/info') {
     return json(res, { session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
-      busy: S.busy, messages: messages(), sessions: listSessions(), library: libraryNames() });
+      busy: S.busy, messages: messages(), sessions: listSessions(), library: libraryNames(), app: APP, ...mapInfo(),
+      courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
+  if (req.method === 'GET' && url.pathname === '/api/theme') return json(res, readTheme());
+  const cm = /^\/api\/courses\/([a-z0-9-]+)(?:\/(\w+))?$/.exec(url.pathname);
+  if (req.method === 'GET' && cm && !cm[2]) { const v = courseView(cm[1]); return v ? json(res, v) : json(res, { error: 'no such course' }, 404); }
   if (req.method === 'GET' && url.pathname === '/api/voices') return json(res, { voices: await voiceList() });
   if (req.method === 'GET' && url.pathname === '/api/memory') return json(res, { text: fs.readFileSync(MEMORY, 'utf8'), path: MEMORY });
   if (await lectureRoute(req, res, url, body, json)) return;
@@ -609,13 +650,35 @@ const server = http.createServer(async (req, res) => {
     if (b.model) defaultModel = b.model;
     if (EFFORTS.includes(b.effort)) defaultEffort = b.effort;
     saveSettings();
-    submit(b.text, b.handoff ? 'handoff' : 'browser', b.files, !!b.handoff);
+    submit(b.text, b.handoff ? 'handoff' : 'browser', b.files, !!b.handoff, b.courseFiles);
     return json(res, { ok: true });
   }
   if (url.pathname === '/api/explain') { // "?…" typed in the browser: a side answer about the paused moment
     explainMoment(String(b.text || ''));
     return json(res, { ok: true });
   }
+  // ---- courses: none of this touches the running chat, so it is answered while the tutor talks too
+  if (url.pathname === '/api/courses') return json(res, courses.createCourse(b.name));
+  if (cm && cm[2]) {
+    const id = cm[1];
+    if (!courses.course(id)) return json(res, { error: 'no such course' }, 404);
+    if (cm[2] === 'files') return json(res, { ...courses.addFiles(id, b.files), course: courseView(id) });
+    if (cm[2] === 'remove') return json(res, { ok: courses.removeFile(id, b.name), course: courseView(id) });
+    if (cm[2] === 'map') { courses.writeMap(id, String(b.text ?? '')); broadcast({ t: 'map', ...mapInfo() }); return json(res, courseView(id)); }
+    if (cm[2] === 'rename') { courses.saveCourse(Object.assign(courses.course(id), { name: String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 80) || courses.course(id).name })); return json(res, courseView(id)); }
+    if (cm[2] === 'reveal') { spawn('open', [path.join(courses.courseDir(id), 'files')], { stdio: 'ignore' }); return json(res, { ok: true }); }
+    if (cm[2] === 'plan') { // one call reads the files and writes the map; the page hears when it is done
+      if (planning.has(id)) return json(res, { error: 'already planning' }, 409);
+      planning.add(id);
+      broadcast({ t: 'course', id, status: 'planning' });
+      courses.planCourse(id, { model: defaultModel, effort: defaultEffort, profile: fs.readFileSync(MEMORY, 'utf8'), log: console.log })
+        .then(() => broadcast({ t: 'course', id, status: 'planned' }), (e) => broadcast({ t: 'course', id, status: 'failed', error: String(e.message || e) }))
+        .finally(() => { planning.delete(id); broadcast({ t: 'map', ...mapInfo() }); });
+      return json(res, { ok: true });
+    }
+    return json(res, { error: 'not found' }, 404);
+  }
+  if (url.pathname === '/api/map') { fs.writeFileSync(file('map.md'), String(b.text ?? '').trim() + '\n'); broadcast({ t: 'map', ...mapInfo() }); return json(res, mapInfo()); }
   if (S.busy) return json(res, { error: 'busy' }, 409);
   if (url.pathname === '/api/replay-turn') {
     // the stage as it was before the last turn, then the last turn plays again
@@ -640,7 +703,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith(VIDEOS) && fs.existsSync(p)) spawn('open', ['-R', p], { stdio: 'ignore' });
     return json(res, { ok: true });
   }
-  if (url.pathname === '/api/new') { newSession(); return json(res, { ok: true }); }
+  if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
   if (url.pathname === '/api/voice') { // on/off, which voice, how fast: the stage restarts on the current scene
     if (typeof b.on === 'boolean') mute = !b.on;

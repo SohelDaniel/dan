@@ -33,6 +33,8 @@ tools/mine/work/
 chat/library/
 # lectures prepared from the learner's files
 chat/lectures/
+# courses: the learner's material, maps and chats
+chat/courses/
 # tutor write: your own scratch files
 playground/
 # machine-specific: paths to node and this checkout (tutor mcp install writes it)
