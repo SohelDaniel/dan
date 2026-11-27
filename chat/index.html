@@ -335,7 +335,8 @@ function header() {
   $('#parts').innerHTML = parts.map((p) => `<span class="part ${p.state}" title="${esc(p.text)}"><span>${esc(p.text.replace(/^\d+\.\s*/, ''))}</span></span>`).join('');
   place(); // the row of parts came or went: the stage's pane moved
   // the next part of a lesson waits for a word from the learner: Continue is that word
-  $('#continue').hidden = !parts.some((p) => p.state !== 'done') || !parts.some((p) => p.state === 'done' || p.state === 'now') || info.busy;
+  // (not while it is still talking: a word from the learner then is an interruption, and it would start the part over)
+  $('#continue').hidden = !parts.some((p) => p.state !== 'done') || !parts.some((p) => p.state === 'done' || p.state === 'now') || info.busy || info.speaking;
   const files = c ? (info.courseFiles || []) : [];
   $('#cpick').hidden = !files.length;
   $('#cpick').innerHTML = '<option value="">course file…</option>' + files.map((f) => `<option>${esc(f.name)}</option>`).join('');
@@ -465,7 +466,8 @@ es.onmessage = (msg) => {
   if (e.t === 'explain') return explainEvent(e);
   if (!block) block = newBlock();
   if (e.t === 'drawing') chip(block, 'draw', 'on the stage');
-  else if (e.t === 'say') { thinking(block, false); spokenLine(block, e.text, e.uid, false); }
+  else if (e.t === 'say') { thinking(block, false); spokenLine(block, e.text, e.uid, false); if (!info.speaking) { info.speaking = true; header(); } }
+  else if (e.t === 'idle') { info.speaking = false; header(); }
   else if (e.t === 'word') {
     const p = block.lines.querySelector(`p[data-uid="${e.uid}"]`) || log.querySelector(`p.said[data-uid="${e.uid}"]:last-of-type`);
     if (p) p.querySelectorAll('.w').forEach((w, k) => { w.classList.toggle('on', k < e.i); w.classList.toggle('now', k === e.i); });
