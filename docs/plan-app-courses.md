@@ -48,6 +48,11 @@ Nothing here gives Claude pixels or positions. The map is context, not markup. T
 around the whole frame: layout, the checker and saved videos still work in the 1280 x 830 frame. Identity and
 continuity are untouched. Decodability: a replayed lesson is the same `.dan` that played.
 
+## Where it stands (2026-11-27)
+
+Phases 1 to 5 are built and committed; phase 6 is open. Nothing has been used by the user yet: see "Open" in the
+handoff for what was and was not checked.
+
 ## Phases
 
 1. **The stage in a pane.** A frame transform (scale and offset) around all drawing, clip rectangles and the

@@ -99,7 +99,21 @@ tutor                 # build if needed, open the stage and the browser console 
 tutor new             # a fresh chat
 tutor write           # the Dan playground: an editor beside the stage
 tutor claude          # the tutor in the background, Claude Code in the repo
+tutor app install     # macOS: the tutor as an app, one window with the stage inside it (below)
 ```
+
+### The app, courses and the map (macOS)
+
+`tutor app install` builds `~/Applications/Tutor.app`: one window with a sidebar, the stage, and a line to ask on.
+The app is the engine itself (`tutor --app`); it starts the chat server and stops it when you quit, and once it is
+installed `tutor` opens the app. In a browser the same interface works with the stage in its own window.
+
+A **course** keeps its files (added once, there for every chat in it), its chats, and its **map**: the one
+question the course answers, the questions under it, the parts and which are done, the picture each idea is drawn
+in, and the course's notation. The tutor is given the map with every question and keeps it current; you can edit
+it, or have it built from the course's files. A chat outside a course has a small map of its own. A topic-sized
+question ("explain Bayes' theorem") is planned as a lesson in parts and played one part at a time: each part ends
+by saying what it did for the question and what is still missing, and **Continue** plays the next.
 
 The engine by itself:
 
@@ -160,7 +174,9 @@ node tools/notes/notes-pdf.mjs notes.md out.pdf     # Markdown with $LaTeX$ and 
 | `markup/render.cpp` | drawing only, reads layout results |
 | `markup/tts.*`, `markup/tex.*`, `tools/tex/` | Inworld streaming TTS (48 kHz, word timings, disk cache); LaTeX through MathJax to glyph outlines |
 | `rm/raymanim.*` | a small Manim-style animation library on raylib: mobjects, `Create`, `Transform`, rate functions, trackers and updaters |
-| `chat/server.mjs`, `chat/index.html` | the chat: one persistent `claude -p` per chat, fences to beats, SSE transcript, interrupts, background `--check` |
+| `chat/server.mjs`, `chat/index.html` | the chat: one persistent `claude -p` per chat, fences to beats, SSE transcript, interrupts, background `--check`; the interface (courses, chats, the stage's pane, a lesson's parts) |
+| `chat/courses.mjs`, `chat/course-prompt.md`, `chat/theme.mjs` | courses (files, the map, planning a course from its files) and the interface's colours |
+| `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
 | `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 27 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/lecture/` | lecture mode: store, plan, build, package, player, routes, CLI, and the prompts |
 | `chat/mcp/` | the MCP server (stdio and HTTP), the desktop app registration, Funnel on and off |

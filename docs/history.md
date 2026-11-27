@@ -979,3 +979,39 @@ the opening puzzle closed at the end.
 **Proposed, not started.** A spine per course given with every question; same picture and a new angle on a
 repeat; a lesson planned whole and played in parts; the question as the title. Sources and what was checked are
 in `reports/Teaching method audit 2026-11-27.md`.
+
+## 2026-11-27: the tutor becomes an app, with courses and a map
+
+**Asked.** "Implement all of it" (the teaching audit's proposals), and one addition: a dedicated app in the Dock
+with a good-looking interface, courses like Claude's projects (chats that share files and memory), standalone
+chats with memory of their own, the stage inside the app's window instead of a window that appears from nowhere,
+and lessons kept so they open fast.
+
+**The one unknown, tested first.** Can the stage share a window with the interface? A spike put a web view and
+the engine's own view in one window: the frame scaled into its pane, clip rectangles scaled with it, and a
+synthetic pointer a quarter across mapped to stage x = 320 of 1280. So the engine binary became the app, rather
+than a port to WebAssembly or a wrapper that streams frames. `docs/plan-app-courses.md` has the decisions.
+
+**Built.** The frame in a pane (one transform around all drawing; scale 1 outside the app, so no baseline moved).
+`tutor --app`: the window (`app/shell.mm`), the chat server as its child on the stage's own stdin and stdout,
+started again if it dies, stopped on quit. `Tutor.app` and its installer; `tutor` and the MCP tools open the app
+once it is installed. Courses on the server (`chat/courses.mjs`): files added once, a map, planning from the
+files in one call; a chat's own map; both given with every question and written back through map and course
+blocks. The interface, rewritten: courses and chats in a sidebar, the lesson's question and its parts above the
+stage, Continue, a page per course, the desktop's theme. The prompt's "The map": the question first and as the
+title, a topic as a lesson in parts with a guess after the first, each piece placed, one picture kept and a new
+angle inside it on a repeat (replacing "change the picture").
+
+**Measured.** 72 engine cases, check 124 of 124, golden 99.6 / 97.3 unchanged, toolbox, lecture, mcp, notes,
+beats pass; `tests/courses.mjs` 26 checks (it caught the bold "**Question:**" form being misread). One lesson
+through the real pipeline, opus/high, in a demo course whose map names the unit square: five parts of 188, 151,
+138, 215 and 180 words, the title "How do I flip a condition?", the square of 1000 people in every part, names
+(prior, likelihood) in part four after use, the opening question closed in part five. The old prompt on the same
+question: ten sentences, five ideas, titled "Bayes' theorem", no guess.
+
+**Found on the way.** Pressing Continue while the tutor was still talking counted as an interruption and the
+part started over: Continue now waits for the stage to be idle.
+
+**Not verified.** No click or key has been tried in the real window; nobody has heard the lesson; a course has
+not been planned from real files; the app has not been used under the user's tiling window manager beyond
+opening. Kept lessons (a frame, a replay and a video per answer) are not built.

@@ -28,7 +28,10 @@ async function ensureTutor() {
   const log = path.join(ROOT, '.tutor_cache', 'server.log');
   fs.mkdirSync(path.dirname(log), { recursive: true });
   const out = fs.openSync(log, 'a');
-  spawn(process.execPath, [path.join(ROOT, 'chat', 'server.mjs'), '--no-open'], { cwd: ROOT, detached: true, stdio: ['ignore', out, out] }).unref();
+  // the app, when it is installed: the stage then appears in its window, not as a window of its own
+  const app = path.join(os.homedir(), 'Applications', 'Tutor.app');
+  if (fs.existsSync(app)) spawn('open', ['-g', app], { stdio: 'ignore' }).unref();
+  else spawn(process.execPath, [path.join(ROOT, 'chat', 'server.mjs'), '--no-open'], { cwd: ROOT, detached: true, stdio: ['ignore', out, out] }).unref();
   for (let i = 0; i < 100; i++) {
     await sleep(300);
     try { return await getJson('/api/info'); } catch {}

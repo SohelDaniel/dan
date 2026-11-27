@@ -107,6 +107,7 @@ int main(int argc, char **argv) {
     else if (path.empty() && a[0] != '-') path = a;
     else return usage();
   }
+  if (argc == 1 && std::getenv("TUTOR_APP")) app = live = true; // opened as Tutor.app: its Info.plist says so
   if (path.empty() && !app) return usage();
   // the app is started by the Dock, from nowhere: its home (the key file, the caches, the server) is given to it
   if (const char *home = std::getenv("TUTOR_HOME"); app && home && *home && chdir(home) != 0) {
@@ -329,6 +330,7 @@ int main(int argc, char **argv) {
                     appUrl = "http://127.0.0.1:" + std::to_string(port) + "/" + (std::getenv("TUTOR_APP_PAGE") ? std::getenv("TUTOR_APP_PAGE") : "");
   const std::string voiceDefault = opt.tts.voiceId;
   float serverCheck = 0;
+  bool wasLively = true;
   if (app) {
     std::signal(SIGPIPE, SIG_IGN); // a server that went away must not take the window with it
     shellAttach(GetWindowHandle());
@@ -428,6 +430,11 @@ int main(int argc, char **argv) {
       // the stage's view is a pane of the window: the frame is drawn to fit it, and the pointer is read through that
       if (double ox, oy; shellCanvas(&ox, &oy)) SetMouseOffset((int)-ox, (int)oy);
       rm::fitFrame((float)GetScreenWidth(), (float)GetScreenHeight(), (float)rm::W, (float)mk::kWindowH);
+      // an app that sits open all day should not draw sixty frames a second of a still picture: half that while
+      // nothing plays, moves or is being typed (the interface's own clicks and keys are read once a frame, so not less)
+      Vector2 md = GetMouseDelta();
+      bool lively = !eng.finished() || eng.speaking() || typing || uiState != "idle" || md.x != 0 || md.y != 0 || IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+      if (lively != wasLively) { wasLively = lively; SetTargetFPS(lively ? 60 : 30); }
       if ((serverCheck += dt) > 1) { // the server is this app's to keep up: started again if it ever stops
         serverCheck = 0;
         if (!shellServerAlive()) shellStartServer(port, serverLog.c_str(), mute);

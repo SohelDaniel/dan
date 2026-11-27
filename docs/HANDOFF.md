@@ -6,8 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-27 (research only: the user's study method, one question on top and one constant picture, against the
-learning research and the tutor; `reports/Teaching method audit 2026-11-27.md`, nothing built); before: 2026-11-23 (the HTTP tool server answers an unknown session with 404 and is kept running by launchd; before: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
+Last updated: 2026-11-27 (the tutor as an app: one window with the stage in it, courses whose chats share files and a map,
+the map given with every question, lessons planned whole and played in parts; branch `tutor-app`, plan and what is
+left in `docs/plan-app-courses.md`. The same day, before it: the research behind it, `reports/Teaching method audit
+2026-11-27.md`); before: 2026-11-23 (the HTTP tool server answers an unknown session with 404 and is kept running by launchd; before: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
 term by term, and boxes, arrows, labels, code come in on the word that points at them; the opening picture comes
 in with its first sentence, never ahead of the voice; `markup/pace.cpp`, `chat/beats.mjs`, the prompt's "say a
 thing only while the stage is showing it arrive", safer pointing; branch `followable-lessons`, not merged).
@@ -30,6 +32,8 @@ tutor                 # build if needed, open the tutor on the last chat (bin/tu
 tutor new             # a fresh chat
 tutor claude          # the tutor in the background + Claude Code in the repo (--dangerously-skip-permissions)
 tutor restart | stop | log
+tutor app install     # the tutor as an app in ~/Applications (Tutor.app): one window, the stage inside it
+tutor app             # open it. Once installed, tutor, tutor new, restart, stop and the MCP tools all mean the app
 tutor write [f.dan]   # a playground: an editor in the browser, the stage beside it; what you type plays as you type
 tutor lecture new F… [--minutes N] [--ask "…"]   # plan a lecture from files (PDF, md, JSON, code, images)
 tutor lecture build|notes|voice|play|show|list [ID] [--parts 3,5]   # also: Lectures in the browser (/lectures)
@@ -38,7 +42,20 @@ tutor mcp install [-y]            # Claude Code (every session) and the desktop 
 tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tailscale Funnel + a secret URL
 ```
 
-- In the browser: model, thinking level, voice on/off, which voice (Inworld's 166 English voices) and speed.
+- **The app** (`tutor --app`, `app/`): the engine binary is the app. Its window holds a web view (the interface,
+  `chat/index.html`, served by the chat server) and the stage's own view placed over the page's `#canvas`
+  element; it starts the chat server as its child (`node chat/server.mjs --app`, which talks to the stage over
+  descriptors 3, 4 and 5 instead of starting one), starts it again if it dies, and stops it on quit. `Tutor.app`
+  is the engine copied into a bundle whose `Info.plist` carries `TUTOR_HOME` (this repo) and the `PATH` of the
+  terminal it was installed from (so `node` and `claude` are found from the Dock). `make`/`tutor` keep the app's
+  copy of the engine current (`app/install.sh refresh`); a running app gets a new engine at `tutor restart`.
+  In a plain browser the same page works with the stage in its own window, as before.
+- **Courses** (the sidebar): a course holds its files (added once, there for every chat in it), its **map** and
+  its chats; a chat outside any course has a small map of its own. A map is the one question, the parts and
+  which are done, the picture each idea is drawn in, the notation. Both maps go to Claude with every question
+  and come back through ```map and ```course blocks. A course page builds the map from the files in one call
+  (`chat/course-prompt.md`), and the learner can edit it. Data in `chat/courses/<id>/` (gitignored).
+- In Settings: model, thinking level, voice on/off, which voice (Inworld's 166 English voices) and speed.
 - **Save video** (browser header): the whole lesson as an mp4 with the narration, in `~/Movies/Tutor`, named after the
   chat. `tutor F --record out.mp4` renders in a hidden window as fast as it can (no key hints, no dictionary caption);
   the voice comes from the disk cache when the lesson was spoken before.
@@ -92,6 +109,7 @@ make golden     # layout score per script vs tests/golden/*.json (--save re-base
 make append     # streamed playback == whole playback
 node tests/toolbox.mjs   # every toolbox move in chat/toolbox.md still plays clean
 node tests/compute.mjs   # python blocks
+node tests/courses.mjs   # courses, the map as the interface reads it, course files, planning over a stub, the theme
 node tests/lecture.mjs   # lecture mode without Claude: outline checks, packaging, the joined lecture plays
 node tests/notes.mjs     # notes to PDF
 node tests/mcp.mjs       # the MCP tools over a stub of the tutor's API
@@ -149,6 +167,10 @@ engine stays the only author of pixels.
 | `markup/tts.*`, `markup/tex.*` | Inworld streaming TTS (48 kHz, sentence context, disk cache); LaTeX through `tools/tex` (MathJax) |
 | `chat/server.mjs` | the chat: settings, fence parser (```plan / ```scene / ```python / ```memory), beats to the stage, SSE transcript, interrupts, background `--check` fed back next turn |
 | `chat/beats.mjs` | what goes to the stage and when, as a scene is written: a sentence is announced (`#!voice`) the moment it is written, its beat (the sentence and the lines after it) is sent when the next sentence is written, and the opening picture goes with the first beat (`tests/beats.mjs`) |
+| `chat/courses.mjs`, `chat/course-prompt.md` | courses: the store (`chat/courses/<id>/`: `course.json`, `map.md`, `files/`, `files.json`), `parseMap` (the question and the parts with their state, for the interface), course files a question names, what a turn is given (`courseContext`), and planning a course from its files in one call |
+| `chat/theme.mjs` | the interface's colours: the desktop's theme when it has one (`~/.config/desktop-rice`), else the stage's own |
+| `app/shell.mm`, `app/shell.h` | the app's window: the web view, the stage's view over the page's canvas element (the page says where through a script message), an Edit menu (a web view copies and pastes only through one), file and confirm panels, and the server started as a child with its pipes on the stage's stdin, stdout and stderr |
+| `app/install.sh`, `app/Info.plist`, `app/make-icon.swift` | `Tutor.app`: built around the engine, signed for this Mac, its icon drawn by a script; `refresh` after a rebuild, `uninstall` |
 | `chat/system-prompt.mjs` | builds the system prompt (shared with the eval): `chat/prompt.md` + README's language section + `chat/examples/` + `chat/toolbox.md` |
 | `chat/compute.mjs` | sandboxed python blocks (`sandbox-exec`), output written into scene lines |
 | `chat/explain.mjs` | pause and ask: `?...` answers about the paused frame in a second window |
@@ -157,7 +179,7 @@ engine stays the only author of pixels.
 | `chat/lectures.html` | the Lectures page: upload, plan, edit, build, play, notes |
 | `chat/mcp/server.mjs`, `http.mjs`, `install.mjs`, `web.sh` | the tutor as MCP tools for other Claude chats (stdio, and HTTP for the browser); desktop app registration; Funnel on/off |
 | `tools/notes/notes-pdf.mjs` | markdown notes -> PDF (math lifted past markdown, MathJax SVG, mermaid, A4) |
-| `chat/index.html` | the browser console |
+| `chat/index.html` | the interface (one page, no build step): sidebar of courses and chats, the chat with the stage's pane, the lesson's question and parts, Continue; a course's page; the transcript as a pane (the app) or the page (a browser); settings |
 | `tools/write.mjs`, `tools/write.html` | `tutor write`: the Dan playground. Whole lines go to `tutor --stdin` as typed (appended at the end; an earlier edit reloads the unchanged prefix, `#!interrupt`s it and plays the rest); a panel shows `--check` lints, the score and the readback; examples and toolbox moves load into the editor. Files in `playground/` (gitignored) |
 | `README.md` | the language reference. **Between "## The language" and "## The dictionary" it is part of the prompt**: editing it changes what Claude writes |
 | `tools/eval/`, `tools/audit-sessions.mjs`, `tools/compare-commit.sh`, `tools/mine/` | measuring, replaying real chats, A/B against an old commit, mining 3Blue1Brown's code |
@@ -169,6 +191,11 @@ boxes. The window is the video frame (1280x720) plus a caption band under it (`k
 the typing bar, the dictionary line), so 1280x830 in all, in snapshots and saved videos too. Stage
 `{40,66,1200,614}`, slider row at y 700. With a plot on stage the plot keeps at least 60% of the stage's height
 (`kPlotShare`, layout.cpp): a taller band of formulas has the whole stage drawn smaller instead.
+
+The frame in a pane (`rm::fitFrame`, `beginFrame`, `beginClip`, `inFrame`, rm/raymanim.cpp): everything is still
+laid out, checked and recorded in the 1280 x 830 frame. In the app the whole frame is drawn through one transform
+(scaled to fit the pane, centred), clip rectangles go through `beginClip` (never `BeginScissorMode` directly) and
+the pointer through `inFrame`. Outside the app the scale is 1 and nothing changes.
 
 A formula read aloud (`markup/pace.cpp`): when a line brings a formula (a new `tex` mark, or new glyphs of one that
 stands) and the sentence that follows (or the rest of the one speaking, for a cue) says two or more of its numbers
@@ -221,6 +248,21 @@ code, no stubs left behind.
 
 ## 6. Gotchas
 
+- **The stage's view lies over the page** in the app: anything of the page that overlaps it is hidden behind it.
+  So the stage steps aside while a dialog is open or another page loads (`place()` in index.html, and
+  `didStartProvisionalNavigation`), and menus must not drop over the canvas. The top 28 px of the window is its
+  (clear) title bar: nothing to click may sit there (`--strip`).
+- **Nobody can see the app's window from a shell** (screen capture is refused, and it is two views).
+  `TUTOR_APP_SHOT=DIR:SECONDS ./tutor --app --mute --port N` writes the interface (`web.png`), the stage's frame
+  (`stage.png`) and where the stage sits (`place.txt`), then quits; composed, they are the window.
+  `TUTOR_APP_PAGE="#course/<id>"` opens on a course's page. Clicks and typing in the real window are the user's
+  to try.
+- **The app is told where things are when it is installed**: `LSEnvironment` in its `Info.plist` holds the repo's
+  path and the installing terminal's `PATH`. If `node` or `claude` move, or the repo does, `tutor app install`
+  again. `GLFW` is inside raylib with hidden symbols: `shell.mm` reaches the window through `GetWindowHandle()`
+  and tells GLFW about a moved view by calling its delegate's `windowDidResize:`.
+- **A word from the learner while the tutor talks is an interruption** (the model is told what was heard, and
+  starts the part over). Continue is hidden until the stage is idle (`speaking` in `/api/info`).
 - **Make skips rebuilds after `git stash`/`pop`** (same-second mtimes). Use `make -B` or `touch` the sources.
 - **Never rebuild `./tutor` while an eval is running**: the eval runs the binary, and a half-written one fails.
 - **Nor while the live tutor runs it.** Build and run the regressions in a copy: `git ls-files -co
@@ -363,22 +405,29 @@ Done and measured (details in `docs/history.md`):
   with an overlap 231 -> 62 of about 4,700, worst moment 82.9 -> 88.3 on average. `reports/Follow-along audit
   2026-11-16.md`.
 
+- The app, courses and the map (2026-11-27, branch `tutor-app`): `tutor --app` and `Tutor.app`, the new
+  interface, courses with shared files and a map, lessons in parts. One real run (opus/high, a demo course whose
+  map names the unit square): "explain Bayes theorem" became a five-part lesson, 138 to 215 words a part, the
+  question as its title, the square as its one picture, a guess after part one, every part ending by placing
+  its piece. The same question on the old prompt: one answer of ten sentences with five ideas in it, titled
+  "Bayes' theorem". Both are recorded for the user to watch (`.tutor_cache/app/bayes-before.mp4`, `-after.mp4`).
+
 The newest working session's notes are the last entry of `docs/history.md`.
 
 ## 9. Open
 
 Next candidates, roughly by value:
-- **The lesson's spine: one question, one picture** (the user's own study method, researched and audited
-  2026-11-27, nothing built; `reports/Teaching method audit 2026-11-27.md`). What the audit found: a turn is given
-  no map of the course (the learner profile is one flat list for every subject); the prompt and the profile both
-  say to change the picture when a question is asked again, and one topic got three pictures in two days; an
-  answer is one island of 1 to 2 minutes and the next part is chosen at its end, not planned. What to try, in the
-  report's order: a short spine per course or topic (the question checked against every chapter, the parts, the
-  home picture, the notation) given with every question; on a repeat, a new angle inside the same picture; a
-  lesson planned whole and played in parts with a "continue" (the "prepare like Grant" idea below); the question
-  as the title. Judge on Bayes against the 3Blue1Brown video the report takes apart, and by delayed questions,
-  not by how clear it felt. **The user asked for thoughts, not code: wait for their yes, and keep their caution
-  (a habit tried on a few lessons, never a strict rule on its first statement).**
+- **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; the user has
+  not used it yet). `docs/plan-app-courses.md` has the phases; phase 6 is open: a frame and a replay for every
+  past answer, videos per chat rendered in the background. Not checked by anyone's eyes or hands: clicks, typing
+  and focus in the real window (the interface was looked at through `TUTOR_APP_SHOT` only), a course planned
+  from real files (the planner is tested over a stub), dropping files on a course page, behaviour under the
+  tiling window manager at small sizes. "Pause and ask" and a lecture played from the page still open a second
+  window. The lesson in parts was run once: whether five parts of a minute each follow better than one answer is
+  the user's to say from the two videos, and by delayed questions, not by how clear it felt. Known from that
+  run: the learner profile still says "vary the angle each time" (the user's data: ask before editing it); a
+  `\textcolor{part}` used only for pointing is linted `tex:` and fails the check though it plays; the stage
+  keeps its own dark ground inside the themed window.
 - **The opening picture, what is left** (held for the voice since 2026-11-17; the user is trying it). Only the
   first sentence is looked at: what it does not name comes in as the voice starts, even if the second sentence
   is the one that names it (live, later sentences are not known yet). What depends on a waiting thing through an

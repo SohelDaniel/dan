@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Tutor</string>
+    <key>CFBundleDisplayName</key>
+    <string>Tutor</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.tutor.app</string>
+    <key>CFBundleExecutable</key>
+    <string>Tutor</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.education</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+    <!-- Started from the Dock an app knows nothing of the terminal it was installed from: where the tutor lives, and
+         where node and claude are found, are written in here by app/install.sh -->
+    <key>LSEnvironment</key>
+    <dict>
+        <key>TUTOR_APP</key>
+        <string>1</string>
+        <key>TUTOR_HOME</key>
+        <string>__HOME__</string>
+        <key>PATH</key>
+        <string>__PATH__</string>
+    </dict>
+</dict>
+</plist>

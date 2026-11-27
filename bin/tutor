@@ -3,6 +3,8 @@
 #
 #   tutor                 open the tutor (builds the engine if a source changed; picks up the last chat)
 #   tutor new             open it on a fresh chat
+#   tutor app install     the tutor as an app in ~/Applications: one window, the stage inside it, an icon for the Dock.
+#                         Once it is installed, every command here opens and restarts the app (tutor app uninstall)
 #   tutor claude [--tools]  the tutor in the background, and Claude Code here in the repo to talk about it
 #                         (--tools: with the tutor's MCP tools loaded for this session only)
 #   tutor restart         restart the tutor in the background (after an engine or prompt change)
@@ -19,17 +21,31 @@
 REPO=${0:A:h:h}
 PORT=4747
 LOG=$REPO/.tutor_cache/server.log
+APP=$HOME/Applications/Tutor.app
 
 running() { lsof -ti tcp:$PORT -sTCP:LISTEN >/dev/null 2>&1 }
 
+has_app() { [[ -d "$APP" ]] }
 build() {
   make -C "$REPO" -s tutor || { echo "tutor: the engine did not build"; exit 1 }
+  zsh "$REPO/app/install.sh" refresh # the app runs its own copy of the engine: kept the same as this one
 }
 
 stop() {
+  if pgrep -xq Tutor; then # the app would start its server again: it is the app that stops
+    osascript -e 'quit app id "com.tutor.app"' 2>/dev/null
+    for _ in {1..40}; do pgrep -xq Tutor || break; sleep 0.25; done
+  fi
   running || return 0
   kill $(lsof -ti tcp:$PORT -sTCP:LISTEN) # the server stops its stage and Claude with it
   while running; do sleep 0.2; done
+}
+
+# the app, opened (behind what you are doing with -g) and answering
+open_app() {
+  open "$@" "$APP"
+  for _ in {1..80}; do running && return 0; sleep 0.25; done
+  echo "tutor: the app did not start (tutor log)"; exit 1
 }
 
 background() {
@@ -41,15 +57,20 @@ background() {
 }
 
 case "$1" in
+  app) shift; case "$1" in
+    install|uninstall) exec zsh "$REPO/app/install.sh" "$1" ;;
+    "") has_app || { echo "tutor: no app yet (tutor app install)"; exit 1 }; build; open_app ;;
+    *) echo "tutor app [install | uninstall]"; exit 1 ;;
+  esac ;;
   claude|-claude|--claude)
     shift
-    running || background --no-open
-    open "http://localhost:$PORT"
+    if has_app; then build; open_app -g
+    else running || background --no-open; open "http://localhost:$PORT"; fi
     tools=()
     [[ "$1" == --tools ]] && { shift; tools=(--mcp-config "$REPO/chat/mcp/mcp.json") } # this session only
     cd "$REPO" && exec claude --dangerously-skip-permissions "${tools[@]}" "$@"
     ;;
-  restart) shift; stop; background "$@" ;;
+  restart) shift; stop; if has_app; then build; open_app -g; echo "tutor: the app is running again"; else background "$@"; fi ;;
   stop) stop ;;
   log) exec tail -f "$LOG" ;;
   write) shift; build; cd "$REPO" && exec node tools/write.mjs "$@" ;;
@@ -61,6 +82,12 @@ case "$1" in
   esac ;;
   -h|--help|help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
   *)
+    if has_app; then # the app is the tutor: open it, on a fresh chat if asked
+      build
+      open_app
+      [[ "$1" == new ]] && curl -s -X POST -H 'content-type: application/json' -d '{}' "http://127.0.0.1:$PORT/api/new" >/dev/null
+      exit 0
+    fi
     [[ "$1" == new ]] && { shift; set -- --new "$@" }
     if running; then # already open: show it rather than start a second one
       echo "tutor: already running at http://localhost:$PORT (tutor restart to start it again)"
