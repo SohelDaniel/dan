@@ -13,7 +13,7 @@
   body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     display: grid; grid-template-columns: 224px minmax(0, 1fr) auto; -webkit-font-smoothing: antialiased; }
   body.app { --strip: 28px; } /* the window's clear title bar: it is dragged by, so nothing to click sits under it */
-  body.noside { grid-template-columns: 0 minmax(0, 1fr) auto; }
+  body.noside { grid-template-columns: minmax(0, 1fr) auto; } /* the sidebar is out of the grid (display: none), so one column fewer */
   body.noside #side { display: none; }
   button, select, textarea, input { font: inherit; color: inherit; }
   button { border: 1px solid var(--line); background: transparent; border-radius: 7px; padding: 5px 11px; cursor: pointer; color: var(--soft); }
@@ -51,6 +51,7 @@
   .titlestrip b { color: var(--soft); font-weight: 600; margin-left: 6px; }
   header { display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 40px; }
   header button { white-space: nowrap; padding: 4px 9px; font-size: 12px; }
+  @media (max-width: 860px) { #replayAll, #save { display: none; } } /* a narrow tile keeps the buttons used most */
   header .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header .where a { color: var(--accent); cursor: pointer; }
   header .where .q { color: var(--fg); font-weight: 600; }
@@ -69,7 +70,8 @@
   #f { padding: 8px 14px 12px; border-top: 1px solid var(--line); }
   #f.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
   #f .rowline { display: flex; gap: 8px; align-items: flex-end; }
-  #f select { appearance: none; -webkit-appearance: none; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; color: var(--soft); max-width: 150px; }
+  #f select { appearance: none; -webkit-appearance: none; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; color: var(--soft); max-width: 124px; flex: none; }
+  @media (max-width: 860px) { #cpick { max-width: 44px; } }
   #in { flex: 1; resize: none; max-height: 140px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; outline: none; font-size: 14px; }
   #in:focus { border-color: var(--accent); }
   #files, #cfiles { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; }
@@ -89,6 +91,7 @@
   .msg.me .src, .msg .att { color: var(--muted); font-size: 11px; display: block; }
   .said { margin: 3px 0; color: var(--muted); } .said.done { color: var(--soft); } .said.ask { color: var(--fg); }
   .said .w.on { color: var(--soft); } .said .w.now { color: var(--accent); }
+  .again { font-size: 11px; color: var(--accent); padding: 0 6px 0 0; }
   .chip { display: inline-block; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 20px; padding: 0 8px; margin: 0 4px 4px 0; }
   .thinking { color: var(--muted); } .thinking::after { content: " …"; }
   details.more { margin-top: 4px; color: var(--muted); font-size: 11.5px; } details.more pre { white-space: pre-wrap; background: var(--bg); padding: 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
@@ -283,6 +286,12 @@ function newBlock() {
   b.chips = b.querySelector('.chips'); b.lines = b.querySelector('.lines'); b.tail = b.querySelector('.tail');
   return b;
 }
+// every answer that drew something can be played again, by itself, from the scene that was kept
+function replayable(b, turn) {
+  if (b.chips.querySelector('.again')) return;
+  b.chips.insertAdjacentHTML('afterbegin', `<button class="again plain" title="Play this answer again on the stage">▶ again</button>`);
+  b.chips.querySelector('.again').onclick = async () => { const r = await post('/api/replay-turn', { turn }); if (r.error) alert('It is still answering: try when it is done.'); };
+}
 function chip(b, cls, text) { if (!b.chips.querySelector('.' + cls)) b.chips.insertAdjacentHTML('beforeend', `<span class="chip ${cls}">${text}</span>`); }
 function thinking(b, on) {
   b.tail.querySelector('.thinking')?.remove();
@@ -330,7 +339,7 @@ function sidebar() {
 function header() {
   const c = info.course, q = info.map?.question;
   $('#where').innerHTML = (c ? `<a data-course="${esc(c.id)}">${esc(c.name)}</a> › ` : '') + `<span class="q">${esc(q || info.title || 'New chat')}</span>`;
-  $('#strip').innerHTML = isApp ? (c ? esc(c.name) + ' ·' : '') + `<b>${esc(info.title || 'New chat')}</b>` : '';
+  $('#strip').textContent = isApp ? 'Tutor' : ''; // the window's name, where a title bar would say it
   const parts = info.map?.parts || [];
   $('#parts').innerHTML = parts.map((p) => `<span class="part ${p.state}" title="${esc(p.text)}"><span>${esc(p.text.replace(/^\d+\.\s*/, ''))}</span></span>`).join('');
   place(); // the row of parts came or went: the stage's pane moved
@@ -353,9 +362,11 @@ async function load() {
   sidebar(); header();
   log.innerHTML = ''; block = null;
   if (!info.messages.length) emptyState();
+  let turn = 0;
   for (const m of info.messages) {
     if (m.role === 'user') { userMsg(m.text, m.source, m.files); continue; }
     const b = newBlock();
+    if (m.stage) replayable(b, ++turn);
     if (m.memory) chip(b, 'mem', 'remembered');
     if (m.map) chip(b, 'mapped', 'map updated');
     if (m.cut) chip(b, 'cut', 'interrupted');
@@ -474,7 +485,11 @@ es.onmessage = (msg) => {
   } else if (e.t === 'end') log.querySelectorAll(`p.said[data-uid="${e.uid}"]`).forEach((p) => p.classList.add('done'));
   else if (e.t === 'memory') chip(block, 'mem', 'remembered');
   else if (e.t === 'stage') turnMeta.stage = e;
-  else if (e.t === 'meta') { turnMeta.meta = e; turnMeta.plan = e.plan; details(block, turnMeta); thinking(block, false); info.busy = false; refresh(); }
+  else if (e.t === 'meta') {
+    turnMeta.meta = e; turnMeta.plan = e.plan; details(block, turnMeta); thinking(block, false); info.busy = false;
+    const b = block, drew = !!turnMeta.stage;
+    refresh().then(() => { if (drew) replayable(b, info.turn); });
+  }
   else if (e.t === 'error') block.tail.insertAdjacentHTML('beforeend', `<div class="error">${esc(e.v)}</div>`);
   else if (e.t === 'video') {
     const v = $('#video');
@@ -563,7 +578,13 @@ $('#save').onclick = async () => {
   const r = await post('/api/save', { name });
   add('ai', `<div class="hint">${r.ok ? 'Saved as ' + esc(r.name) : esc(r.error)}</div>`);
 };
-$('#toggle').onclick = () => { document.body.classList.toggle('noside'); place(); };
+// A narrow window (a tile beside others) gives its width to the stage: the sidebar is put away until asked for.
+let sideChosen = null; // what the learner chose with ☰ at this width, if anything
+const narrow = matchMedia('(max-width: 980px)');
+function sideFits() { document.body.classList.toggle('noside', sideChosen != null ? !sideChosen : narrow.matches); place(); }
+narrow.addEventListener('change', () => { sideChosen = null; sideFits(); });
+$('#toggle').onclick = () => { sideChosen = document.body.classList.contains('noside'); sideFits(); };
+sideFits();
 $('#talkBtn').onclick = $('#talkClose').onclick = () => { talkOn = !talkOn; document.body.classList.toggle('talk', talkOn || !isApp); place(); log.scrollTop = log.scrollHeight; };
 $('#new').onclick = async () => { await post('/api/new'); show('chat'); load(); input.focus(); };
 $('#newCourse').onclick = async () => {
@@ -583,7 +604,12 @@ $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memT
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
 $('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value) });
-load().then(() => { const m = /^#course\/([a-z0-9-]+)$/.exec(location.hash); if (m) coursePage(m[1]); else place(); });
+load().then(() => {
+  const m = /^#course\/([a-z0-9-]+)$/.exec(location.hash);
+  if (m) return coursePage(m[1]);
+  if (location.hash === '#transcript') $('#talkBtn').click(); // opened with the transcript showing
+  place();
+});
 </script>
 </body>
 </html>

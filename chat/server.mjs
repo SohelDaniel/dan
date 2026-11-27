@@ -462,7 +462,9 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (times.stage === null) { times.stage = S.turnAt(); broadcast({ t: 'drawing' }); }
     const chunk = lines.join('\n') + '\n';
     fs.appendFileSync(file('turn.dan'), chunk); // the record is what was actually shown
-    for (const l of lines) if (l.trim().startsWith('Say:')) msg.spoken.push(l.trim().slice(4).trim().replace(/^"|"$/g, '').replace(/\|[^|\s]*\|/g, ''));
+    // the transcript keeps the words: cue marks and pointers ([id] glued to a word) are the stage's business
+    for (const l of lines) if (l.trim().startsWith('Say:')) msg.spoken.push(l.trim().slice(4).trim().replace(/^"|"$/g, '').replace(/\|[^|\s]*\|/g, '')
+      .replace(/\[(?:[^\[\]\s]|\[[^\[\]\s]*\])*\](?=[\w{(])/g, ''));
     appendStage(chunk);
   };
   // a sentence's audio starts as soon as it is written; its beat follows when complete (beats.mjs)
@@ -681,10 +683,12 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/map') { fs.writeFileSync(file('map.md'), String(b.text ?? '').trim() + '\n'); broadcast({ t: 'map', ...mapInfo() }); return json(res, mapInfo()); }
   if (S.busy) return json(res, { error: 'busy' }, 409);
   if (url.pathname === '/api/replay-turn') {
-    // the stage as it was before the last turn, then the last turn plays again
+    // the stage as it was before that answer (the last one, unless `turn` names another), then the answer plays again:
+    // every answer's scene is kept, so an old lesson is on the stage at once, with its voice from the cache
     const turns = turnFiles();
-    loadStage(turns.length ? (await readback(turns.slice(0, -1).join('\n'))) + turns.at(-1) : read('state.dan'));
-    return json(res, { ok: true });
+    const n = Math.min(Math.max(1, Number(b.turn) || turns.length), turns.length);
+    loadStage(turns.length ? (await readback(turns.slice(0, n - 1).join('\n'))) + turns[n - 1] : read('state.dan'));
+    return json(res, { ok: true, turn: n });
   }
   if (url.pathname === '/api/replay-all') {
     // the turns are deltas from an empty stage, so in order they are the whole lesson
