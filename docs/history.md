@@ -1188,3 +1188,19 @@ idea in `.tutor_cache/app/pointing-sketch.png`.
 
 **Cost.** One small fetch agent (three papers, one read); the counting ran on the engine as it stands, nothing
 rebuilt, the tutor not restarted.
+
+**Second round, the same night.** The user, on reading it: the tutor must not have to think about pointing, as
+a teacher does not think about raising a finger; and a box that comes and goes leaves the eyes free, so the
+pointer has to be constant, a laser that circles the variable while it is talked about and then crosses to the
+next. They asked what apps that lay a pointer over the screen are doing and whether to adopt it. Found: Clicky,
+an open-source one, has the model append `[POINT:x,y:label]` in screenshot pixels to its reply, one per answer
+and not timed to any word; the cursor flies a Bézier arc in 0.6 to 1.4 s and then is still for 3 s. A vision model is asked for pixels because
+a picture is all such a tool has; the engine knows every box, glyph and coming word, so the pointer belongs in
+the engine as a layer, not beside it. Counted: 85% of the 361 real sentences already give a pointer something
+to hold with nothing new written (140 with a pointer the tutor wrote, 204 with a number or letter the engine
+finds, 178 with a thing that arrives or changes on a word), 89% with a guess from a thing's name. Research: a
+brief cue draws attention for about 300 ms and then repels it (inhibition of return), and the eye follows
+smoothly only what moves; no controlled study of circling was found, and advice for presenters calls a
+twirling dot distracting. The plan became: count the guesses' accuracy first, then the laser for everything the
+stage can already point at, with no box. Report section 7; a moving sketch in
+`.tutor_cache/app/pointing-sketch.gif`. One more small fetch agent. Nothing built.

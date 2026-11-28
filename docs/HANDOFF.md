@@ -511,6 +511,19 @@ Next candidates, roughly by value:
   when the finger is on the thing). The research says to expect "easier to follow" more than test scores, and
   that pointing at what the eye finds anyway can cost. `.tutor_cache/app/pointing-sketch.png` is a drawn still
   of the idea on two real frames. Nothing is built.
+  **Second round, the same night** (the user: the tutor must not have to think about pointing, and a box that
+  goes leaves the eyes free: it must be constant, like a laser pointer that circles a variable while it is talked
+  about and then crosses to the next). The report's section 7. The plan is now: the laser, no box (arrive on the
+  word, two loops round the thing, a slow orbit while the voice is on it, on to the next, fade after a sentence
+  with no pointing; it rides along with a thing that moves). The tutor writes nothing new: 85% of real sentences
+  already give a pointer something to hold (a pointer written, a number or letter found, or a thing that arrives
+  or changes on a word), 89% with a guess from a thing's name, which does not exist yet. The work is the
+  engine's aim: count how many guesses hit the thing meant before building (two of nine wrong in the one
+  sentence counted). An app that lays a pointer over the screen (the open-source Clicky) has a vision model
+  give pixel coordinates from a screenshot, one per answer, not timed to words, and its cursor is still once it
+  lands: its mechanism is not to be adopted (the engine already knows where every thing is), its feel is (one
+  cursor, an arc). In the engine, as its own layer, not an overlay. `.tutor_cache/app/pointing-sketch.gif` is a
+  moving sketch drawn by a script. Still nothing built.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say

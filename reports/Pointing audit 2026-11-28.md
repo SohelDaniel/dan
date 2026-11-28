@@ -206,6 +206,127 @@ lint that scolds "this" without a pointer (it would be a rule; a habit and an ex
 user's eye can say, and a still cannot. Whether leading the word works for a sentence's first words, whose
 audio may not have arrived in time. Whether the hold fights the "arrives on its word" entrances of new things.
 
+## 7. Second round, the same night: a pointer that stays, and what the tutor has to do for it
+
+The user's two points on reading the above:
+
+- **The tutor must not have to think about it.** A teacher does not think about raising a finger, or about
+  where exactly to put it.
+- **A box that comes and goes leaves the eyes free.** The student looks when it appears, then wanders off while
+  the voice is still on the thing. It has to be constant, like a laser pointer on a slide: a small circle round
+  the variable, kept up while the teacher talks about it, then across to the next variable and round that.
+
+And a question: there are apps that lay a pointer over the whole screen and point at things with it, fast (the
+open-source Clicky is one). What are they doing, and should the tutor work that way, beside the engine instead
+of in it?
+
+Both points change section 6. Step 1 was "arrive, tap, hold, and keep the box for stress". It is now the laser:
+arrive, circle, keep circling, move on. The box goes.
+
+### 7.1 How an overlay app points
+
+From the source of Clicky, an open-source app of this kind (README, AGENTS.md, `OverlayWindow.swift` and most
+of `CompanionManager.swift`, read through a fetch). Its paid successor is closed and was not looked into.
+
+- **The model says where, in pixels, from a screenshot**: `[POINT:x,y:label]` at the very end of the reply.
+- **One per answer, not timed to any word.** Clicky parses the tag once, when the whole reply is in, and sets
+  the target before the speech starts.
+- **The flight** is a quadratic Bézier with its middle lifted by min(distance × 0.2, 80) px, lasting
+  clamp(distance / 800, 0.6, 1.4) s, smoothstep, on a 60 fps timer. It lands 8 px right of and 12 px below the
+  target, so it does not cover it.
+- **Then it is still**: a small bubble ("right here!"), 3 s, a half-second fade, and it flies back. Nothing
+  circles.
+- **The overlay** is a borderless, see-through window above everything, one per screen, that ignores the mouse;
+  SwiftUI inside.
+- **Why it feels fast**: the motion is local animation at 60 fps.
+
+The nearest published system has the same shape: Paper2Video (2025) writes a prompt per sentence, has a
+screen-grounding model turn it into (x, y) on the slide, and takes the timing from word timestamps (abstract and
+a secondary summary).
+
+**Its mechanism is not the one to adopt.** These tools ask a vision model for pixels because a picture of the
+screen is all they have. The engine laid out every thing on the stage: it knows each box, each glyph of a
+formula, each curve's line, and when each coming word will be said. So a pointing here costs no model call, is
+exact, can follow a thing while it moves, lands on a word, and is in the saved video. A separate overlay would
+give up all five.
+
+**What is worth taking**: one cursor with a presence that is always the same one; the arc and its numbers as a
+start (ours must fly in a quarter to half a second to keep up with words, not 0.6 to 1.4 s); landing beside a
+thing instead of on it.
+
+### 7.2 How much the tutor has to do
+
+Nothing new. Counted on the same 361 sentences: what a pointer could already hold on to, with nothing written
+that is not written today.
+
+| the sentence has | sentences |
+|---|---|
+| a pointer the tutor wrote (`[id]`, `{expr}`, a cue that points) | 140 (39%) |
+| a number or letter the engine finds on the stage | 204 (57%) |
+| a thing that arrives or changes on one of its words | 178 (49%) |
+| any of the three | 308 (85%) |
+| or a word that names exactly one labelled thing ("average" for the marker "average so far") | 321 (89%) |
+| none | 40 (11%) |
+
+The last guess does not exist yet and the count is crude: the stage is not replayed, and some matches are poor.
+The 40 with nothing are openings, questions to the learner and closings, where a teacher's hand is down too.
+
+What the tutor writes stays what it writes now: a name glued to a word, in one sentence in five. Never a
+coordinate, a gesture or a duration. Where, how, how long and when to leave are the engine's.
+
+The work is in the engine's aim, not in the tutor. A wrong box lasts a second; a wrong pointer that stays
+lasts the sentence. Before building, count over real lessons how many guesses land on the thing meant (so far
+one sentence was counted by hand: two of nine wrong).
+
+### 7.3 Why a pointer has to stay
+
+- **A brief cue draws attention and then pushes it away.** After a short flash at one place, people are faster
+  to notice things there for about 300 ms, and slower afterwards than at places that were never cued:
+  inhibition of return (Posner & Cohen 1984; Klein 2000; read as summaries). These are laboratory tasks with
+  simple displays; applying them to a lesson is this report's reading. It matches the complaint closely: the
+  box draws the eye, goes, and the eye is free.
+- **The eye can only follow smoothly what moves.** Without a moving target, pursuit breaks into jumps
+  (reviews, read as summaries). A slowly moving dot gives the eye something to rest on.
+- **Staying near the pointer went with learning** in the laser-pointer study of section 4.
+- **The caution.** No controlled study of circling was found. Advice for presenters, and the patents for
+  steadied pointers, call a jittering or twirling dot distracting. So the motion is slow and regular, and how
+  much of it is the user's call by eye.
+
+### 7.4 The mechanism
+
+In the engine, as a layer of its own drawn last, fed by the same hooks that fire the box today. It holds three
+things: where it is, what it is on, and since when.
+
+- **Go.** A third of a second before a pointing word, it leaves on an arc and arrives on the word.
+- **Circle.** Two quick loops round the thing, the tail drawing the circle. A long thing (a curve, an arrow) is
+  run along instead; a row or a group is looped once.
+- **Stay.** Then a slow, small orbit for as long as the voice is on the thing. If the thing moves, the pointer
+  rides with it.
+- **Next.** The next pointing takes it there. "This variable goes with that one" is this step.
+- **Leave.** When a whole sentence has passed with no pointing, it fades at that sentence's end; and it goes
+  when its thing does.
+
+Nobody writes how long to stay: the pointer is where it was last sent until it is sent somewhere else.
+
+The numbers live in one place to be tuned by eye: the lead before the word, the loops on arrival, the orbit's
+speed and size, the tail's length, how long it outlives a sentence.
+
+Ready-made code: none is needed. The laser look is the last third of a second of positions drawn as a line that
+thins and fades (tldraw's laser and `@excalidraw/laser-pointer` are the references, both for the browser).
+
+`.tutor_cache/app/pointing-sketch.gif` is a moving sketch on one real frame (drawn by a script, not the
+engine): the pointer circles the b of the formula, stays, crosses to the arrow named b, runs along it and
+circles its tip.
+
+### 7.5 The plan, as it now stands
+
+1. Count how many of today's guesses hit the thing meant, on real lessons.
+2. The laser for everything the stage can already point at: what the tutor writes, what the engine finds, and
+   what arrives or moves on a word. No box. No change to the language; no axiom bent.
+3. The guess from a thing's name, if the count in 1 says guesses can be trusted.
+4. "From this to that" and stretches in the language, the markup shown first.
+5. The tutor's habit: with a pointer on the thing, "this" and "here" are good plain words.
+
 ## Sources
 
 - Li, Wang, Mayer & Liu (2019), Getting the point: which kinds of gestures by pedagogical agents improve
@@ -244,3 +365,13 @@ audio may not have arrived in time. Whether the hold fights the "arrives on its 
   https://collablab.northwestern.edu/CollabolabDistro/nucmc/p49-gutwin.pdf
 - tldraw, Redesigning lasers. https://tldraw.dev/blog/redesigning-lasers ; Drawboard's laser pointer.
   https://support.drawboard.com/hc/en-us/articles/10712217867791-Laser-Pointer
+- Clicky, the open-source app. https://github.com/farzaa/clicky ; its README:
+  https://raw.githubusercontent.com/farzaa/clicky/main/README.md
+- Paper2Video: automatic video generation from scientific papers (2025). https://arxiv.org/abs/2510.05096v2
+- Inhibition of return: https://link.springer.com/content/pdf/10.3758/BF03196550.pdf ;
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC3051188
+- Smooth pursuit needs a moving target: https://pmc.ncbi.nlm.nih.gov/articles/PMC2887486 ;
+  https://en.wikipedia.org/wiki/Smooth_pursuit
+- Laser pointers before an audience (advice, not a study):
+  https://www.insidehighered.com/blogs/gradhacker/rethinking-laser-pointers
+- `@excalidraw/laser-pointer`. https://www.npmjs.com/package/@excalidraw/laser-pointer
