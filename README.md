@@ -232,11 +232,11 @@ Say: "text with |hook| markers"                     the voice
 Pointing and visibility:
 
 ```
-indicate <id> | <array>[k]     a ring pulses on it: point at what the voice names (not part of the model)
+indicate <id> | <array>[k]     the pointer goes to it and circles it: point at what the voice names (not part of the model)
 send <from> -> <to> [1s]       a copy travels from one thing (a cell a[2], a formula part f[x], a thing) to another,
                                which pulses as it lands: where a value comes from and where it goes
 send x -> y via=<link>         the copy travels along that link (a token through a network)
-indicate a[0:4] stagger=0.4s   the cells pulse one after another: counting, going through items in order
+indicate a[0:4] stagger=0.4s   the pointer goes from cell to cell: counting, going through items in order
 send a[0:3] -> t stagger=0.3s  each cell's copy goes in turn (parts poured into a total); onto a span as long
                                (send a[0:3] -> b[0:3] stagger=0.3s) each goes to its own cell
 hide <id> [0.6s]               fade it to a faint ghost (it stays a thing: opacity=0.12); a note (brace, enclose,
@@ -247,7 +247,7 @@ show <id> [0.6s]               bring it back (opacity=1)
 Modifiers:
 - `with <line>` runs alongside the previous line.
 - `@hook <line>` waits until the voice reaches `|hook|`.
-- `[id]` glued to a word points at that thing as the word is spoken: `Say: "each [w11]weight is learned"` pulses `w11` on "weight". It is the cheapest way to point; use it whenever a sentence names something on stage.
+- `[id]` glued to a word points at that thing as the word is spoken: in `Say: "each [w11]weight is learned"` the pointer (one dot, the teacher's finger) is on `w11` on "weight", circles it, and stays on it until the next thing a sentence points at; a sentence that points at nothing lets it go. It runs along an arrow or a curve and under a formula, and loops round anything else. It is the cheapest way to point; use it whenever a sentence names something on stage.
 - **A thing brought right before the sentence that names it arrives on its word.** Put the lines of new things (marks, links) between two `Say:` lines with no cue; when the next sentence points at two or more of them (`[id]`, or their name or number said as they show it), each waits and comes in on its word, and a link or label that hangs on a waiting thing comes with it. One new thing, or things the sentence does not point at, come in as the sentence starts. A scene's opening picture (what stands before its first `Say:`) is the same: it comes in with its first sentence, never ahead of the voice, and when nothing else is on the stage the things wait only if the first is named within the sentence's first few words (otherwise the voice would talk over an empty stage).
 - `{expr}` in a Say speaks a value off the stage: `Say: "That gives |h|{h}, so cat goes in slot {h}."` says the value `h` has when the word is reached (after the lines cued on that word; a morph counts at its end value), and pulses `h` on that word. `{h.y}` reads a property, `{a + b}` an expression, as in properties and `\val{}`. The voice can't say a number the stage doesn't hold, so speak stage values this way rather than typing them. A value read off the stage still has to be readable on it: a label or a value on the thing.
 

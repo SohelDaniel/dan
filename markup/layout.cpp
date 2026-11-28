@@ -841,6 +841,7 @@ void Engine::layout(float dt) {
   }
   for (auto &[id, m] : marks_) if (m.culled) m.positioned = false; // out of the camera's view: not drawn, no labels
   if (opt_.newPlacer) placeAllLabels(opt_.instant ? 1.f : dt);
+  tickFinger(dt); // last: the pointer goes by where things now are
 }
 
 Rectangle Engine::toStage(Rectangle r) const {

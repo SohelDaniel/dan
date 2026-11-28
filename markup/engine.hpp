@@ -180,7 +180,26 @@ struct Active {
   float delay = 0;          // waits this long before it starts (one of a staggered set), neither moving nor drawn
   rm::RateFunc ease = rm::rate::smooth;
   bool blocking = true;
+  bool pointed = false;     // PULSE: the pointer has been sent to it
   std::string log;          // for readback "since:"
+};
+
+// The pointer: the one place the voice is pointing at (finger.cpp). Not part of the picture.
+struct Finger {
+  std::string ref;          // what it is on, or on its way to ("": it is away)
+  std::string want;         // what it was sent to before that thing had a place (it has just arrived)
+  float wanted = 0;         // ...and for how long
+  Vector2 pos{0, 0}, from{0, 0};
+  float show = 0;           // 0 away .. 1 there
+  float fly = 1, flyDur = 0.3f; // how far it has come on its way to the thing (1: it is there)
+  float on = 0;             // seconds it has been on the thing
+  float laps = 0;           // how often it has gone round the thing (or along it, there and back)
+  float lost = 0, quiet = 0; // seconds its thing has been gone; seconds without a voice
+  bool leaving = false;
+  bool pointed = false;     // this sentence has pointed at something
+  int ledSay = -1;          // the word it last set off early for
+  size_t ledWord = 0;
+  std::deque<std::pair<Vector2, float>> tail; // where it has just been, and when
 };
 
 struct SayRun {
@@ -230,6 +249,10 @@ public:
   std::vector<std::string> spokenLines();   // every Say as it will be spoken, {expr} read off the stage
   std::string pulsing(const std::string &id); // what of this thing pulses right now ("a[2]", "a"), "" if nothing
   bool pulseBox(const std::string &id, Rectangle &out); // what the pulse on this thing rings right now (a part of a formula too)
+  std::string pointerOn() const { return finger_.leaving ? "" : finger_.ref; } // what the pointer is on, or on its way to
+  bool pointerThere() const { return !finger_.ref.empty() && finger_.fly >= 1; } // it has arrived
+  Vector2 pointerAt() const { return finger_.pos; }
+  bool fingerPath(const std::string &ref, std::vector<Vector2> &path, bool &loop); // the way it keeps to on a thing
   bool refBox(const std::string &ref, Rectangle &out);   // a thing, cell, span or formula part ("f[part]"), as drawn now
   static std::string spokenSymbol(const std::string &word); // "x₁," -> x1, "S" -> s: a letter with its subscript, or ""
   float texShown(const std::string &ref);   // how much of a formula (or a part, "f[part]") the voice has written yet: 0..1
@@ -376,8 +399,11 @@ private:
   // pointing ahead (binding.cpp): a number or a name said aloud that exactly one thing on stage shows gets a pointer
   // on its word, worked out by the instant run (the shadow, live) as each word is reached
   static bool pointable(const SpokenNum &n, const std::vector<std::string> &toks);
-  std::string holderOfValue(double v, bool percent);
-  std::string holderOfName(const std::string &letter);
+  // `near`: the thing the voice is already on; of several that show it, that one. `labels`: a digit inside a
+  // label's words counts too (not for a small number said in passing: "below zero", "two left")
+  std::string holderOfValue(double v, bool percent, const std::string &near = "", bool labels = true);
+  std::string holderOfName(const std::string &letter, const std::string &near = "");
+  std::string pointNear_;                   // what the last pointer was on (the script's or a guess)
   std::map<int, std::vector<std::pair<size_t, std::string>>> autoPoint_; // by Say uid: (word, target)
   struct PointStats { int spoken = 0, onStage = 0, pointed = 0, added = 0; } pointStats_;
   void applyPointers();                     // live: the shadow's pointers onto Says that haven't started
@@ -485,6 +511,12 @@ private:
   void drawWorld(const Mark &m);            // circle rect polygon angle vector
   void drawBlock(const Mark &m);            // card code array table
   void drawPulses();
+  void drawFinger();
+  Finger finger_;
+  void pointTo(const std::string &ref, float within = 0); // send the pointer to a thing
+  void leadFinger();                        // it sets off a moment before the next word that points
+  void fingerSentenceEnd();                 // a sentence that pointed at nothing lets it go
+  void tickFinger(float dt);
   Vector2 blockSize(const Mark &m);
   Rectangle cellRect(const Mark &m, int k); // array cell k on screen
   bool anchorBox(const std::string &ref, Rectangle &out); // "id" or "id[k]" -> its box on screen

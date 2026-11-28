@@ -327,6 +327,48 @@ circles its tip.
 4. "From this to that" and stretches in the language, the markup shown first.
 5. The tutor's habit: with a pointer on the thing, "this" and "here" are good plain words.
 
+## 8. What was built (the same night, on the user's yes)
+
+**The count first.** Of the 511 pointers the engine guessed in the 26 answers, 97 were sampled and read against
+their sentences: about four in five landed on the thing meant. This is one reader's judgement, not a ground truth.
+By kind: into a formula's own glyphs (291) about nine in ten right; array cells (23) about nine in ten; a whole
+thing while the sentence was reading a formula (86) about two in three; a whole thing otherwise (114) about three
+in four. The misses were of two sorts: a letter or number of a formula being read sent to another thing that
+carries it in its label (the b of the formula to the arrow "b", c to the line "y = c + d·t", A to a line of
+code), and a small number said in passing sent to a digit in some label ("two left" to "Step 2", "below zero" to
+"both > 0").
+
+**The guesses, tightened** (markup/binding.cpp, engine.cpp):
+- of several things that show what was said, the one the voice is already on (the last thing pointed at, by the
+  script or by a guess);
+- a small whole number said outside algebra is found only in a cell, a value or a formula, not in a label's
+  words;
+- a single letter names a thing only from the part of its label before the first "=", ":" or "(";
+- names are not looked for in code.
+
+After: 576 guesses (more, because what was ambiguous is now settled by where the voice is), 44 sampled, about
+nine in ten right. Guesses that left a formula being read: 86 to 34, and the 34 read are mostly right (the arrow d
+when the voice says "d").
+
+**The pointer** (markup/finger.cpp): as section 7.4, with two things learned from the first frames.
+- A loop round a big thing's bounds ran off the stage and far from its ink: a big thing now gets a loop the size
+  of a hand in its middle, and a long line of writing (a formula, a row of cells) is run along underneath.
+- A sentence whose words bring things in ("you lose, lose, lose", a dot on each) left the pointer on the
+  sentence before's thing: one thing that arrives or changes on a cued word now takes it. A crowd on one cue does
+  not, nor does a slider.
+
+The box is gone. What is kept of it is the echo in a formula: where the symbol being read stands a second time,
+a quiet underline.
+
+**Checked.** Seven new test cases (82 engine cases in all), the guess rules shown to fail on the old engine; no
+script's layout score moved (99.6 and 97.3 over 53); 126 scripts and 32 toolbox moves check clean. One real lesson
+recorded with the real voice and read frame by frame: the pointer hops the cells on "one to five", loops the 12,
+goes to each dot as it lands, rides the average as it slides, stays through the sentence about the average and is
+gone in the next. Motion itself was not watched by anyone: that is the user's to judge.
+
+**Not built yet**: plan steps 3 to 5 of section 7.5 (the guess from a thing's name; "from this to that" in the
+language; the tutor's habit).
+
 ## Sources
 
 - Li, Wang, Mayer & Liu (2019), Getting the point: which kinds of gestures by pedagogical agents improve

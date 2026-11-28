@@ -481,6 +481,8 @@ void Engine::reset() {
   actives_.clear();
   say_ = SayRun{};
   focus_.clear();
+  finger_ = Finger{};
+  pointNear_.clear();
   schema_ = "auto";
   schemaProps_.clear();
   views_.clear();
@@ -569,6 +571,7 @@ void Engine::interrupt() {
   opt_.instant = true;
   say_.active = false;
   say_.lingering = 0;
+  finger_ = Finger{}; // the learner has cut in: the voice is on nothing
   waitingPause_ = false;
   paused_ = false;
   for (auto &a : actives_) {
@@ -853,6 +856,8 @@ void Engine::clearStage() {
   groups_.clear();
   order_.clear();
   focus_.clear();
+  finger_ = Finger{};
+  pointNear_.clear();
   actives_.erase(std::remove_if(actives_.begin(), actives_.end(),
                                 [](const Active &a) { return a.kind == Active::NUM || a.kind == Active::STR; }),
                  actives_.end());
@@ -1110,8 +1115,8 @@ void Engine::execLine(const Line &ln) {
       a.blocking = false;
       actives_.push_back(a);
     }
-    caption("pointing -> " + ln.id + (targets.size() > 1 ? " pulses cell by cell" : " pulses") +
-            " (signaling: the eye goes where the voice is)");
+    caption("pointing -> the pointer goes " + std::string(targets.size() > 1 ? "cell by cell through " : "to ") + ln.id +
+            " and stays (signaling: the eye goes where the voice is)");
     break;
   }
   case Verb::SEND: { // a copy travels from one thing (or part) to another, then the target pulses
@@ -1495,7 +1500,10 @@ void Engine::startSay(const Line &ln) {
     std::map<std::string, int> mentions; // how often this sentence has said a number or symbol of a formula so far
     for (size_t i = 0; i < say_.words.size(); i++) {
       const SayWord &sw = say_.words[i];
-      for (auto &h : sw.hooks) fireHook(h);
+      for (auto &h : sw.hooks) {
+        fireHook(h);
+        if (h.rfind("@pt:", 0) == 0) pointNear_ = baseId(h.substr(4)); // the script points: the voice is on that thing
+      }
       said.push_back(sw.ref ? spokenWord(sw.text) : sw.text);
       bool pointed = std::any_of(sw.hooks.begin(), sw.hooks.end(), [](const std::string &h) { return h.rfind("@pt:", 0) == 0; });
       auto consider = [&](const std::string &holder) {
@@ -1507,6 +1515,7 @@ void Engine::startSay(const Line &ln) {
           autoPoint_[ln.uid].push_back({i, holder});
           pointStats_.added++;
           pointed = true;
+          pointNear_ = baseId(holder);
           if (std::getenv("TUTOR_DUMP_POINT")) std::fprintf(stderr, "point: line %d \"%s\" -> %s\n", ln.lineNo, sw.text.c_str(), holder.c_str());
         }
       };
@@ -1519,14 +1528,16 @@ void Engine::startSay(const Line &ln) {
       };
       for (auto &n : nums)
         if (owner[n.first] == i && pointable(n, toks)) {
-          std::string holder = holderOfValue(n.v, n.percent);
+          // a small number said in passing ("below zero", "two left") is not the digit in some label's words
+          bool passing = !reading[i] && n.v < 10 && n.v == std::floor(n.v);
+          std::string holder = holderOfValue(n.v, n.percent, pointNear_, !passing);
           // said alone ("above zero") where the formula writes it more than once: which one is a guess, so none
           bool guess = !n.percent && !reading[i] && placesInFormula(holder, n.v) > 1;
           consider(guess ? "?" : n.percent ? holder : inFormula(holder, "#" + fmtNum(n.v)));
         }
       if (!spokenSymbol(sw.text).empty()) { // x, S, x₁: a letter, with its subscript (not the article, not "I")
         if (std::string sym = saidSymbol(raw, toks, owner, i); !sym.empty()) {
-          std::string holder = holderOfName(sym);
+          std::string holder = holderOfName(sym, pointNear_);
           // a capital said alone names the thing ("a row of L"): where the formula says what it is (L = …), that is rung
           size_t c0 = sw.text.find_first_not_of("([\"'");
           bool thing = !reading[i] && c0 != std::string::npos && std::isupper((unsigned char)sw.text[c0]) && formulaDefines(holder, sym);
@@ -1535,7 +1546,7 @@ void Engine::startSay(const Line &ln) {
       } else {
         for (size_t t = 0; t < toks.size(); t++) // "x-y": the letters of a hyphenated word
           if (owner[t] == i && toks[t].size() == 1 && std::isalpha((unsigned char)toks[t][0]) && toks[t] != "a" && toks[t] != "i")
-            consider(inFormula(holderOfName(toks[t]), "~" + toks[t]));
+            consider(inFormula(holderOfName(toks[t], pointNear_), "~" + toks[t]));
       }
     }
     spoken_[ln.uid] = said;
@@ -1562,12 +1573,19 @@ void Engine::fireHook(const std::string &name) {
   // sentence's line never fires early.
   auto fireIn = [&](size_t a, size_t b) {
     bool any = false;
+    std::set<std::string> changed; // what this word brings or changes
     for (size_t i = a; i < b && i < script_.steps.size(); i++)
       if (script_.steps[i].hook == name && !hookFired_[i]) {
         hookFired_[i] = true;
         any = true;
         execStep(i);
+        const Line &ln = script_.steps[i].main;
+        Mark *m = mark(baseId(ln.id));
+        bool slider = m && effectiveKind(*m) == "param"; // a slider turned on a word: the eye belongs on what it changes
+        if ((ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) && !slider) changed.insert(baseId(ln.id));
       }
+    // one thing that arrives or changes on a word is what the voice is on: the pointer goes with it (a crowd is not)
+    if (changed.size() == 1) pointTo(*changed.begin());
     return any;
   };
   size_t next = sayStep_ + 1;
@@ -1592,6 +1610,7 @@ void Engine::closeSentence() {
     }
   if (opt_.instant && sayStep_ < script_.steps.size() && script_.steps[sayStep_].main.verb == Verb::SAY) checkBinding(sayStep_, next);
   focus_.clear(); // focus is what the voice is about: it ends with its sentence (axiom 5)
+  fingerSentenceEnd();
 }
 
 void Engine::tickSay(float dt) {
@@ -1650,6 +1669,7 @@ void Engine::tickSay(float dt) {
   } else {
     say_.t += dt;
   }
+  leadFinger();
   while (say_.nextWord < say_.words.size() && say_.start[say_.nextWord] <= say_.t) {
     for (auto &h : say_.words[say_.nextWord].hooks) fireHook(h);
     emit("word " + std::to_string(say_.uid) + " " + std::to_string(say_.nextWord));
@@ -1710,6 +1730,7 @@ void Engine::tickActives(float dt) {
       // next word's pointer took its place (a formula read aloud: one ring hopping from term to term)
       o->pulse = k < 0.1f ? k / 0.1f : k < 0.55f ? 1.f : 1 - rate::smooth((k - 0.55f) / 0.45f);
       o->pulseRef = a.prop;
+      if (!a.pointed) { a.pointed = true; pointTo(a.prop); } // the pointer goes there, and stays (finger.cpp)
       if (k >= 1) o->pulse = 0;
     } else if (a.kind == Active::NUM && o) {
       setProp(o->props, a.prop, Value::number(a.from + (a.to - a.from) * e));

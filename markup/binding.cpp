@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <regex>
+#include <set>
 #include <sstream>
 
 namespace mk {
@@ -46,6 +47,21 @@ std::string flatTex(std::string t) {
   std::string o;
   for (char c : t) if (c != '{' && c != '}' && c != ' ') o += c;
   return o;
+}
+// Of several things that show what was said, the one the voice is already on: reading a formula, "b" is the b of
+// that formula, not the arrow named b across the stage (a pointer that travels makes a wrong guess a long trip).
+std::string nearest(const std::set<std::string> &plain, const std::set<std::string> &formulas, const std::string &near) {
+  if (near.empty()) return "";
+  std::string here;
+  int n = 0;
+  for (auto &c : plain) if (baseId(c) == near) { here = c; n++; }
+  if (n == 1) return here;
+  return n == 0 && formulas.count(near) ? near : "";
+}
+// The part of a label that names its thing: what stands before the first "=", ":" or "(". A single letter said
+// aloud names the thing only from there: "b" is the arrow "b = (6, 0, 0)", but "c" is not the line "y = c + d·t".
+std::string nameOf(const std::string &label, const std::string &letter) {
+  return letter.size() == 1 ? label.substr(0, label.find_first_of("=:(")) : label;
 }
 } // namespace
 
@@ -153,7 +169,7 @@ bool Engine::pointable(const SpokenNum &n, const std::vector<std::string> &toks)
 }
 
 // the one visible thing that shows this value: a cell, a label, a value, a link ("" none, "?" several)
-std::string Engine::holderOfValue(double v, bool percent) {
+std::string Engine::holderOfValue(double v, bool percent, const std::string &near, bool labels) {
   static const std::regex numRe(R"(-?\d+(\.\d+)?)");
   auto has = [&](const std::string &t) {
     std::string d = plainDigits(t);
@@ -175,14 +191,14 @@ std::string Engine::holderOfValue(double v, bool percent) {
         } else if (p.key == "tex" && p.val.type == Value::STR) {
           if (has(texSource(p.val.str))) formulas.insert(id);
         } else if ((p.key == "label" || p.key == "text" || p.key == "name") && p.val.type == Value::STR) {
-          if (has(p.val.str)) plain.insert(id);
+          if ((labels || id == near) && has(p.val.str)) plain.insert(id);
         } else if (p.key == magProp(*m) && p.val.isNumeric()) {
           if (has(fmtNum(num(p.val)))) plain.insert(id);
         }
       }
     } else if (auto lt = links_.find(id); lt != links_.end() && opacityOf(lt->second) > 0.3f) {
       for (auto &p : lt->second.props)
-        if ((p.key == "label" && p.val.type == Value::STR && has(p.val.str)) ||
+        if ((p.key == "label" && p.val.type == Value::STR && (labels || id == near) && has(p.val.str)) ||
             (p.key != "opacity" && p.key != "bend" && p.val.isNumeric() && has(fmtNum(num(p.val)))))
           plain.insert(id);
     }
@@ -190,6 +206,7 @@ std::string Engine::holderOfValue(double v, bool percent) {
   for (auto it = plain.begin(); it != plain.end();) // a cell beats its own array's label ("looking for 23" over the 23)
     it = (it->find('[') == std::string::npos && std::any_of(plain.begin(), plain.end(), [&](const std::string &c) {
            return c.rfind(*it + "[", 0) == 0; })) ? plain.erase(it) : std::next(it);
+  if (std::string here = nearest(plain, formulas, near); !here.empty()) return here;
   if (plain.size() == 1) return *plain.begin();
   if (plain.empty() && formulas.size() == 1) return *formulas.begin();
   return plain.empty() && formulas.empty() ? "" : "?";
@@ -212,7 +229,7 @@ std::string Engine::spokenSymbol(const std::string &word) {
 
 // the one visible thing whose label carries this letter as a word ("P", "f(x, y) = …"), or this symbol with its
 // subscript ("x1" for x₁, x_1 or x_{1})
-std::string Engine::holderOfName(const std::string &letter) {
+std::string Engine::holderOfName(const std::string &letter, const std::string &near) {
   auto has = [&](const std::string &text) {
     if (letter.size() == 1) { // a letter standing alone as a word: the x of "x₁ = 2", not the A of "Aᵀy"
       std::string plain = plainDigits(text), tok;
@@ -234,17 +251,18 @@ std::string Engine::holderOfName(const std::string &letter) {
   };
   std::set<std::string> plain, formulas;
   for (auto &id : order_) {
-    if (Mark *m = mark(id); m && opacityOf(*m) > 0.3f && effectiveKind(*m) != "param") {
+    if (Mark *m = mark(id); m && opacityOf(*m) > 0.3f && effectiveKind(*m) != "param" && effectiveKind(*m) != "code") {
       for (auto &p : m->props)
-        if ((p.key == "label" || p.key == "text" || p.key == "name") && p.val.type == Value::STR && has(p.val.str)) plain.insert(id);
+        if ((p.key == "label" || p.key == "text" || p.key == "name") && p.val.type == Value::STR && has(nameOf(p.val.str, letter))) plain.insert(id);
         else if (p.key == "tex" && p.val.type == Value::STR) {
           std::string t = std::regex_replace(texSource(p.val.str), std::regex(R"(\\[A-Za-z]+(\{[^}]*\})?)"), " "); // commands and their names
           if (has(t)) formulas.insert(id);
         }
     } else if (auto lt = links_.find(id); lt != links_.end() && opacityOf(lt->second) > 0.3f) {
-      if (auto lb = findProp(lt->second.props, "label"); lb && lb->type == Value::STR && has(lb->str)) plain.insert(id);
+      if (auto lb = findProp(lt->second.props, "label"); lb && lb->type == Value::STR && has(nameOf(lb->str, letter))) plain.insert(id);
     }
   }
+  if (std::string here = nearest(plain, formulas, near); !here.empty()) return here;
   if (plain.size() == 1) return *plain.begin();
   if (plain.empty() && formulas.size() == 1) return *formulas.begin();
   return plain.empty() && formulas.empty() ? "" : "?";

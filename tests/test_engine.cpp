@@ -1406,6 +1406,169 @@ TEST_CASE("two markers close together under a number line keep their names apart
   CHECK(!e.nameLifted("far")); // and a marker with room stays where it was
 }
 
+// ---- the pointer (2026-11-28): one dot that goes to what the voice points at and stays on it (finger.cpp)
+
+static float apartFrom(Vector2 p, Rectangle b) { // how far a point is from a box (0 inside it)
+  float dx = std::max({b.x - p.x, 0.f, p.x - (b.x + b.width)}), dy = std::max({b.y - p.y, 0.f, p.y - (b.y + b.height)});
+  return std::hypot(dx, dy);
+}
+// played until the thing has been pointed at by its word (the old ring's state), or the scene is over
+static bool untilSaid(Engine &e, const std::string &id) {
+  for (int i = 0; i < 60 * 60 && !e.finished(); i++) {
+    e.update(1.f / 60);
+    if (!e.pulsing(id).empty()) return true;
+  }
+  return false;
+}
+
+TEST_CASE("the pointer is on a thing when its word is said, and stays on it while the sentence goes on") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
+                     "Say: \"Of these two, look first at [a]alpha, which we will go on about for a good while yet before anything else at all.\"\n"));
+  REQUIRE(untilSaid(e, "a"));
+  CHECK(e.pointerOn() == "a");
+  CHECK(e.pointerThere()); // it left before the word, so it is there on it
+  Rectangle box;
+  REQUIRE(e.refBox("a", box));
+  CHECK(apartFrom(e.pointerAt(), box) < 30);
+  run(e, 2.5f); // the ring was gone after 1.1 s, with the voice still on the thing
+  CHECK(e.pulsing("a").empty());
+  CHECK(!e.sayingNow().empty());
+  CHECK(e.pointerOn() == "a");
+  CHECK(apartFrom(e.pointerAt(), box) < 30);
+  Vector2 was = e.pointerAt();
+  run(e, 0.5f);
+  CHECK(std::hypot(e.pointerAt().x - was.x, e.pointerAt().y - was.y) > 2); // and it keeps moving: the eye has something to hold
+}
+
+TEST_CASE("there is one pointer: the next thing the voice points at takes it, and a sentence that points at nothing lets it go") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
+                     "Say: \"First [a]alpha and then, a little later on, comes [b]beta at last.\"\n"
+                     "Say: \"And that is still what this next sentence is about, though it points at nothing.\"\n"
+                     "Say: \"But by now we have moved on, and talk only in general.\"\n"));
+  REQUIRE(untilSaid(e, "b"));
+  run(e, 0.3f);
+  Rectangle a, b;
+  REQUIRE(e.refBox("a", a));
+  REQUIRE(e.refBox("b", b));
+  CHECK(e.pointerOn() == "b");
+  CHECK(apartFrom(e.pointerAt(), b) < 30);
+  CHECK(apartFrom(e.pointerAt(), a) > 30);
+  REQUIRE(until(e, "And that", 1.5f)); // through one sentence that points at nothing it is still there...
+  CHECK(e.pointerOn() == "b");
+  CHECK(apartFrom(e.pointerAt(), b) < 30);
+  REQUIRE(until(e, "But by now", 0.8f)); // ...and gone when that sentence is over: the voice has moved on
+  CHECK(e.pointerOn().empty());
+}
+
+TEST_CASE("one thing that arrives on a word takes the pointer, as a hand goes where the chalk is; a crowd does not") {
+  initFonts();
+  std::string start = "schema numberline prop=won range=[-2,5]\nmark a dot won=-1 label=\"first\"\n"
+                      "Say: \"Look at [a]this one first, and keep looking at it for a while.\"\n"
+                      "Say: \"Then more of them |x|land over there, far to the right of it, as we watch.\"\n";
+  Engine one(live());
+  REQUIRE(one.loadText(start + "@x mark n dot won=4 label=\"new\"\n"));
+  REQUIRE(until(one, "Then more", 3.0f));
+  CHECK(one.pointerOn() == "n");
+  Rectangle box;
+  REQUIRE(one.refBox("n", box));
+  CHECK(apartFrom(one.pointerAt(), box) < 30);
+  Engine crowd(live());
+  REQUIRE(crowd.loadText(start + "@x mark n1 dot won=3 label=\"\"\n@x mark n2 dot won=4 label=\"\"\n@x mark n3 dot won=5 label=\"\"\n"));
+  REQUIRE(until(crowd, "Then more", 3.0f));
+  CHECK(crowd.pointerOn() == "a"); // it stays where it was
+}
+
+TEST_CASE("the pointer rides along with a thing that moves") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("schema numberline prop=won range=[-2,5]\nmark g dot won=-1 label=\"a game\"\n"
+                     "mark avg label won=-2 label=\"average\"\n"
+                     "Say: \"Your [avg]average now |go|slides a long way over, and we keep talking about it while it goes and after.\"\n"
+                     "@go morph avg.won -> 4 1s\n"));
+  REQUIRE(untilSaid(e, "avg"));
+  Rectangle before;
+  REQUIRE(e.refBox("avg", before));
+  run(e, 2.5f);
+  Rectangle after;
+  REQUIRE(e.refBox("avg", after));
+  REQUIRE(after.x > before.x + 200);
+  CHECK(e.pointerOn() == "avg");
+  CHECK(apartFrom(e.pointerAt(), after) < 30);
+}
+
+TEST_CASE("the pointer's way is the thing's shape: along an arrow, under a long line of writing, a small loop in something big") {
+  initFonts();
+  Engine e(instant());
+  played(e, "mark x1 box label=\"in\"\nmark h1 box label=\"out\"\nlink w arrow x1 -> h1 label=\"weight\"\n"
+            "mark f tex tex=\"a_1 x_1 + a_2 x_2 + a_3 x_3 + a_4 x_4 + a_5 x_5 = b\"\n"
+            "mark big card label=\"A long note\" text=\"with a good many words in it, on several lines, so that it is a big thing on the stage and not a small one, whatever the layout does with it\"\n");
+  std::vector<Vector2> path;
+  bool loop = true;
+  REQUIRE(e.fingerPath("w", path, loop)); // a link: its own line, from where it leaves to where it lands
+  CHECK(!loop);
+  Rectangle from, to, box;
+  REQUIRE(e.refBox("x1", from));
+  REQUIRE(e.refBox("h1", to));
+  CHECK(apartFrom(path.front(), from) < 12);
+  CHECK(apartFrom(path.back(), to) < 12);
+  REQUIRE(e.fingerPath("f", path, loop)); // a formula: run along underneath, as a finger goes under writing
+  REQUIRE(e.refBox("f", box));
+  CHECK(!loop);
+  for (auto &p : path) CHECK(p.y > box.y + box.height);
+  REQUIRE(e.fingerPath("x1", path, loop)); // something small: a loop that clears it
+  CHECK(loop);
+  for (auto &p : path) CHECK(apartFrom(p, from) > 0);
+  REQUIRE(e.fingerPath("big", path, loop)); // something big: a loop the size of a hand, in the middle of it
+  REQUIRE(e.refBox("big", box));
+  REQUIRE(box.width > 200);
+  CHECK(loop);
+  for (auto &p : path) {
+    CHECK(std::fabs(p.x - (box.x + box.width / 2)) <= 90.5f);
+    CHECK(std::fabs(p.y - (box.y + box.height / 2)) <= 64.5f);
+  }
+}
+
+TEST_CASE("a guess keeps to the thing the voice is on: reading a formula, b is the formula's b") {
+  initFonts();
+  // from a real lesson: the voice read A^T(b - Ax) aloud, and "b" was sent to the arrow named b, half a stage away
+  std::string scene = "schema axes x=[-1,7] y=[-1,4]\nmark b vector x=0 y=0 dx=6 dy=1 label=\"b = (6, 1)\"\n"
+                      "mark f tex tex=\"A^{\\top}(b - A x) = 0\"\nSay: \"Here A x is what the line gives, so A transpose, times b minus A x, equals zero.\"\n";
+  Engine e(live());
+  timed(e, scene);
+  bool formula = false, arrow = false;
+  for (int i = 0; i < 60 * 30 && !e.finished(); i++) {
+    e.update(1.f / 60);
+    if (e.pulsing("f").find("~b") != std::string::npos) formula = true;
+    if (!e.pulsing("b").empty()) arrow = true;
+  }
+  CHECK(formula);
+  CHECK(!arrow);
+  // said with nothing being read, the name is still the arrow's
+  Engine alone(instant());
+  played(alone, "schema axes x=[-1,7] y=[-1,4]\nmark b vector x=0 y=0 dx=6 dy=1 label=\"b = (6, 1)\"\nSay: \"This arrow is b, the data.\"\n");
+  CHECK(alone.pointingReport().find("1 pointed ahead") != std::string::npos);
+}
+
+TEST_CASE("a guess is not made from a digit or a letter buried in a label's words") {
+  auto pointers = [](const std::string &scene) {
+    Engine e(instant());
+    played(e, scene);
+    return e.pointingReport();
+  };
+  // "two left", "below zero": a small number said in passing is not the 2 of "Step 2" or the 0 of "both > 0"
+  CHECK(pointers("mark s card label=\"Step 2: an analogy\"\nSay: \"Then two are left for the middle.\"\n").find("0 pointed ahead") != std::string::npos);
+  CHECK(pointers("mark k card label=\"both > 0\"\nSay: \"Its height drops below zero.\"\n").find("0 pointed ahead") != std::string::npos);
+  // a number that says something is still found in a label
+  CHECK(pointers("mark d card label=\"16 digits of a double\"\nSay: \"A double holds about sixteen of them.\"\n").find("1 pointed ahead") != std::string::npos);
+  // a letter names a thing from the label's name, not from what the label goes on to say
+  CHECK(pointers("schema axes x=[0,3] y=[0,7]\nmark L path fn={6-3*x} label=\"y = c + d·t\"\nSay: \"Every c you could pick is here.\"\n").find("0 pointed ahead") != std::string::npos);
+  CHECK(pointers("schema axes x=[0,3] y=[0,7]\nmark L path fn={6-3*x} label=\"y = c + d·t\"\nSay: \"Here y is the height.\"\n").find("1 pointed ahead") != std::string::npos);
+}
+
 // ---- the frame in a pane: the app shows the stage beside its interface, at whatever size the window leaves it
 
 TEST_CASE("the frame fits a pane of any size, and the pointer is read back through the same transform") {

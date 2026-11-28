@@ -1204,3 +1204,37 @@ smoothly only what moves; no controlled study of circling was found, and advice 
 twirling dot distracting. The plan became: count the guesses' accuracy first, then the laser for everything the
 stage can already point at, with no box. Report section 7; a moving sketch in
 `.tutor_cache/app/pointing-sketch.gif`. One more small fetch agent. Nothing built.
+
+## 2026-11-28, late night: the pointer, built
+
+**Asked.** "Yes, start": the laser-style pointer, with the count of how often today's guesses hit first.
+
+**Counted.** 511 guessed pointers in the newest 26 real answers; 97 sampled and read: about four in five on the
+thing meant (my reading). The misses: a letter or number of a formula being read sent to another thing that
+carries it in a label, and small numbers said in passing sent to a digit in a label.
+
+**Built.** `markup/finger.cpp`: one dot with a short tail. It leaves 0.32 s before the word that points (the
+voice's own word times), is there on the word, draws the thing once or twice, then moves on it slowly until the
+next pointing or the end of a sentence that pointed at nothing; it rides with a thing that moves, and one thing
+that arrives or changes on a cued word takes it. Its way is the thing's shape: a loop round something small,
+along a link, an arrow or a curve, under a long line of writing, a hand-sized loop in the middle of something
+big. Everything that rang a box now sends it: `[id]`, `{expr}`, `indicate`, a `send` landing, a guess. The box is
+gone; the echo of a symbol elsewhere in its formula became an underline. The script writes nothing new. Guesses:
+the thing the voice is on wins among several; small numbers said in passing and letters buried in a label's
+words are no longer matched; code is not searched for names.
+
+**Measured.** After the guess rules: 576 guesses, 44 sampled, about nine in ten right (my reading); guesses that
+left a formula being read 86 -> 34. Tests: 75 -> 82 engine cases; the guess scenes fail on the old engine (b to
+the arrow, "two" to "Step 2", "zero" to "both > 0", c to "y = c + d·t") and pass on the new. Golden 99.6 / 97.3
+over 53 scripts, no row changed; check 126; toolbox 32; lecture, mcp, mcp-http, notes pass; append the 4 known
+artefacts.
+
+**Tried and changed on the way.** A loop round every box: a 3D plane's bounds took the pointer off the stage, so
+big things get a hand-sized loop in their middle. Long-and-flat by ratio (three to one) sent the pointer under a
+big card: it is by height now (under 80 px). A pointer that stayed on the last sentence's thing while new dots
+landed elsewhere: a cued arrival now takes it.
+
+**Seen.** One real lesson (expectation, step one) recorded with the voice and read in frames: the cells hopped,
+the 12 looped, each dot gone to as it lands, the average ridden as it slides. The tutor was restarted on the new
+engine while idle. The user has not watched it yet; a long title on the empty stage is cut off at both sides
+(not from this work; in the handoff's Open).

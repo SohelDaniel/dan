@@ -6,9 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-28, late night (the teacher's finger: an audit of how the tutor points, research, and a
-proposal that waits for the user's yes; nothing built; `reports/Pointing audit 2026-11-28.md`). Before it that
-night (a lesson on expectation said "that's too many dots to draw": three defects of
+Last updated: 2026-11-28, late night (the pointer is built, on the user's yes: one dot that goes to what the voice
+points at, circles it and stays on it, in place of the box that came and went; `markup/finger.cpp`; guesses keep
+to the thing the voice is on; the audit and research behind it are `reports/Pointing audit 2026-11-28.md`).
+Before it that night (a lesson on expectation said "that's too many dots to draw": three defects of
 ours were behind it and are fixed: computed text inside quotes was quoted twice and thirteen lines of the answer were
 dropped; a marker under a number line shrank the whole stage to 0.6; a pile of more than fifty samples ran off the
 top. What the tutor should do when there is more than the stage can hold is proposed and waits for the user's
@@ -177,6 +178,7 @@ engine stays the only author of pixels.
 | `markup/render.cpp` | drawing only, reads layout results |
 | `markup/annotate.cpp`, `area.cpp`, `fields.cpp`, `trails.cpp`, `camera.cpp`, `controls.cpp` | notes (brace, enclose, ...), area diagrams, fields, trails, the 2D camera, learner sliders |
 | `markup/pace.cpp` | **a formula read aloud is written by the voice**: what arrives waits for the word that says it (`wantPace`, `planPace`, `readOn`, `tickPace`), a late cue fires where the reading starts (`cueWhereRead`), and which spoken numbers and letters are algebra being read (`readsAlgebra`) |
+| `markup/finger.cpp` | **the pointer, the teacher's finger**: one dot with a short tail that leaves for a thing a moment before its word (`leadFinger`), draws it once or twice and stays on it, moving slowly, until the next pointing or the end of a sentence that pointed at nothing (`pointTo`, `tickFinger`, `fingerSentenceEnd`); the way it keeps to on a thing, by the thing's shape (`fingerPath`) |
 | `markup/binding.cpp` | "words vs picture": `binding:` lints and **pointing ahead** (a spoken number or name gets a pointer) |
 | `markup/expr.*` | expressions, compiled for fields |
 | `markup/tts.*`, `markup/tex.*` | Inworld streaming TTS (48 kHz, sentence context, disk cache); LaTeX through `tools/tex` (MathJax) |
@@ -237,6 +239,18 @@ engine then treats the opening like any other new things: what the first sentenc
 its word, the rest as the sentence starts. One guard (`nothingToSee`, `kLead`): when nothing else is on the stage
 and the first name comes more than six words into the sentence, nothing waits, for a formula read aloud too; the
 voice would otherwise talk over an empty stage ("every layer does exactly this ... for A times x").
+
+The pointer (`markup/finger.cpp`; the user's rule, 2026-11-28: "it cannot just be a static box, because it leaves
+the eyes open"). Everything that used to ring a thing now sends the one pointer to it: `[id]`, `{expr}`, `indicate`,
+a `send` landing, a guess (pointing ahead), and one thing that arrives or changes on a cued word (a slider and a
+crowd of things on one cue do not). The script writes nothing new. It sets off `kLead` (0.32 s) before its word,
+from the voice's own word times, and is there on the word; it draws the thing (a loop round something small; along
+a link, an arrow or a curve; under a long line of writing; a hand-sized loop in the middle of something big), then
+keeps moving on it slowly, rides along if the thing moves, and leaves when the next pointing takes it, at the end
+of a sentence that pointed at nothing, when its thing goes, or after `kLinger` (2.5 s) with no voice. It is not ink:
+nothing for the checker, nothing in the readback, none on an instant engine. The pulse (`Mark::pulse`, 1.1 s) is
+still kept as state: tests read it (`pulsing`), and a symbol read out of a formula is still echoed, as a quiet
+underline, where the same symbol stands elsewhere in it (`drawPulses`).
 
 Timing between sentences (`Engine::update`): a sentence that changed a formula rests `kRest` (1 s); a line that
 changed the picture after the talk began holds the next sentence until the stage has been still for `kSettle`
@@ -359,6 +373,17 @@ code, no stubs left behind.
   spawned on a lesson's first formula; when that came after the first frame it held the writing end of ffmpeg's
   input, ffmpeg never saw it close, and `Recorder::stop()` waited forever (Save video never finished: one hung
   2.5 hours on 2026-11-16). The pipe is close-on-exec now; any new `popen`/spawn near a recording needs the same.
+- **The pointer is live-only and goes by what a thing is.** Test it on a live engine (`live()`, `untilSaid` in
+  tests/test_engine.cpp); an instant one has none. A new kind that is a stroke needs its line in `fingerPath`, or it
+  gets a loop round its box (round a slanted arrow that covers its neighbours). A thing brought on a cue has no
+  place until the next layout, so `pointTo` keeps it as wanted for half a second and goes when it has one.
+- **A guess keeps to the thing the voice is on** (`pointNear_`, `nearest` in binding.cpp): of several things that
+  show the number or letter said, the one the last pointer was on (the script's or a guess), so reading a formula
+  "b" is that formula's b and not the arrow named b. It lives in the shadow engine, across sentences, and is
+  cleared with the stage. Also: a small whole number said in passing ("two left", "below zero") is not found in a
+  label's words, only in a cell, a value or a formula; a single letter names a thing only from the part of its
+  label before the first "=", ":" or "(" ("b = (6, 0, 0)" is b; "y = c + d·t" is not c); names are not looked for
+  in `code`. A wrong guess used to cost a glance at a box; now it would take the pointer across the stage.
 - **Pointing goes inside a formula.** A pulse rings the part it points at (`pulseBox` -> `refBox`; it used to ring
   the whole formula even for `indicate f[part]`). Pointing ahead targets the glyphs of a spoken number or symbol:
   `f[#3@1]` is the second 3, `f[~x1@0]` the first x₁ (`texPlaces`, annotate.cpp; the n-th time a sentence says
@@ -490,40 +515,32 @@ Done and measured (details in `docs/history.md`):
 - The app after a day of use (2026-11-28): typing no longer lags; the interface was redone (Lucide icons, the
   lesson's question in full with its steps above the stage, chats grouped by day in a list that scrolls); a
   fresh chat starts clean; the app opens from the Dock and Spotlight, and says why when it cannot start.
+- The pointer (2026-11-28, late night): in place of the one-second box, one dot that arrives on the word, circles
+  the thing and stays while the voice is on it. Counted on the newest 26 real answers: of 511 guessed pointers
+  about four in five landed on the thing meant (my reading of 97 sampled); with the guesses keeping near the voice,
+  about nine in ten (44 sampled), and guesses that left a formula being read fell from 86 to 34. One real lesson
+  recorded with the voice (`.tutor_cache/app/pointer-expectation.mp4`); the user has not judged it yet.
 
 The newest working session's notes are the last entry of `docs/history.md`.
 
 ## 9. Open
 
 Next candidates, roughly by value:
-- **The teacher's finger: proposed, waits for the user's yes** (2026-11-28; the user: the board and the teacher
-  are there, the finger is missing, and a ring is "drawing a circle", not pointing). `reports/Pointing audit
-  2026-11-28.md`. Found: every way of pointing (`[id]`, `{expr}`, `indicate`, pointing ahead) ends in one
-  drawing, a box for 1.1 s; the newest 26 real answers hold about 750 of them over 361 sentences, two thirds
-  guessed from numbers and letters; since plain talk the guesses fell from 1.6 to 0.4 a sentence, because a voice
-  that says what things mean gives the guesser nothing to find; `focus` was used 0 times. Proposed: one pointer
-  that belongs to the voice (a dot with a short fading tail) that arrives on its word (the engine knows the
-  coming word's time), stays while the thing is talked about, moves in the thing's shape (a tap, along a curve
-  or arrow, a sweep over a span) and goes from one thing to another. Step 1 draws the existing pointers that
-  way, with no change to the language and no axiom bent, keeps `indicate` as the ring, and makes the guesser
-  prefer the place nearest the finger; step 2 adds "from this to that" and stretches to the language (show the
-  markup first); step 3 is a habit and a worked example in the prompt ("this" and "here" are good plain words
-  when the finger is on the thing). The research says to expect "easier to follow" more than test scores, and
-  that pointing at what the eye finds anyway can cost. `.tutor_cache/app/pointing-sketch.png` is a drawn still
-  of the idea on two real frames. Nothing is built.
-  **Second round, the same night** (the user: the tutor must not have to think about pointing, and a box that
-  goes leaves the eyes free: it must be constant, like a laser pointer that circles a variable while it is talked
-  about and then crosses to the next). The report's section 7. The plan is now: the laser, no box (arrive on the
-  word, two loops round the thing, a slow orbit while the voice is on it, on to the next, fade after a sentence
-  with no pointing; it rides along with a thing that moves). The tutor writes nothing new: 85% of real sentences
-  already give a pointer something to hold (a pointer written, a number or letter found, or a thing that arrives
-  or changes on a word), 89% with a guess from a thing's name, which does not exist yet. The work is the
-  engine's aim: count how many guesses hit the thing meant before building (two of nine wrong in the one
-  sentence counted). An app that lays a pointer over the screen (the open-source Clicky) has a vision model
-  give pixel coordinates from a screenshot, one per answer, not timed to words, and its cursor is still once it
-  lands: its mechanism is not to be adopted (the engine already knows where every thing is), its feel is (one
-  cursor, an arc). In the engine, as its own layer, not an overlay. `.tutor_cache/app/pointing-sketch.gif` is a
-  moving sketch drawn by a script. Still nothing built.
+- **The pointer: built, for the user's eye to judge** (2026-11-28, on "Yes, start"; `markup/finger.cpp`; the
+  report is `reports/Pointing audit 2026-11-28.md`, what was built is its section 8). Nobody has watched it at the
+  voice's pace but through one recording (`.tutor_cache/app/pointer-expectation.mp4`); frames were read, motion
+  was not. To tune by the user's eye, all in the head of finger.cpp and `tickFinger`: the lead before the word
+  (0.32 s), the quick laps (two round something small, one otherwise), the slow lap (2.6 s or more), the tail
+  (0.34 s), how long it outlives the voice (2.5 s), and the look (a yellow dot of 4 px with a halo). The research
+  warns that a twirling dot can distract: if it feels busy, slow the lap first. What is left of the plan: "from
+  this to that" and a stretch of a curve in the language (show the markup first); the tutor's habit ("this" and
+  "here" are good words with the pointer on the thing; a worked example, not a rule); a guess from a thing's name
+  ("average" for the marker "average so far": about 13 more sentences in 361 by a crude count). Known and left: a
+  guess is still wrong about one time in ten (my reading), mostly a small number meant as a subscript ("x two")
+  or as a coordinate; the first sentence's words may come before the voice's times are known, and then the pointer
+  leaves on the word instead of before it; a `send` is not followed in flight, the pointer goes to where it lands;
+  an annotation (`brace`, `enclose`) arriving on a word does not take the pointer. Seen in the recording, not from
+  this work: a long title on the empty stage is cut off at both sides until the first thing arrives.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say
