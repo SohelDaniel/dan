@@ -9,6 +9,9 @@ extern "C" {
 // Take over the stage's window: the interface underneath, the stage on top (hidden until the page says where).
 void shellAttach(void *nsWindow);
 void shellLoad(const char *url);
+// What the window says while it has no page from the server: that it is starting, or why it cannot. A window of
+// this app is never left blank: a blank window tells its owner nothing.
+void shellNotice(const char *title, const char *detail);
 
 // Where the page put the canvas: the stage view's origin in the window (points, from the bottom-left corner).
 // True when it moved since the last call, so the pointer's offset can follow.
@@ -38,9 +41,10 @@ void shellPumpTest(void);
 const char *shellPumpResult(void);
 
 // Start `node chat/server.mjs --app …` in the current folder. Its lines for the stage arrive on this process's
-// stdin, the stage's events and diagnostics go to it from stdout and stderr; its own output goes to `logPath`.
-// Returns its pid, or -1.
+// stdin, the stage's events and diagnostics go to it from stdout and stderr; its own output is added to `logPath`
+// (after a line saying when it started). Returns its pid, or -1: shellServerError then says why.
 int shellStartServer(int port, const char *logPath, int mute);
+const char *shellServerError(void);
 int shellServerAlive(void);
 void shellStopServer(void);
 

@@ -3,7 +3,9 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include <string>
 #include "shell.h"
@@ -143,6 +145,20 @@ void shellAttach(void *nsWindow) {
   [gWin makeFirstResponder:gWeb];
 }
 
+void shellNotice(const char *title, const char *detail) {
+  auto esc = [](const char *t) {
+    NSString *s = [NSString stringWithUTF8String:t] ?: @"";
+    for (NSArray *r in @[@[@"&", @"&amp;"], @[@"<", @"&lt;"], @[@">", @"&gt;"]]) s = [s stringByReplacingOccurrencesOfString:r[0] withString:r[1]];
+    return s;
+  };
+  gStage.hidden = YES;
+  [gWeb loadHTMLString:[NSString stringWithFormat:
+      @"<body style='margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;"
+       "background:#12141a;color:#b4b8c4;font:14px -apple-system'><div style='font-size:16px;color:#e8e9ee'>%@</div>"
+       "<pre style='max-width:80vw;white-space:pre-wrap;color:#7d8394;font-size:12px;margin-top:14px'>%@</pre></body>",
+      esc(title), esc(detail)] baseURL:nil];
+}
+
 void shellLoad(const char *url) {
   [gWeb loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithUTF8String:url]]]];
 }
@@ -206,16 +222,32 @@ void shellPlace(char *out, int size) {
 }
 
 // ---------------------------------------------------------------- the chat server, as a child
+static std::string gServerError;
+const char *shellServerError(void) { return gServerError.c_str(); }
+
 int shellStartServer(int port, const char *logPath, int mute) {
+  gServerError.clear();
   int toStage[2], fromStage[2], stageErr[2];
-  if (pipe(toStage) || pipe(fromStage) || pipe(stageErr)) return -1;
+  if (pipe(toStage) || pipe(fromStage) || pipe(stageErr)) { gServerError = std::string("no pipes: ") + strerror(errno); return -1; }
   // out of the low numbers first, so no dup2 below can land on a descriptor that is still to be copied
   auto high = [](int &fd) { int h = fcntl(fd, F_DUPFD_CLOEXEC, 20); close(fd); fd = h; };
   for (int *fd : {&toStage[0], &toStage[1], &fromStage[0], &fromStage[1], &stageErr[0], &stageErr[1]}) high(*fd);
-  int log = open(logPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  // the log is added to, so what happened before a restart can still be read; started afresh once it is large
+  struct stat st;
+  bool large = stat(logPath, &st) == 0 && st.st_size > 512 * 1024;
+  int log = open(logPath, O_WRONLY | O_CREAT | O_APPEND | (large ? O_TRUNC : 0), 0644);
   int null = open("/dev/null", O_RDONLY);
+  if (log < 0 || null < 0) {
+    gServerError = std::string("cannot write ") + logPath + ": " + strerror(errno);
+    for (int fd : {toStage[0], toStage[1], fromStage[0], fromStage[1], stageErr[0], stageErr[1], log, null}) if (fd >= 0) close(fd);
+    return -1;
+  }
   high(log);
   high(null);
+  time_t now = time(nullptr);
+  char when[32];
+  strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", localtime(&now));
+  dprintf(log, "---- %s  the app starts its server\n", when);
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   posix_spawn_file_actions_adddup2(&fa, null, 0);
@@ -234,6 +266,10 @@ int shellStartServer(int port, const char *logPath, int mute) {
   int rc = posix_spawnp(&pid, "node", &fa, &at, (char *const *)argv, environ);
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&at);
+  if (rc != 0) { // most often: node is not on the PATH this app was given
+    gServerError = std::string("node could not be started: ") + strerror(rc) + "\nPATH=" + (getenv("PATH") ?: "");
+    dprintf(log, "%s\n", gServerError.c_str());
+  }
   close(log);
   close(null);
   close(toStage[1]);

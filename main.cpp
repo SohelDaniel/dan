@@ -311,11 +311,16 @@ int main(int argc, char **argv) {
   // recording: a hidden window (the video is the output; nothing to watch while it renders), and no vsync, so
   // frames come as fast as they render (video time is fixed at 1/60 s a frame)
   if (!record.empty()) wakeDisplay();
-  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) |
+  // a test run of the app (TUTOR_APP_SHOT) keeps its window hidden: it must not land on the desktop of someone at
+  // work, or be tiled, focused or closed by them. TUTOR_APP_SIZE=WxH gives it the size to be tested at
+  const bool testRun = app && std::getenv("TUTOR_APP_SHOT");
+  int appW = 1490, appH = 922; // room for the stage at full size beside a sidebar; the page lays it out
+  if (const char *e = std::getenv("TUTOR_APP_SIZE"); testRun && e) std::sscanf(e, "%dx%d", &appW, &appH);
+  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (testRun ? FLAG_WINDOW_HIDDEN : 0) |
                  (live || !record.empty() ? 0 : FLAG_VSYNC_HINT) | (app ? FLAG_WINDOW_RESIZABLE : 0));
   if (live) keepAwake();
   SetTraceLogLevel(LOG_WARNING);
-  if (app) InitWindow(1490, 922, "Tutor"); // room for the stage at full size beside a sidebar; the page lays it out
+  if (app) InitWindow(appW, appH, "Tutor");
   else InitWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
   if (!IsWindowReady()) { // no screen to open on (asleep, or none): say so, and do not go on into a window that is not there
     std::fprintf(stderr, "tutor: no display to open a window on\n");
@@ -334,12 +339,32 @@ int main(int argc, char **argv) {
                     appUrl = "http://127.0.0.1:" + std::to_string(port) + "/" + (std::getenv("TUTOR_APP_PAGE") ? std::getenv("TUTOR_APP_PAGE") : "");
   const std::string voiceDefault = opt.tts.voiceId;
   float serverCheck = 0;
+  // The app keeps its server up, and its window is never blank: "starting", then the page; and if the server does
+  // not come up, why. A server that keeps dying is tried again at longer and longer intervals.
+  double serverSince = 0, nextTry = 0;
+  int tries = 0;
+  bool pageUp = false, slowSaid = false, serverRan = false; // serverRan: the last start did start a process
+  auto logTail = [&serverLog] { // the last few lines the server wrote: usually the reason
+    std::ifstream f(serverLog, std::ios::ate);
+    std::streamoff size = f.tellg(), from = std::max<std::streamoff>(0, size - 700);
+    f.seekg(from);
+    std::string tail(std::istreambuf_iterator<char>(f), {});
+    return from > 0 ? tail.substr(tail.find('\n') + 1) : tail; // from a whole line on
+  };
+  auto startServer = [&] {
+    serverSince = GetTime();
+    pageUp = slowSaid = false;
+    nextTry = serverSince + std::min(8, 1 << std::min(tries++, 3));
+    serverRan = shellStartServer(port, serverLog.c_str(), mute) >= 0;
+    if (!serverRan) shellNotice("The tutor could not start", shellServerError());
+  };
   double frameGap = 1.0 / 60, frameDue = 0; // the app: seconds between frames of the stage, and when the next is due
   if (app) {
     std::signal(SIGPIPE, SIG_IGN); // a server that went away must not take the window with it
     shellAttach(GetWindowHandle());
     MakeDirectory(".tutor_cache");
-    if (shellStartServer(port, serverLog.c_str(), mute) < 0) std::fprintf(stderr, "tutor: the chat server did not start (is node installed?)\n");
+    shellNotice("Starting…", "");
+    startServer();
   }
 
   if (app) opt.keyHints = false; // the app's interface names the keys; the markup's dictionary line is for writing scripts
@@ -412,16 +437,24 @@ int main(int argc, char **argv) {
     char pre[512] = {0};
     if (std::sscanf(e, "%511[^:]:%f:%d", pre, &burstAt, &burstFrames) == 3) burstPrefix = pre;
   }
-  // TUTOR_APP_SHOT=dir:seconds (the app): the interface (web.png), the stage's own frame (stage.png) and where the
-  // stage sits in the window (place.txt), then quit. Screen capture cannot see this window; this can.
-  // TUTOR_APP_JS: a line of JavaScript run in the page two seconds before (scroll a list, click a button); what it
-  // returns is written to js.txt
-  std::string appShot;
-  float appShotAt = 0;
-  bool appShotAsked = false, pumpAsked = false, jsAsked = false;
+  // A look at the app's window, which screen capture cannot see: the interface (web.png), the stage's own frame
+  // (stage.png), where the stage sits (place.txt), how long the page waits for the app (pump.txt), and what a line
+  // of JavaScript returned in the page (js.txt: scroll a list, click a button, ask a question).
+  //   TUTOR_APP_SHOT=dir:seconds [TUTOR_APP_JS=…]   at that time, then quit (a test run)
+  //   .tutor_cache/look                              a file holding a folder, and a line of JavaScript if wanted: the
+  //                                                  running app writes the look there within eight seconds and
+  //                                                  carries on (an app opened from the Dock can be looked at too)
+  struct Look {
+    std::string dir, js;
+    float at = 0;         // on the shot clock
+    bool quit = false, pump = false, ran = false, taken = false;
+    bool wanted() const { return !dir.empty(); }
+  } look;
   if (const char *e = std::getenv("TUTOR_APP_SHOT"); app && e && std::strchr(e, ':')) {
-    appShot.assign(e, std::strrchr(e, ':'));
-    appShotAt = (float)std::atof(std::strrchr(e, ':') + 1);
+    look.dir.assign(e, std::strrchr(e, ':'));
+    look.at = (float)std::atof(std::strrchr(e, ':') + 1);
+    look.quit = true;
+    if (const char *js = std::getenv("TUTOR_APP_JS")) look.js = js;
   }
   if (const char *e = std::getenv("TUTOR_SHOT"); e && std::strchr(e, ':')) {
     shotFile.assign(e, std::strchr(e, ':'));
@@ -443,7 +476,20 @@ int main(int argc, char **argv) {
       frameGap = lively ? 1.0 / 60 : 1.0 / 30;
       if ((serverCheck += dt) > 1) { // the server is this app's to keep up: started again if it ever stops
         serverCheck = 0;
-        if (!shellServerAlive()) shellStartServer(port, serverLog.c_str(), mute);
+        if (std::ifstream ask(".tutor_cache/look"); ask && !look.wanted()) { // someone wants a look at this window
+          std::getline(ask, look.dir);
+          std::getline(ask, look.js);
+          look.at = shotClock + 7;
+          std::remove(".tutor_cache/look");
+        }
+        if (!shellServerAlive()) {
+          if (serverRan) shellNotice("The tutor's server stopped. Starting it again…", logTail().c_str()); // and why, from its log
+          serverRan = pageUp = false;
+          if (GetTime() >= nextTry) startServer();
+        } else if (!pageUp && !slowSaid && GetTime() - serverSince > 12) { // alive, but no page from it yet
+          slowSaid = true;
+          shellNotice("The tutor is taking long to start", logTail().c_str());
+        }
       }
     }
 
@@ -473,7 +519,7 @@ int main(int argc, char **argv) {
         } else if (l.rfind("#!voice ", 0) == 0) { // a Say line ahead of its beat: start its audio now
           eng.prefetchVoice(l.substr(8));
         } else if (l == "#!ready") { // the app's server is listening: show its page
-          if (app) shellLoad(appUrl.c_str());
+          if (app) { shellLoad(appUrl.c_str()); pageUp = true; tries = 0; }
         } else if (l.rfind("#!voice-set ", 0) == 0) { // "#!voice-set on|off SPEED [VOICE]": the next sentence uses it
           char on[8] = {0}, id[128] = {0};
           float rate = 1;
@@ -565,24 +611,28 @@ int main(int argc, char **argv) {
     }
     shotClock += dt;
     if (shotAt > 0 && shotClock >= shotAt) { TakeScreenshot(shotFile.c_str()); break; }
-    if (!appShot.empty() && shotClock >= appShotAt - 6 && !pumpAsked) { pumpAsked = true; shellPumpTest(); } // how responsive the page is
-    if (!appShot.empty() && shotClock >= appShotAt - 2 && !jsAsked) {
-      jsAsked = true;
-      if (const char *js = std::getenv("TUTOR_APP_JS")) shellEval(js);
+    if (look.wanted() && shotClock >= look.at - 6 && !look.pump) { look.pump = true; shellPumpTest(); } // how responsive the page is
+    if (look.wanted() && shotClock >= look.at - 2 && !look.ran) {
+      look.ran = true;
+      if (!look.js.empty()) shellEval(look.js.c_str());
     }
-    if (!appShot.empty() && shotClock >= appShotAt && !appShotAsked) {
-      appShotAsked = true;
-      std::ofstream(appShot + "/js.txt") << shellEvalResult() << "\n";
-      std::ofstream(appShot + "/pump.txt") << shellPumpResult() << "\n";
+    if (look.wanted() && shotClock >= look.at && !look.taken) {
+      look.taken = true;
+      MakeDirectory(look.dir.c_str());
+      std::ofstream(look.dir + "/js.txt") << shellEvalResult() << "\n";
+      std::ofstream(look.dir + "/pump.txt") << shellPumpResult() << "\n";
       Image img = LoadImageFromScreen();
-      ExportImage(img, (appShot + "/stage.png").c_str());
+      ExportImage(img, (look.dir + "/stage.png").c_str());
       UnloadImage(img);
       char place[128];
       shellPlace(place, sizeof place);
-      std::ofstream(appShot + "/place.txt") << place << "\n";
-      shellSnapshot((appShot + "/web.png").c_str());
+      std::ofstream(look.dir + "/place.txt") << place << "\n";
+      shellSnapshot((look.dir + "/web.png").c_str());
     }
-    if (appShotAsked && shellSnapshotDone()) break;
+    if (look.taken && shellSnapshotDone()) {
+      if (look.quit) break;
+      look = Look{}; // a look asked of a running app: it carries on
+    }
 
     // hot reload: edit the .dan, the stage restarts
     reloadCheck += dt;

@@ -652,6 +652,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'POST') return json(res, { error: 'not found' }, 404);
   const b = await body(req);
 
+  if (url.pathname === '/api/page-error') { console.error('page:', String(b.error || '').slice(0, 500)); return json(res, { ok: true }); } // (tutor log shows it)
   if (url.pathname === '/api/send') {
     if (b.model) defaultModel = b.model;
     if (EFFORTS.includes(b.effort)) defaultEffort = b.effort;
@@ -732,14 +733,24 @@ const server = http.createServer(async (req, res) => {
   json(res, { error: 'not found' }, 404);
 });
 
-// the app takes the port over from a tutor started in the terminal: two servers would be two stages
+// The app takes the port over from a tutor started in the terminal: two servers would be two stages. Anything else
+// on the port is not ours to stop: then this server says what it is and gives up, and the app's window shows it.
+let portTries = 0;
 server.on('error', (e) => {
   if (e.code !== 'EADDRINUSE' || !APP) throw e;
+  let holders = [];
   try {
-    for (const pid of execFileSync('lsof', ['-ti', `tcp:${PORT}`, '-sTCP:LISTEN']).toString().split('\n').filter(Boolean))
-      if (execFileSync('ps', ['-o', 'command=', '-p', pid]).toString().includes('chat/server.mjs')) process.kill(+pid);
+    holders = execFileSync('lsof', ['-ti', `tcp:${PORT}`, '-sTCP:LISTEN']).toString().split('\n').filter(Boolean)
+      .map((pid) => ({ pid: +pid, command: execFileSync('ps', ['-o', 'command=', '-p', pid]).toString().trim() }));
   } catch {}
-  setTimeout(() => server.listen(PORT, '127.0.0.1'), 600);
+  const ours = holders.filter((h) => h.command.includes('chat/server.mjs'));
+  console.error(`port ${PORT} is in use by: ${holders.map((h) => `${h.command.slice(0, 120)} (pid ${h.pid})`).join('; ') || 'something that has just gone'}`);
+  if (++portTries > 5 || (holders.length && !ours.length)) {
+    console.error(`the tutor cannot use port ${PORT}: quit whatever holds it, then open the app again`);
+    process.exit(1);
+  }
+  for (const h of ours) try { process.kill(h.pid); } catch {}
+  setTimeout(() => server.listen(PORT, '127.0.0.1'), 700);
 });
 
 // pick up where we left off, unless asked for a fresh start

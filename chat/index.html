@@ -258,6 +258,11 @@ if (!isApp) $('#webLog').replaceWith(log); // in a browser the transcript is the
 else $('#webLog').remove();
 let info = null, current = null, block = null, view = 'chat', courseOpen = null, cpicked = [];
 
+// Nobody can open a console in the app's window: what goes wrong in this page is told to the server, which logs it.
+const tell = (error) => navigator.sendBeacon('/api/page-error', JSON.stringify({ error: String(error).slice(0, 500) }));
+window.addEventListener('error', (e) => tell(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
+window.addEventListener('unhandledrejection', (e) => tell(e.reason?.stack || e.reason));
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }).then((r) => r.json());
 const get = (u) => fetch(u).then((r) => r.json());
@@ -555,7 +560,7 @@ es.onmessage = (msg) => {
   else if (e.t === 'memory') chip(block, 'mem', 'remembered');
   else if (e.t === 'stage') turnMeta.stage = e;
   else if (e.t === 'meta') {
-    turnMeta.meta = e; turnMeta.plan = e.plan; details(block, turnMeta); thinking(block, false); info.busy = false;
+    turnMeta.plan = e.plan; details(block, turnMeta); thinking(block, false); info.busy = false;
     const b = block, drew = !!turnMeta.stage;
     refresh().then(() => { if (drew) replayable(b, info.turn); });
   }

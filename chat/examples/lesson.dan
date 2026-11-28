@@ -1,0 +1,33 @@
+# ask: a topic ("explain least squares") · some. Step one of a lesson in parts; the map lists the other steps.
+# How it talks: the name they asked about and the one plain question in the first breath, then how many steps.
+# No symbol is said in this step: a real situation, real numbers, "you" and "we". It starts on the lowest rung
+# (one number measured three times), not where the course's notation lives; the line and its equation are
+# later steps, each changing one thing.
+title "When your numbers disagree, what's the best answer?"
+schema numberline prop=kg range=[69,73]
+Say: "Least squares answers one simple question: when your measurements disagree, what's the best single answer? Everything from here is to answer that, in four small steps."
+mark a dot weighing kg=70 label="70"
+mark b dot weighing kg=72 label="72"
+mark c dot weighing kg=71 label="71"
+Say: "Here's the easiest version. You step on a scale three times and get [a]seventy, [b]seventy-two and [c]seventy-one."
+Say: "You only have one weight, so the scale is a bit off each time. What would you write down?"
+# The learner's instinct first, as a thing on the stage that can move.
+mark g label kg=71 label="your answer"
+Say: "Most people pick the [g]middle. Let's see what makes that a good answer, and not just a comfortable one."
+# The score is on the stage as a number that changes while the guess slides: said as {miss}, never typed.
+mark miss label value={(70-g.kg)^2 + (72-g.kg)^2 + (71-g.kg)^2} label="how wrong, in total"
+Say: "Give every answer a score for how wrong it is: take how far it misses each weighing, multiply each miss by itself so a big miss counts for more, and add them up. Right now that's {miss}."
+# The answer slides on its word; the new score is read off the stage in the next sentence, once it has landed.
+Say: "Slide your answer |down|down to seventy."
+@down morph g.kg -> 70 1.5s
+Say: "The score climbs to {miss}."
+Say: "Slide it |up|up to seventy-two."
+@up morph g.kg -> 72 1.5s
+Say: "It's {miss} again."
+Say: "Now back to the |mid|middle."
+@mid morph g.kg -> 71 1.5s
+Say: "It drops to {miss}, and nothing else scores lower."
+wait 2s
+# Placing the piece: what it did for the question, what is still missing, and a guess to carry into the next step.
+Say: "So when it's one number, the best answer is the one with the smallest total miss, and that turns out to be the plain average. What we can't do yet is the real case, where the thing you measure changes as you go."
+Say: "Before we get there, a guess: if three points don't sit on one straight line, will the best line pass through any of them?"
