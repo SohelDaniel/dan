@@ -85,22 +85,67 @@ checker decide where everything goes. See [Axioms, enforced](#axioms-enforced) f
 
 ## Getting started
 
-Requirements: macOS or Linux with a C++20 compiler, [raylib 6](https://www.raylib.com), Node 22+, and
-[Claude Code](https://claude.com/claude-code) signed in (the chat runs `claude -p` on your subscription). For the
-voice, an [Inworld](https://inworld.ai) TTS key in `./.inworld_key`, `$INWORLD_API_KEY`, or `--inworld-key`.
-Without one the tutor still plays, with timing estimated from the words.
+It runs on a Mac. You need about ten minutes and four things:
+
+- **Xcode Command Line Tools**, for the compiler. `xcode-select --install` (skip it if you have them).
+- **[Homebrew](https://brew.sh)**, to install the libraries.
+- **[Claude Code](https://claude.com/claude-code), installed and signed in.** The tutor asks Claude through it, on
+  your own Claude plan: a lesson uses your plan's usage like any other chat with Claude.
+- Optional: an **[Inworld](https://inworld.ai) key** for the voice. Without one the tutor still teaches, silently,
+  with subtitles and the same timing.
 
 ```sh
-brew install raylib pkg-config node          # macOS; on Linux, raylib from your package manager or source
-make && make tex                             # ./tutor, and MathJax for formulas (once)
-ln -s "$PWD/bin/tutor" ~/bin/tutor           # the launcher
+# 1. the libraries (ffmpeg is only for "Save video")
+brew install raylib pkg-config node ffmpeg
 
-tutor                 # build if needed, open the stage and the browser console on your last chat
-tutor new             # a fresh chat
-tutor write           # the Dan playground: an editor beside the stage
-tutor claude          # the tutor in the background, Claude Code in the repo
-tutor app install     # macOS: the tutor as an app, one window with the stage inside it (below)
+# 2. Claude Code: install it from its page, then run it once and sign in
+claude
+
+# 3. the tutor
+git clone https://github.com/SohelDaniel/dan.git
+cd dan
+make && make tex            # the engine (a few minutes), and MathJax for formulas
+./bin/tutor check           # lists anything still missing, with the line to run for it
+./bin/tutor app install     # puts Tutor.app in ~/Applications
 ```
+
+Then open **Tutor** from Spotlight or Launchpad, type a question ("explain Bayes' theorem", or drop in a photo of
+a problem) and press return. The first answer takes up to a minute to start: Claude plans the lesson first.
+
+**The voice.** Put your Inworld key in a file called `.inworld_key` in the `dan` folder
+(`echo YOUR_KEY > .inworld_key`), then `./bin/tutor restart`. Pick the voice and its speed in Settings.
+
+**`tutor` from any folder** (optional): `mkdir -p ~/bin && ln -s "$PWD/bin/tutor" ~/bin/tutor`, with `~/bin` on
+your `PATH` (`echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc`, then open a new terminal).
+
+```sh
+tutor                 # open the tutor on your last chat (builds first if the code changed)
+tutor new             # a fresh chat
+tutor check           # what this Mac still needs
+tutor restart         # after an update, or a new key
+tutor stop | log      # stop it; follow its log
+tutor write           # the Dan playground: an editor beside the stage
+```
+
+**Updating:** `git pull && ./bin/tutor restart`.
+
+**If something is off:**
+- `./bin/tutor check` says what is missing.
+- The window says "The tutor could not start" with a reason: usually `node` or `claude` was installed after the app,
+  or the folder was moved. Run `./bin/tutor app install` again.
+- An answer says "Claude Code was not found": install Claude Code, run `claude` once to sign in, then
+  `./bin/tutor app install` again.
+- Formulas do not appear: `make tex`.
+- No sound: there is no key in `.inworld_key`, or voice is off in Settings.
+- Anything else: `./bin/tutor log` shows what the tutor is doing.
+
+**Your chats stay on your Mac.** Chats, courses, what the tutor has learned about you and your settings live in
+the `chat/` folder, are ignored by git, and go nowhere except to Claude (your questions) and Inworld (the
+sentences to speak).
+
+Built and used on Apple silicon with macOS 26; older Macs are untried. The engine's build links macOS frameworks,
+so Linux does not work at the moment. Without the app, `tutor` opens the same interface in a browser with the
+stage in a window of its own.
 
 ### The app, courses and the map (macOS)
 

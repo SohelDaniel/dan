@@ -31,6 +31,7 @@ import { readTheme } from './theme.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { lectureRoute } from './lecture/routes.mjs';
+import { startError } from './lecture/claude.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -309,6 +310,14 @@ function startClaude(model, effort) {
   });
   p.stderr.on('data', (d) => { c.err = (c.err + d).slice(-2000); });
   p.stdin.on('error', () => {});
+  p.on('error', (e) => { // it could not be started at all: the turn is told why, once ('close' may or may not follow)
+    c.err = startError(e);
+    console.error(c.err);
+    if (claude === c) claude = null;
+    const tell = c.onEvent;
+    c.onEvent = null;
+    tell?.({ type: 'closed', err: c.err, start: true });
+  });
   p.on('close', () => {
     if (claude === c) claude = null;
     c.onEvent?.({ type: 'closed', err: c.err });
@@ -548,7 +557,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
       claude.onEvent = null;
       finish(e.is_error ? String(e.result || e.subtype) : null);
     } else if (e.type === 'closed') {
-      finish('Claude stopped: ' + (e.err.trim().split('\n').pop() || 'process exited'));
+      finish(e.start ? e.err : 'Claude stopped: ' + (e.err.trim().split('\n').pop() || 'process exited'));
     }
   };
   const content = [{ type: 'text', text: contextFor(text, attached) }];

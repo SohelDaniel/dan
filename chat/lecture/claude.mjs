@@ -8,6 +8,11 @@ export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
 
 const LIMIT = /hit your (session|usage) limit|usage limit reached/i;
 
+// Claude Code is not installed, or the app was installed before it was: said in words a new user can act on. A
+// spawn that fails raises 'error'; unhandled, it ended the server, which the app then started again, for ever.
+export const NO_CLAUDE = 'Claude Code was not found on this Mac. Install it (https://claude.com/claude-code), run `claude` once in a terminal and sign in, then run `tutor app install` again so the app knows where it is.';
+export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code could not be started: ${e.message}`);
+
 // -> { text, error, limit, secs, sid }. resume: a session id from an earlier call, to go on in that conversation.
 export function ask({ system, content, model = 'opus', effort = 'high', cwd = process.cwd(), resume }) {
   return new Promise((resolve) => {
@@ -30,6 +35,7 @@ export function ask({ system, content, model = 'opus', effort = 'high', cwd = pr
     });
     p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
     p.stdin.on('error', () => {});
+    p.on('error', (e) => { error = startError(e); });
     p.on('close', (code) => {
       if (!text && !error) error = err.trim().split('\n').pop() || `claude exited with ${code}`;
       const limit = LIMIT.test(error) || LIMIT.test(text.slice(0, 300));

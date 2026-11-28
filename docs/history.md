@@ -1302,3 +1302,25 @@ artefacts.
 the cue had recoloured two other cells of that array, which made the whole array "new", and the pointer being on
 the array made the guess "already there". The second run failed its check on `\textcolor{win}` used only to be
 pointed at. Both fixed, with tests.
+
+## 2026-11-29: on GitHub for anyone to clone
+
+**Asked.** Whether sub-agents writing the rest of a scene in the background would help (measured: no; the note
+is in the handoff's Open), then: keep it as it is, push everything to GitHub and make sure a friend can clone
+and run it on a MacBook, with clear instructions.
+
+**Tried as a friend would.** A fresh clone of the branch in a scratch folder: `make` builds the engine and the
+demo; a script with formulas checks clean; the app opens on an empty chat with no data. With Claude Code off the
+path the server died with `spawn claude ENOENT`, and the app started it again, for ever: now the answer says
+"Claude Code was not found … install it … run `tutor app install` again", in the chat, the course planner and
+"pause and ask" alike, with a test.
+
+**Written.** The README's "Getting started" for a Mac: what is needed and why, the six lines to run, the voice,
+updating, what to do when something is off, where one's chats live. `tutor check` lists what a Mac still needs
+with the line to run for each. Linux is said not to build any more.
+
+**Pushed.** `tutor-app`, and `main` fast-forwarded to it, on the user's word. Every unpushed commit was scanned
+first; what had been read out of a program installed on this Mac was removed from the unpushed history (the
+commits were rewritten before they were ever public).
+
+**Not tried.** A second machine; a fresh `npm install`; Intel; an older macOS.

@@ -6,7 +6,9 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-29, small hours (the tutor is taught to point as it talks, on trial: a habit in the prompt, the
+Last updated: 2026-11-29 (everything is on GitHub and `main` there is the current tutor: a friend clones, builds and
+runs it from the README's "Getting started"; `tutor check` says what a Mac still needs; a Mac without Claude Code is
+told so instead of the server dying). Before it, small hours (the tutor is taught to point as it talks, on trial: a habit in the prompt, the
 worked example and the toolbox's first move, and a pile or a group can now be pointed at by its name; on two real
 questions the sentences it points in went from 13% and 19% to 38% and 47%). Before it, past midnight (the pointer, second build: the user's first lesson with it was "completely
 off"; it now goes only where the voice plainly is: a grid by its cells, a guess only into a thing that is new or
@@ -48,6 +50,7 @@ tutor                 # build if needed, open the tutor on the last chat (bin/tu
 tutor new             # a fresh chat
 tutor claude          # the tutor in the background + Claude Code in the repo (--dangerously-skip-permissions)
 tutor restart | stop | log
+tutor check           # what this Mac still needs (compiler, raylib 6, Node 22+, Claude Code, MathJax; key, ffmpeg, the app)
 tutor app install     # the tutor as an app in ~/Applications (Tutor.app): one window, the stage inside it
 tutor app             # open it. Once installed, tutor, tutor new, restart, stop and the MCP tools all mean the app
 tutor write [f.dan]   # a playground: an editor in the browser, the stage beside it; what you type plays as you type
@@ -375,6 +378,10 @@ code, no stubs left behind.
   that has it, a later file scaled and shifted to the first one's capital H. Arial Unicode has no ᵀ (it drew as
   "?": "x?Kx"); Arial does. A character no file has still draws as "?": add its Unicode block to `fontCodepoints`
   only if some candidate file has it.
+- **Every place that starts `claude` needs an `'error'` handler** (`startError` in chat/lecture/claude.mjs): a
+  spawn that fails raises 'error', and unhandled it ends the server. A new Mac without Claude Code, or an app
+  installed before it, is the first thing a friend meets. The chat turn then ends with the message as the
+  answer's error (`start: true` on the closed event).
 - **The servers listen on 127.0.0.1 only** (chat 4747, playground 4748, MCP over HTTP 4749); Tailscale Funnel
   reaches 4749 through the loopback. Over HTTP the MCP tools refuse `files` (`makeServer({ localFiles: false })`):
   a remote caller naming a path would have any file on this Mac read and handed on.
@@ -614,13 +621,17 @@ Next candidates, roughly by value:
   fed back to the tutor after an answer that reads too much (it would be a rule, and the user asked for habits);
   if the heavy last steps stay, try a second worked example that is a *last* step of a lesson before any rule.
   Nobody has heard a plain-talk lesson at the voice's pace but the user: their ear decides whether it stays.
-- **On GitHub as a branch, not merged** (pushed 2026-11-28 on the user's yes, for a friend to try):
-  `origin/tutor-app` holds everything (it sits on `followable-lessons`); `main` there is still the first public
-  release, without the app, so a plain clone gets the old tutor: `git clone -b tutor-app …`. Every commit pushed
-  was scanned for paths, addresses and keys first. A friend needs raylib 6, Node 22+, Claude Code signed in, and
-  their own Inworld key for the voice (silent without one); the app is macOS only. The README's "Getting
-  started" has not been tried on a second machine: what the friend trips over is the next thing to fix.
-  Merging into `main` is the user's call, once they have judged the followable lessons and the app.
+- **On GitHub, for anyone to clone** (2026-11-29, the user: "push everything to GitHub and update everything
+  there, so any one of my friends … can clone and run it on their MacBook"). `origin/main` was fast-forwarded to
+  `tutor-app` (the first public release was its ancestor), so a plain `git clone` gets the app; both branches are
+  the same commit. Before the push every unpushed commit was scanned for paths, addresses, keys and chat ids, and
+  what had been read out of a program installed on this Mac was taken out of the unpushed history. The README's
+  "Getting started" is written for a friend's Mac and was followed in a fresh clone on this one: `make` builds,
+  a script with formulas checks clean, the app opens on an empty chat, and a question with no Claude Code on the
+  path now answers "Claude Code was not found … install it …" (it used to end the server, which the app then
+  started again, for ever). Not tried: a second machine, a fresh `npm install` of MathJax (`make tex`; the test
+  linked this repo's copy), an Intel Mac, an older macOS. Linux no longer builds (the Makefile links Cocoa and
+  WebKit for the app) and the README says so. What a friend trips over is the next thing to fix here.
 - **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; in daily use
   by the user since 2026-11-28). `docs/plan-app-courses.md` has the phases; of phase 6, every past answer can be replayed by
   itself ("again" in the transcript, `/api/replay-turn` with `turn`), and what is open is a picture of each

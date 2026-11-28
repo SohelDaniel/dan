@@ -7,6 +7,7 @@
 #                         Once it is installed, every command here opens and restarts the app (tutor app uninstall)
 #   tutor claude [--tools]  the tutor in the background, and Claude Code here in the repo to talk about it
 #                         (--tools: with the tutor's MCP tools loaded for this session only)
+#   tutor check           what this Mac still needs before the tutor runs, with the line to run for each
 #   tutor restart         restart the tutor in the background (after an engine or prompt change)
 #   tutor stop            stop it
 #   tutor log             follow the background tutor's output
@@ -56,7 +57,31 @@ background() {
   running && echo "tutor: http://localhost:$PORT (log: tutor log)" || { echo "tutor: did not start"; cat "$LOG"; exit 1 }
 }
 
+# What this Mac still needs, said plainly: a friend who has just cloned the repo runs this before anything else.
+check() {
+  local missing=0
+  have() { print -r -- "  ok        $1" }
+  lack() { print -r -- "  MISSING   $1"; print -r -- "            $2"; missing=1 }
+  maybe() { print -r -- "  optional  $1"; print -r -- "            $2" }
+  if command -v clang++ >/dev/null 2>&1; then have "a C++ compiler"; else lack "a C++ compiler" "xcode-select --install"; fi
+  if command -v pkg-config >/dev/null 2>&1 && [[ "$(pkg-config --modversion raylib 2>/dev/null)" == 6* ]]; then have "raylib $(pkg-config --modversion raylib)"
+  else lack "raylib 6 and pkg-config" "brew install raylib pkg-config"; fi
+  if command -v node >/dev/null 2>&1 && (( $(node -p 'process.versions.node.split(".")[0]') >= 22 )); then have "Node $(node --version)"
+  else lack "Node 22 or newer" "brew install node"; fi
+  if command -v claude >/dev/null 2>&1; then have "Claude Code (run claude once, to be sure you are signed in)"
+  else lack "Claude Code" "install it from https://claude.com/claude-code, then run: claude   (and sign in)"; fi
+  if [[ -x "$REPO/tutor" ]]; then have "the engine is built"; else lack "the engine is not built" "make -C \"$REPO\""; fi
+  if [[ -d "$REPO/tools/tex/node_modules" ]]; then have "MathJax, for formulas"; else lack "MathJax, for formulas" "make -C \"$REPO\" tex"; fi
+  if [[ -s "$REPO/.inworld_key" || -n "$INWORLD_API_KEY" ]]; then have "an Inworld key: the tutor speaks"
+  else maybe "no Inworld key: the tutor plays without a voice, subtitles only" "put a key from https://inworld.ai in $REPO/.inworld_key"; fi
+  if command -v ffmpeg >/dev/null 2>&1; then have "ffmpeg, for Save video"; else maybe "no ffmpeg: Save video will not work" "brew install ffmpeg"; fi
+  if has_app; then have "the app is installed"; else maybe "the app is not installed" "$REPO/bin/tutor app install"; fi
+  if (( missing )); then print "\nSomething is missing. Run the line under each MISSING, then check again."; return 1; fi
+  print "\nEverything the tutor needs is here."
+}
+
 case "$1" in
+  check) check; exit $? ;;
   app) shift; case "$1" in
     install|uninstall) exec zsh "$REPO/app/install.sh" "$1" ;;
     "") has_app || { echo "tutor: no app yet (tutor app install)"; exit 1 }; build; open_app ;;

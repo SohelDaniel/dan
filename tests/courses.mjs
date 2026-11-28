@@ -92,5 +92,13 @@ check('and the stage\'s own colours when there is none', readTheme(path.join(scr
 fs.writeFileSync(path.join(rice, 'themes', 'night.theme'), 'BG="navy"\nFG="#f6dcac"\nACCENT="#faa968"\n');
 check('a theme that is not colours is not worn', readTheme(rice).name === 'stage');
 
+// ---- a Mac without Claude Code: the call says what to do, and nothing dies (a friend's first run)
+{
+  const { spawnSync } = await import('node:child_process');
+  const call = "import('./chat/lecture/claude.mjs').then(async (m) => { const r = await m.ask({ content: [{ type: 'text', text: 'x' }] }); console.log(r.error); })";
+  const r = spawnSync(process.execPath, ['-e', call], { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), env: { PATH: '/nonexistent' }, encoding: 'utf8' });
+  check('with no Claude Code on the path, a call answers with how to install it, and does not crash', r.status === 0 && /Claude Code was not found/.test(r.stdout), r.stdout + r.stderr);
+}
+
 fs.rmSync(scratch, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

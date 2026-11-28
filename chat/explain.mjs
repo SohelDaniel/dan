@@ -41,6 +41,7 @@ function askFork({ sid, system, model, effort, cwd, env, frame, text }) {
       }
     });
     p.stdin.on('error', () => {});
+    p.on('error', () => resolve(reply)); // Claude Code is not there: no answer, and the server stays up
     p.on('close', () => resolve(reply));
     const content = [];
     try { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(frame).toString('base64') } }); } catch {}
