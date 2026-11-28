@@ -6,7 +6,9 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-28, night (a lesson on expectation said "that's too many dots to draw": three defects of
+Last updated: 2026-11-28, late night (the teacher's finger: an audit of how the tutor points, research, and a
+proposal that waits for the user's yes; nothing built; `reports/Pointing audit 2026-11-28.md`). Before it that
+night (a lesson on expectation said "that's too many dots to draw": three defects of
 ours were behind it and are fixed: computed text inside quotes was quoted twice and thirteen lines of the answer were
 dropped; a marker under a number line shrank the whole stage to 0.6; a pile of more than fifty samples ran off the
 top. What the tutor should do when there is more than the stage can hold is proposed and waits for the user's
@@ -494,6 +496,21 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
+- **The teacher's finger: proposed, waits for the user's yes** (2026-11-28; the user: the board and the teacher
+  are there, the finger is missing, and a ring is "drawing a circle", not pointing). `reports/Pointing audit
+  2026-11-28.md`. Found: every way of pointing (`[id]`, `{expr}`, `indicate`, pointing ahead) ends in one
+  drawing, a box for 1.1 s; the newest 26 real answers hold about 750 of them over 361 sentences, two thirds
+  guessed from numbers and letters; since plain talk the guesses fell from 1.6 to 0.4 a sentence, because a voice
+  that says what things mean gives the guesser nothing to find; `focus` was used 0 times. Proposed: one pointer
+  that belongs to the voice (a dot with a short fading tail) that arrives on its word (the engine knows the
+  coming word's time), stays while the thing is talked about, moves in the thing's shape (a tap, along a curve
+  or arrow, a sweep over a span) and goes from one thing to another. Step 1 draws the existing pointers that
+  way, with no change to the language and no axiom bent, keeps `indicate` as the ring, and makes the guesser
+  prefer the place nearest the finger; step 2 adds "from this to that" and stretches to the language (show the
+  markup first); step 3 is a habit and a worked example in the prompt ("this" and "here" are good plain words
+  when the finger is on the thing). The research says to expect "easier to follow" more than test scores, and
+  that pointing at what the eye finds anyway can cost. `.tutor_cache/app/pointing-sketch.png` is a drawn still
+  of the idea on two real frames. Nothing is built.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say

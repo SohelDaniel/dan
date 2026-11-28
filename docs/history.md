@@ -1152,3 +1152,39 @@ profile's first line mentions that the learner swears, and the plain register to
 
 **The swearing: kept.** Asked whether the tutor should stop, the user said "keep it". Recorded under the user's
 rules in the handoff; the profile and the prompt are unchanged.
+
+## 2026-11-28, late night: the teacher's finger (an audit and research, nothing built)
+
+**Asked.** A lesson has the board, the teacher and the teacher's finger, and the third is missing: what the
+stage does (a highlight, a ring) is the teacher drawing a circle; a finger is always there and costs nothing.
+Audit, research, and say how to make its equivalent.
+
+**Found.** Every way the tutor points ends in the same drawing: a yellow box round the thing's bounds, at full
+strength for half a second, gone in 1.1 s. Over the newest 26 real answers (361 sentences, 7,830 words): 73% of
+sentences point, about 750 boxes in all, 511 of them the engine's guesses for numbers and letters said, 118
+`[id]`, 67 `{expr}`, 46 `indicate`, 4 annotations, `focus` never; up to 12 boxes in one sentence; a box is on
+for about 15% of the speaking time (estimated). Since plain talk the guesses fell from 1.6 to 0.4 a sentence
+(the topics differ too). In frames of one sentence: boxes that appear and go with nothing joining them, two of
+nine in the wrong place (the b of the formula sent to the arrow named b), a box round a diagonal arrow covering
+two others, and nothing pointed at while the voice said the words that carried the meaning. 3Blue1Brown has no
+pointer either (the mined films highlight with `Indicate`, `FlashAround`, rectangles, dimming): his emphasis is
+drawn and hand-timed.
+
+**Research.** Specific pointing by an on-screen agent improved learning and looking (Li et al. 2019); a
+teacher's cursor made a lecture easier to follow without a measured gain in learning (Emhardt et al. 2022;
+Wagner et al. 2023); how closely the eyes kept to a laser pointer predicted quiz scores in a small study (Sauter
+et al. 2022, read); gesturing to the equations, which students already took in, cost learning (Yeo et al.
+2017); teachers point most when linking two representations (Alibali et al. 2014); a gesture has a stroke on
+the word and a hold while the talk goes on; a pointer others must read needs a fading trace (Gutwin & Penner
+2002), the form whiteboard laser tools have converged on. No study of a pointer in a narrated animation without
+an instructor was found.
+
+**Proposed, waiting for the user's yes.** One pointer that belongs to the voice: a dot with a short fading tail
+that arrives on its word, stays while the thing is talked about, moves in the thing's shape and goes from one
+thing to another. Three steps, each judged before the next: the existing pointers drawn that way (no change to
+the language, no axiom bent, `indicate` stays the ring); "from this to that" and stretches added to the
+language; a habit and an example in the prompt. `reports/Pointing audit 2026-11-28.md`; a drawn still of the
+idea in `.tutor_cache/app/pointing-sketch.png`.
+
+**Cost.** One small fetch agent (three papers, one read); the counting ran on the engine as it stands, nothing
+rebuilt, the tutor not restarted.
