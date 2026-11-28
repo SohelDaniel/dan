@@ -6,7 +6,9 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-27 (the tutor as an app: one window with the stage in it, courses whose chats share files and a map,
+Last updated: 2026-11-28 (the user's first day with the app: typing lagged, fixed, 62 ms to 1 ms a round trip; and the
+lesson "didn't talk like a normal person": audited and researched, nothing changed, `reports/Plain talk audit
+2026-11-28.md`). Before that, 2026-11-27 (the tutor as an app: one window with the stage in it, courses whose chats share files and a map,
 the map given with every question, lessons planned whole and played in parts; branch `tutor-app`, plan and what is
 left in `docs/plan-app-courses.md`. The same day, before it: the research behind it, `reports/Teaching method audit
 2026-11-27.md`); before: 2026-11-23 (the HTTP tool server answers an unknown session with 404 and is kept running by launchd; before: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
@@ -261,6 +263,12 @@ code, no stubs left behind.
   path and the installing terminal's `PATH`. If `node` or `claude` move, or the repo does, `tutor app install`
   again. `GLFW` is inside raylib with hidden symbols: `shell.mm` reaches the window through `GetWindowHandle()`
   and tells GLFW about a moved view by calling its delegate's `windowDidResize:`.
+- **The app's main thread must never sleep.** A web view needs it for every key and every repaint: sleeping
+  between frames of the stage made typing lag (62 ms a round trip; 1 ms once the pause is spent in `shellWait`,
+  which keeps dispatching events). The app paces its own frames (`SetTargetFPS(0)`, `frameGap`). The self-test
+  is `pump.txt` in a `TUTOR_APP_SHOT` folder: "median worst" in ms; a few ms is healthy.
+- **A sleeping display gives no window** (`IsWindowReady` false): the app says so and exits. `caffeinate -u -d`
+  before any run that opens one.
 - **A word from the learner while the tutor talks is an interruption** (the model is told what was heard, and
   starts the part over). Continue is hidden until the stage is idle (`speaking` in `/api/info`).
 - **Make skips rebuilds after `git stash`/`pop`** (same-second mtimes). Use `make -B` or `touch` the sources.
@@ -417,6 +425,18 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
+- **The lesson does not talk like a person** (the user, after a day with the app, 2026-11-28; audited, nothing
+  changed; `reports/Plain talk audit 2026-11-28.md`). On their real lesson, against the 3Blue1Brown Bayes video
+  counted the same way: equations or symbols read aloud in 44% of sentences (the video: 1%), the first in
+  sentence 2 (the video: 77), "you/we/I" 1.4 per 100 words (3.9), 16 technical words in 1,160 (8 in 2,650),
+  4 pictures in 4 parts; the lesson's one question was never said as such, the plan never said, and the name
+  the learner asked about first said in sentence 58 of 59. Causes found in what we built: the prompt rewards
+  reading formulas aloud (so the voice writes them), the sample map is formal, the profile's symbols became the
+  lesson's vocabulary, `level: some` has no register, "names after use" has no exception for the name the
+  learner brought. What to try is in the report's section 4 (say the frame out loud; words first and the stage
+  carries the algebra; parts as a ladder from the simplest whole case; a register for every level; one picture;
+  the frame shown in the app), with a way to count it (a `talk:` report per answer). **Wait for the user's yes;
+  habits and an example, not strict rules.**
 - **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; the user has
   not used it yet). `docs/plan-app-courses.md` has the phases; of phase 6, every past answer can be replayed by
   itself ("again" in the transcript, `/api/replay-turn` with `turn`), and what is open is a picture of each

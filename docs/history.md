@@ -1015,3 +1015,25 @@ part started over: Continue now waits for the stage to be idle.
 **Not verified.** No click or key has been tried in the real window; nobody has heard the lesson; a course has
 not been planned from real files; the app has not been used under the user's tiling window manager beyond
 opening. Kept lessons (a frame, a replay and a video per answer) are not built.
+
+## 2026-11-28: a day with the app: typing lagged, and the lesson did not talk like a person
+
+**Asked.** After trying the app: better, but the line to type on is laggy; and the lesson, though a puzzle, never
+said in simple words what the one question was, was "extremely formal", and should simplify first and then build
+layers on that. "Do some research, audit, and tell me what you think."
+
+**The lag: found, fixed, measured.** The app's main thread slept between frames of the stage, and the web view
+needs that thread for every key and repaint. A self-test (twenty round trips from the page to the window's code
+and back) gave 62 ms median, 96 worst. The pause is now spent serving the window (`shellWait`); the same test:
+1 ms median, 3 worst on the scratch build, 8 on the installed app. Not confirmed by typing in the real window.
+
+**The lesson: audited, nothing changed.** The user's real lesson (four parts, 59 sentences, 1,160 words) against
+the narration of 3Blue1Brown's Bayes video, counted the same way: symbols or equations read aloud in 44% of
+sentences against 1%, the first in sentence 2 against 77; "you/we/I" 1.4 per 100 words against 3.9; 16 technical
+words against 8 in more than twice the words; four pictures in four parts. The lesson's question was never said
+as the question of the whole lesson, the plan was never said, and the name the learner asked about came in
+sentence 58 of 59. Seven causes were found in our own prompt and features, the first being that we reward
+reading formulas aloud. Research read: conversational style (d = 0.30 retention, 0.54 transfer), words before
+symbols and the expert blind spot, formalisms first, the transient information effect, jargon that definitions
+do not repair, the simplifying conditions method. `reports/Plain talk audit 2026-11-28.md` has it with sources
+and seven things to try; they wait for the user.
