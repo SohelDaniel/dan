@@ -14,7 +14,7 @@
 // Memory, three layers:
 //   sessions/<id>/messages.jsonl   the transcript (the page reloads it; survives restarts)
 //   sessions/<id>/session.json     Claude's session id, so the conversation resumes with context
-//   memory/learner.md              what Claude knows about the learner across chats
+//   memory/learner.md              how Claude has learned to teach this learner, kept across chats
 //
 // Settings chosen in the browser (model, thinking, voice, speed) are kept in chat/settings.json; flags win.
 import http from 'node:http';

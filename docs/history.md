@@ -1324,3 +1324,22 @@ first; what had been read out of a program installed on this Mac was removed fro
 commits were rewritten before they were ever public).
 
 **Not tried.** A second machine; a fresh `npm install`; Intel; an older macOS.
+
+## 2026-11-29, later: "how does he know about that?"
+
+**Asked.** A fresh chat on orthogonality said "You've met this sum: it's the dot product, the same multiply-and-add
+your neurons do with inputs and weights." The user had not mentioned neural networks in that chat.
+
+**Found.** The note that goes with every question held "is building a neural network by hand", written by the
+tutor from eleven of the user's own questions between 19 and 24 October. The plan of the lesson says "bridge to
+their neurons". The prompt asked for it: "in a fresh chat … go by their background in `<memory>`". Yesterday's
+fix stopped past lessons leaking through the note and left the learner's background in it.
+
+**Changed.** The prompt: the note is how to teach this learner and nothing about their life or knowledge; in a
+fresh chat the tutor knows nothing of what they have studied or built; never "you've met this" or "your"
+anything of theirs outside this chat or a course's map. `.tutor_cache/prompt.md.backup-2026-11-29-profile` is the
+prompt before.
+
+**Checked.** The same question in a scratch copy, twice (opus/high): with the note as it is, and with its three
+personal lines taken out. Neither lesson mentions neurons, networks, code or anything the learner is said to
+know. One run each. The user's own note is untouched: whether to remove the three lines is asked.

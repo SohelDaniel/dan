@@ -139,7 +139,7 @@ tutor write           # the Dan playground: an editor beside the stage
 - No sound: there is no key in `.inworld_key`, or voice is off in Settings.
 - Anything else: `./bin/tutor log` shows what the tutor is doing.
 
-**Your chats stay on your Mac.** Chats, courses, what the tutor has learned about you and your settings live in
+**Your chats stay on your Mac.** Chats, courses, the tutor's note on how you like to be taught and your settings live in
 the `chat/` folder, are ignored by git, and go nowhere except to Claude (your questions) and Inworld (the
 sentences to speak).
 

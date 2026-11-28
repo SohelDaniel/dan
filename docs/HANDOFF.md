@@ -6,7 +6,9 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-29 (everything is on GitHub and `main` there is the current tutor: a friend clones, builds and
+Last updated: 2026-11-29, later (a fresh chat told the user "you've met this sum … your neurons": the profile held
+that they are building a neural network, and the prompt said to go by their background; the profile is now only
+how to teach them, and the tutor is told it knows nothing of what they have studied or built). Before it (everything is on GitHub and `main` there is the current tutor: a friend clones, builds and
 runs it from the README's "Getting started"; `tutor check` says what a Mac still needs; a Mac without Claude Code is
 told so instead of the server dying). Before it, small hours (the tutor is taught to point as it talks, on trial: a habit in the prompt, the
 worked example and the toolbox's first move, and a pile or a group can now be pointed at by its name; on two real
@@ -320,12 +322,18 @@ code, no stubs left behind.
   is `pump.txt` in a `TUTOR_APP_SHOT` folder: "median worst" in ms; a few ms is healthy.
 - **A sleeping display gives no window** (`IsWindowReady` false): the app says so and exits. `caffeinate -u -d`
   before any run that opens one.
-- **A fresh chat must not remember lessons.** The learner profile (`chat/memory/learner.md`) goes to Claude with
-  every question in every chat, so anything in it is "known" everywhere: when it held notes on past lessons, a
-  new chat said "we did this last time". The prompt's Memory section now keeps the profile to who the learner is
-  (how they learn, what they study, their level) and tells the tutor never to say "last time" or "as we saw"
-  outside this chat's own messages or a course's map; what was covered belongs in a map. The user's profile from
-  before is beside it (`learner.before-2026-11-28.md`).
+- **A fresh chat knows how to teach the learner, and nothing else about them.** The note in
+  `chat/memory/learner.md` goes to Claude with every question in every chat, so anything in it is "known"
+  everywhere. Twice it leaked: first past lessons ("we did this last time", 2026-11-28), then the learner's
+  background: it held "is building a neural network by hand" (from their own questions a month before), the
+  prompt said "in a fresh chat … go by their background in `<memory>`", and a lesson on orthogonality said "You've
+  met this sum … the same multiply-and-add your neurons do" (2026-11-29; the user: "how the fuck does he know
+  about that? He should not know anything"). The prompt's Memory section now keeps the note to how to teach
+  (how to talk, which pictures work, how much reminding, what has not worked), says nothing about their life or
+  knowledge goes in, and that the tutor never says "last time", "you've met this" or "your" anything of theirs
+  outside this chat's own messages or a course's map; a comparison is offered as a comparison. What was covered
+  belongs in a map. Do not put "background" back to make lessons more personal. The user's note from before the
+  first fix is beside it (`learner.before-2026-11-28.md`).
 - **Text a python block computes is written into the scene as the line needs it** (`chat/compute.mjs`,
   `substitute`): bare (`label={sim.note}`) it is quoted, inside quotes that are already there
   (`label="{sim.note}"`, `tex="{sim.sum} per game"`) it goes in as it is. It used to be quoted in both places:
@@ -598,6 +606,12 @@ Next candidates, roughly by value:
   be written while the current one is spoken, checked and repaired before it is shown, and played at once on
   Continue, at the price of a discarded part when the learner says something else instead (the weekly limit) and
   of a part that cannot answer the learner's guess. Propose (b) with its design before building.
+- **Three lines of the user's own note still say who they are** (2026-11-29): "Computer science student; … building
+  a neural network by hand", "Taking university courses in …", "Interested in how their own tutor is built". The
+  file is the user's: asked whether to take them out, not done. With the new prompt the same question, asked
+  twice in a scratch copy (once with the note as it is, once without those lines), mentioned nothing of the
+  learner's past either time; the tutor is also told to drop such lines when it next rewrites the note. One run
+  each. Not pushed: this change is one commit ahead of GitHub.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say
