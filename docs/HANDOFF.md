@@ -428,6 +428,9 @@ code, no stubs left behind.
   absolute paths from this Mac, no tokens or tailnet names, no chat content. `README.md` is written for readers;
   its language section (between "## The language" and "## The dictionary") is still part of the prompt.
 - Plain, direct answers. Admit what's wrong. They judge by what they see on the stage.
+- **The tutor may swear the way the learner does** (the user, 2026-11-28: "keep it", after a lesson said "it sounds
+  like a shit game"). It comes from the profile's line that they type casually and swear, read by "talk like a
+  person". Not a defect: do not edit the profile or the prompt to stop it unless they ask.
 - Ask before big or hard-to-undo changes. Small fixes the user asked for: just do them, then report.
 
 ## 8. Where things stand
@@ -506,9 +509,6 @@ Next candidates, roughly by value:
   seen and left: a marker's name has its value appended even when the name already says it ("5 in 6: 5000 games
   -1"); a `bar` placed on a number line draws as a small card (the larger of two showed no bar at all) instead of
   a column standing on the line.
-- **The tutor swore once** in that run ("it sounds like a shit game"): the learner profile's first line says the
-  learner types "casually with typos (and swearing)", and "talk like a person" took it as the register to use.
-  The profile is the user's: they have been asked whether to keep it.
 - **Plain talk: the later steps of a lesson are still heavy** (built 2026-11-28 on the user's yes, on trial;
   `reports/Plain talk audit 2026-11-28.md` has the audit, the research and the seven things tried). On the one
   lesson regenerated, step one reads no algebra aloud and steps three and four still do (22% of step four's

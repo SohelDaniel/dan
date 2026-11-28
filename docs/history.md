@@ -1149,3 +1149,6 @@ other topics.
 "expectation 0.01"), the defect left open an hour earlier: fixed, a name now drops a row beside a close
 neighbour; test fails on the old engine; the lesson's layout 96.7 -> 100. And the tutor said "a shit game": the
 profile's first line mentions that the learner swears, and the plain register took it up. Asked the user.
+
+**The swearing: kept.** Asked whether the tutor should stop, the user said "keep it". Recorded under the user's
+rules in the handoff; the profile and the prompt are unchanged.
