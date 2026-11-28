@@ -6,7 +6,9 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-28, past midnight (the pointer, second build: the user's first lesson with it was "completely
+Last updated: 2026-11-29, small hours (the tutor is taught to point as it talks, on trial: a habit in the prompt, the
+worked example and the toolbox's first move, and a pile or a group can now be pointed at by its name; on two real
+questions the sentences it points in went from 13% and 19% to 38% and 47%). Before it, past midnight (the pointer, second build: the user's first lesson with it was "completely
 off"; it now goes only where the voice plainly is: a grid by its cells, a guess only into a thing that is new or
 being read aloud, and it lets go a moment after its sentence; `markup/finger.cpp`; the audit, the research and
 both builds are in `reports/Pointing audit 2026-11-28.md`).
@@ -188,7 +190,7 @@ engine stays the only author of pixels.
 | `chat/courses.mjs`, `chat/course-prompt.md` | courses: the store (`chat/courses/<id>/`: `course.json`, `map.md`, `files/`, `files.json`), `parseMap` (the question and the parts with their state, for the interface), course files a question names, what a turn is given (`courseContext`), and planning a course from its files in one call |
 | `chat/theme.mjs` | the interface's colours: the desktop's theme when it has one (`~/.config/desktop-rice`), else the stage's own |
 | `chat/icons/` | the interface's icons: Lucide (ISC, its `LICENSE` beside them), one SVG each, put into the page by the server (`"__ICONS__"` in index.html; `ic(name)` draws one). A new icon is a new file there, never a drawn shape or an emoji |
-| `tools/eval/talk.mjs`, `tests/talk.mjs` | how a lesson talks, counted from its spoken sentences: the share that read symbols or an equation aloud and where the first one is, "you/we/I" and contractions per 100 words, questions |
+| `tools/eval/talk.mjs`, `tests/talk.mjs` | how a lesson talks, counted from its spoken sentences: the share that read symbols or an equation aloud and where the first one is, "you/we/I" and contractions per 100 words, questions; for a scene also how much it points as it talks (`pointStats`: sentences with a pointer the tutor wrote, pointers at a part, "this" and "here" said with no pointer) |
 | `app/shell.mm`, `app/shell.h` | the app's window: the web view, the stage's view over the page's canvas element (the page says where through a script message), an Edit menu (a web view copies and pastes only through one), file and confirm panels, and the server started as a child with its pipes on the stage's stdin, stdout and stderr |
 | `app/install.sh`, `app/Info.plist`, `app/make-icon.swift` | `Tutor.app`: built around the engine, signed for this Mac, its icon drawn by a script; `refresh` after a rebuild, `uninstall` |
 | `chat/system-prompt.mjs` | builds the system prompt (shared with the eval): `chat/prompt.md` + README's language section + `chat/examples/` + `chat/toolbox.md` |
@@ -244,7 +246,8 @@ voice would otherwise talk over an empty stage ("every layer does exactly this .
 The pointer (`markup/finger.cpp`; the user's rule, 2026-11-28: "it cannot just be a static box, because it leaves
 the eyes open"). One dot with a short tail. What sends it: `[id]`, `{expr}`, `indicate`, a `send` landing; one
 thing that arrives or changes on a cued word (for an array, the cells a re-mark changed: `cellsChanged`; a
-slider does not, and a crowd of things on one cue makes it let go); and a guess (pointing ahead), but only when
+slider does not, and a crowd of things on one cue makes it let go); a group by its name and all the things of
+one category by the category (`[game]`: `manyBox`, the pointer's alone to show, no pulse); and a guess (pointing ahead), but only when
 the voice is plainly on the thing: it is new with the sentence (`fresh_`, in the shadow), or is being read aloud,
 or already has the pointer in this sentence (`inPassing`). A name said in passing gets a quiet line under it and
 the pointer does not move. The script writes nothing new. It sets off `kLead` (0.32 s) before its word, from the
@@ -391,6 +394,13 @@ code, no stubs left behind.
   outline needs its line in `fingerPath`, or it is gone round by its box. A loop must clear its box: with 8 px of
   room a corner rounder than 27 px cuts the box's own corner (`roundLoop`). A thing brought on a cue has no place
   until the next layout, so `pointTo` keeps it as wanted for half a second and goes when it has one.
+- **A formula part a sentence points at is a part** (`[f[win]]` with `\textcolor{win}{…}` in the formula): it was
+  linted `tex:` as an unknown colour and failed the check of every answer that pointed into a formula. `--check`
+  still prints that lint on stderr from the engine that re-reads the readback (a scene has no sentences); the chat
+  server reads only the indented list on stdout, so the tutor is not told.
+- **What is new with a sentence is kept by the cell** (`noteFresh`): a re-mark that recolours or refills cells of
+  an array makes those cells new, not the array, and "already has the pointer" means that very reference. "Those
+  two are home, so X is two" took the pointer to the cell holding a 2 until both were so.
 - **A guess keeps to the thing the voice is on** (`pointNear_`, `nearest` in binding.cpp): of several things that
   show the number or letter said, the one the last pointer was on (the script's or a guess), so reading a formula
   "b" is that formula's b and not the arrow named b. It lives in the shadow engine, across sentences, and is
@@ -538,27 +548,36 @@ Done and measured (details in `docs/history.md`):
   from recordings with the voice, the shuffle lesson went from wrong or stale in about 8 of 16 sentences to none
   seen (40 frames), with the pointer there in 10 sentences and away in 6; two earlier lessons read the same way
   showed one wrong guess. Of 584 guesses over 27 real answers, 171 are now said in passing and move nothing.
+- Pointing as it talks (2026-11-29, on trial): the prompt's "Point as you talk: your finger is free", the worked
+  example and the toolbox's first move; `[name]` may be a group or a category. Counted with `tools/eval/talk.mjs`
+  (`pointStats`): in 27 real answers before, the tutor wrote a pointer in 21% of sentences and never at a cell or
+  a part, and said "this/these/those/here" in 55 sentences, 39 of them with no pointer. Two real questions after,
+  one run each (opus/high, the user's profile): the shuffle question 13% -> 38% of sentences, 38% of those at a
+  part, 296 words against 305; expectation 19% -> 47%, 183 words against 172. One run each: the direction is
+  clear, the size is not. `.tutor_cache/prompt.md.backup-2026-11-29-finger` is the prompt before it.
 
 The newest working session's notes are the last entry of `docs/history.md`.
 
 ## 9. Open
 
 Next candidates, roughly by value:
-- **The pointer, second build: for the user's eye** (2026-11-28, past midnight, on "Yes, go ahead"; report
-  section 9). It is right where it is and away more often: in the user's shuffle lesson it is on a thing in 10
-  of 16 sentences. Before and after of that lesson, with the voice: `.tutor_cache/app/pointer-shuffle-before.mp4`
-  and `-after.mp4`. What is next, in order: (1) the user's verdict; (2) the tutor's habit, a worked example and
-  not a rule: point as you talk (`[M[1][0]]one`, `[pile]`), since only the tutor knows that "the pile" is what
-  it means, and "this" and "here" are good words with the pointer on the thing; (3) "from this to that" and a
-  stretch of a curve in the language, the markup shown first; (4) a guess from a thing's name. To tune by eye,
-  in the head of finger.cpp: the lead (0.32 s), the stay after a sentence (1 s), the quick and slow laps, the
-  tail, the dot's size. Known and left: a guess that is read aloud can still land on the wrong one of two equal
-  numbers when the right one is still being written ("six, zero" to the 0 of the line above); after a staggered
-  `indicate a[0:4]` it rests on the last cell, not on the span; a `send` is not followed in flight; an annotation
-  (`brace`, `enclose`) arriving on a word does not take it; the first sentence's words may come before the
-  voice's times are known, and then it leaves on the word instead of before it; a formula still moving to its
-  new place is underlined where it is going. Seen in recordings, not from this work: a long title on the empty
-  stage is cut off at both sides until the first thing arrives.
+- **The pointer and the pointing habit: on trial, for the user's eye** (2026-11-29; report sections 9 and 10).
+  The engine points only where the voice plainly is; the tutor is taught to point as it talks, and does: cells
+  (`[p[0]]One`), formula parts (`[rules[win]]six`), a pile by its category (`[game]five games`). Two new lessons
+  with the voice: `.tutor_cache/app/pointer-habit-shuffle.mp4` and `-expectation.mp4`; before and after of the
+  lesson that was "completely off": `pointer-shuffle-before.mp4`, `-after.mp4`. Nobody but the user can say
+  whether it is now easy to follow, and whether the dot is calm or busy. What is next, in order: (1) the user's
+  verdict; (2) "from this to that" in one gesture and a stretch of a curve, the markup shown first; (3) a guess
+  from a thing's name. To tune by eye, in the head of finger.cpp: the lead (0.32 s), the stay after a sentence
+  (1 s), the quick and slow laps, the tail, the dot's size. Seen in the two runs and left: with more pointers a
+  sentence can hop three or four times ("a one, another six, and a two"); a pile of dots that each carry a
+  label overlaps its names (`layout:` lints, an older weakness of labelled dots in one bin); the tutor still says
+  "this" once in each lesson with no pointer. Known and left in the engine: a guess that is read aloud can land
+  on the wrong one of two equal numbers when the right one is still being written; after a staggered `indicate
+  a[0:4]` it rests on the last cell, not on the span; a `send` is not followed in flight; an annotation arriving
+  on a word does not take it; the first sentence's words may come before the voice's times are known; a bin of a
+  number line ("the pile at zero") has no name to be pointed at by. Seen in recordings, not from this work: a
+  long title on the empty stage is cut off at both sides until the first thing arrives.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say

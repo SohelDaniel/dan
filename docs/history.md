@@ -1274,3 +1274,31 @@ round-cornered outline now, and with 8 px of room its corners are at most 24 px 
 **Left.** After a staggered `indicate` the pointer rests on the last cell, not on the span. The habit that makes
 the tutor point more is not written: without it the pointer is away in the sentences where the tutor names
 things only in words.
+
+## 2026-11-29: the tutor is taught to point as it talks (on trial)
+
+**Asked.** "Yes, do that": teach the tutor to point more itself, as a habit with an example.
+
+**Before.** `pointStats` in `tools/eval/talk.mjs` (new, with tests): over 27 real answers the tutor wrote a
+pointer in 21% of sentences, none at a cell or a formula part; "this/these/those/here" in 55 sentences, 39 with
+no pointer.
+
+**Written.** The prompt's "Point as you talk: your finger is free" (a habit with its reason), the worked example
+(`[weighing]these`, "[a]this weighing, [b]this one and [c]this one"), the toolbox's first move, a line in the
+README's language section. `.tutor_cache/prompt.md.backup-2026-11-29-finger` is the prompt before.
+
+**Engine, to make it possible.** `[name]` may be a group or a category: the pointer goes round all of them
+(`manyBox`). A formula part pointed at in a sentence is a part for the `tex:` lint. What a re-mark makes new is
+the cells it changed (`noteFresh`), and "already has the pointer" is that very reference.
+
+**Measured.** Two real questions in a scratch copy, one run each (opus/high, the user's profile): the shuffle
+question 13% -> 38% of sentences with a pointer the tutor wrote, 38% of them at a part, 296 words against 305;
+expectation 19% -> 47%, 183 words against 172. Recorded with the voice and read in frames: the pointer where it
+was sent, away in sentences said to the learner. Tests: 86 -> 89 engine cases, 5 more in tests/talk.mjs; golden
+99.6 / 97.3 over 53 scripts, no row changed; check 126; toolbox 32; the node suites pass; append the 4 known
+artefacts.
+
+**Found on the way.** The first run with the habit sent the pointer to the cell holding a 2 on "so X is two":
+the cue had recoloured two other cells of that array, which made the whole array "new", and the pointer being on
+the array made the guess "already there". The second run failed its check on `\textcolor{win}` used only to be
+pointed at. Both fixed, with tests.

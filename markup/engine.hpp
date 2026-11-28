@@ -412,6 +412,7 @@ private:
   // ...and those of them said in passing: the thing is neither new with the sentence nor being read aloud
   std::map<int, std::set<std::pair<size_t, std::string>>> autoQuiet_;
   std::set<std::string> fresh_;             // what has arrived or changed since the last sentence ended
+  void noteFresh(const Line &ln);           // ...a thing, or the cells of an array a re-mark changed ("p[3]")
   struct PointStats { int spoken = 0, onStage = 0, pointed = 0, added = 0; } pointStats_;
   void applyPointers();                     // live: the shadow's pointers onto Says that haven't started
   StageFacts sayFacts_;                     // at the start of the current sentence                    // run this sentence's cued lines that never got their cue
@@ -523,6 +524,8 @@ private:
   void pointTo(const std::string &ref, float within = 0, size_t atWord = SIZE_MAX); // send the pointer to a thing
   void leadFinger();                        // it sets off a moment before the next word that points
   bool inPassing(const std::string &target, size_t word); // a guess the voice is not plainly on: no pointer for it
+  bool isCategory(const std::string &name);               // some thing on the stage is of this category
+  bool manyBox(const std::string &ref, Rectangle &out);   // a group's parts, or a category's things: the box round them all
   std::string pointRef(const std::string &ref);           // where a reference is pointed at ("X" of "X = 1": the X)
   std::string cellsChanged(const std::string &id, const std::vector<std::string> &items, const std::vector<std::string> &colors);
   bool quietPoint_ = false;                 // the pointing being run is one said in passing

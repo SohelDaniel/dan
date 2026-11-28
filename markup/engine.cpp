@@ -216,6 +216,7 @@ void Engine::analyze(bool fresh) {
     cur = Prescan{};
   };
   std::set<std::string> defined, sayHooks, deferredHooks, parts; // parts: formula parts named by annotations (f[id])
+  std::set<std::string> categories; // a category can be pointed at: all its things, as one ("these games")
   std::vector<std::pair<int, std::string>> pointed; // [id] in Say lines
   // a curve, a field or a world shape needs a plot (axes, plane, space) to be drawn on; on any other schema it would
   // be in the readback and not on stage (axioms 3 and 6)
@@ -237,6 +238,7 @@ void Engine::analyze(bool fresh) {
     switch (ln.verb) {
     case Verb::MARK:
       defined.insert(ln.id);
+      if (!ln.category.empty()) categories.insert(ln.category);
       if (!ln.kind.empty()) kindOf[ln.id] = ln.kind;
       else if (!kindOf.count(ln.id)) kindOf[ln.id] = findProp(ln.props, "fn") ? "fn" : findProp(ln.props, "xt") ? "path" : "";
       for (const char *k : {"on", "in", "over"})
@@ -298,7 +300,13 @@ void Engine::analyze(bool fresh) {
       for (auto &w : ln.words) for (auto &h : w.hooks) if (h.rfind("@pt:", 0) != 0) sayHooks.insert(h);
       for (auto &w : ln.words)
         for (auto &h : w.hooks)
-          if (h.rfind("@pt:", 0) == 0) pointed.push_back({ln.lineNo, h.substr(4)});
+          if (h.rfind("@pt:", 0) == 0) {
+            pointed.push_back({ln.lineNo, h.substr(4)});
+            // a formula part a sentence points at ([f[win]]) is a part, like one `indicate` names: it was linted as
+            // an unknown colour, and the check failed on every answer that pointed into a formula
+            if (size_t b = h.find('[', 4); b != std::string::npos && h.find(':', b) == std::string::npos)
+              parts.insert(h.substr(b + 1, h.find(']', b) - b - 1));
+          }
       for (auto &h : ln.trailingHooks) sayHooks.insert(h);
       break;
     case Verb::SCENE: closeScene(); break;
@@ -332,7 +340,7 @@ void Engine::analyze(bool fresh) {
            st.hook + "| (line " + std::to_string(script_.steps[next].main.lineNo) + "): it fires there; put it after that line");
   }
   for (auto &[line, id] : pointed)
-    if (!defined.count(baseId(id))) warn("say: line " + std::to_string(line) + " points at [" + id + "], which is never marked");
+    if (!defined.count(baseId(id)) && !categories.count(id)) warn("say: line " + std::to_string(line) + " points at [" + id + "], which is never marked");
   eachLine(script_, [&](const Line &ln) {
     auto need = [&](const std::string &id, const char *what) {
       if (!id.empty() && id != "none" && !defined.count(baseId(id)))
@@ -345,7 +353,7 @@ void Engine::analyze(bool fresh) {
         if (findProp(ln.props, k))
           warn("layout: '" + ln.id + "' " + k + "= is ignored: position comes from structure (links make a flow, "
                "groups make lanes, order is order)");
-    if (ln.verb == Verb::INDICATE) need(ln.id, "indicate");
+    if (ln.verb == Verb::INDICATE && !categories.count(ln.id)) need(ln.id, "indicate");
     if (ln.verb == Verb::SEND) { need(ln.a, "send"); need(ln.b, "send"); if (!ln.id.empty()) need(ln.id, "send via"); }
     if (ln.verb == Verb::LINK) { need(ln.a, "link"); need(ln.b, "link"); }
     if (ln.verb == Verb::LINK && !ln.writtenAs.empty()) // read as a link: say the one way to write it
@@ -1080,8 +1088,27 @@ void Engine::execStep(size_t idx) {
   for (auto &w : s.withs) execLine(w);
 }
 
+// What a line makes new for the sentence it belongs to. A re-mark that only recolours or refills cells of an array
+// makes those cells new, not the array: "so X is two", said as two cells turn teal, is not the cell that holds a 2.
+void Engine::noteFresh(const Line &ln) {
+  Mark *m = ln.verb == Verb::MARK ? mark(ln.id) : nullptr;
+  const Value *items = findProp(ln.props, "items"), *colors = findProp(ln.props, "colors");
+  if (!m || effectiveKind(*m) != "array" || !(items || colors)) {
+    fresh_.insert(baseId(ln.id));
+    return;
+  }
+  auto differs = [&](const Value *now, const char *key, size_t c) {
+    const Value *was = findProp(m->props, key);
+    auto at = [&](const Value *v) { return v && v->type == Value::LIST && c < v->list.size() && v->list[c] != "-" ? v->list[c] : std::string(); };
+    return now && at(now) != at(was);
+  };
+  const Value *all = items ? items : findProp(m->props, "items");
+  for (size_t c = 0; all && all->type == Value::LIST && c < all->list.size(); c++)
+    if (differs(items, "items", c) || differs(colors, "colors", c)) fresh_.insert(ln.id + "[" + std::to_string(c) + "]");
+}
+
 void Engine::execLine(const Line &ln) {
-  if (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) fresh_.insert(baseId(ln.id));
+  if (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) noteFresh(ln);
   if (opt_.verbose) std::fprintf(stderr, "[%6.2fs] line %d: %s\n", clock_, ln.lineNo, ln.raw.c_str());
   // a line that changes the picture once the talk has begun: the next sentence waits for it to land (update)
   if (anySay_ && (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::GROUP || ln.verb == Verb::MORPH ||
@@ -1105,6 +1132,10 @@ void Engine::execLine(const Line &ln) {
                            : "the voice is about " + focus_ + " -> focus: it stays lit, the rest dims (axiom 5)");
     break;
   case Verb::INDICATE: { // a target that isn't on stage yet gets up to 2 s to appear (lines arrive in beats)
+    if (!find(baseId(ln.id)) && isCategory(ln.id)) { // all the things of one category, as one: the pointer's alone to show
+      if (!quietPoint_) pointTo(ln.id);
+      break;
+    }
     auto targets = staggerTargets(ln.id, ln.stagger);
     for (size_t k = 0; k < targets.size(); k++) {
       Active a;
@@ -1522,7 +1553,7 @@ void Engine::startSay(const Line &ln) {
           // The voice is on a thing it names when the thing is new with this sentence, or is being read aloud.
           // A name said in passing ("so X changes every shuffle", over a formula that has stood there) is not
           // where the voice is: it took the pointer to the formula and kept it there while the picture went on.
-          bool passing = !reading[i] && !fresh_.count(baseId(holder));
+          bool passing = !reading[i] && !fresh_.count(baseId(holder)) && !fresh_.count(holder);
           if (passing) autoQuiet_[ln.uid].insert({i, holder});
           if (std::getenv("TUTOR_DUMP_POINT"))
             std::fprintf(stderr, "point: line %d \"%s\" -> %s%s\n", ln.lineNo, sw.text.c_str(), holder.c_str(), passing ? " (in passing)" : "");

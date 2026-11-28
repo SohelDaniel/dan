@@ -414,6 +414,40 @@ changed) fail on the first build and pass on the second; 86 engine cases in all;
 **What it costs.** The pointer is right and there less often. Being there more is the tutor's to do by pointing,
 since only it knows that "the pile" is what it means: the habit and a worked example are the next step.
 
+## 10. The tutor is taught to point (2026-11-29, on trial)
+
+The second build made the pointer right and away more often: the engine no longer guesses, so where the tutor
+names a thing only in words there is nothing. Only the tutor knows that "the pile" is what it means.
+
+**Before, counted** (`tools/eval/talk.mjs`, `pointStats`; 27 real answers, 576 sentences): the tutor wrote a
+pointer in 21% of its sentences, never at a cell or a part of a formula, and said "this", "these", "those" or
+"here" in 55 sentences, 39 of them with no pointer in the sentence.
+
+**What was written.** One habit in the prompt, with its reason and no rule ("Point as you talk: your finger is
+free": on the word that means the thing, on the part and not the whole, two in a sentence for "this goes with
+that", and the plain pointing words once the finger is there; a sentence said to the learner needs none). The
+worked example now does it, and the toolbox's first move shows a cell and "this one".
+
+**What the engine had to allow.** A pile had no name to be pointed at by: `[name]` may now be a group, or a
+category (all the dots marked `dot game` are `[game]`), and the pointer goes round them all. A formula part a
+sentence points at was linted as an unknown colour, which failed the check of every answer that did it. And what
+is new with a sentence is now kept by the cell: "so X is two", said as two cells turn teal, went to the cell
+holding a 2.
+
+**After, two real questions, one run each** (opus/high, the user's profile, in a scratch copy):
+
+| | sentences with a pointer the tutor wrote | of those, at a cell or part | "this…" with no pointer | words |
+|---|---|---|---|---|
+| shuffle 1 to 8, the lesson the user got | 13% | 0% | 4 of 6 | 305 |
+| the same question, with the habit | 38% | 38% | 1 of 3 | 296 |
+| expectation, the lesson the user got | 19% | 0% | 1 of 1 | 172 |
+| the same question, with the habit | 47% | 14% | 1 of 2 | 183 |
+
+Both were recorded with the voice and read in frames: the pointer was where the tutor sent it (a cell on "one is
+in spot one", the formula's half on "a six pays you four", round the five dots on "five games"), and away in the
+sentences said to the learner. One run each, on the two questions the habit was written after: the direction is
+clear, the size is not, and nothing is known about other topics.
+
 ## Sources
 
 - Li, Wang, Mayer & Liu (2019), Getting the point: which kinds of gestures by pedagogical agents improve

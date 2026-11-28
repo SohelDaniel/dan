@@ -1615,6 +1615,37 @@ TEST_CASE("a name said in passing does not take the pointer; one said of a thing
   CHECK(marked); // the name still gets its quiet line
 }
 
+TEST_CASE("a formula part a sentence points at is a part: it is not linted as an unknown colour") {
+  // the tutor writes \\textcolor{win}{...} so that [rules[win]] can point at it; the check failed on "neither a thing
+  // on stage, a part an annotation points at, nor a color name"
+  Engine e(instant());
+  played(e, "mark rules tex tex=\"\\textcolor{win}{a + b} + \\textcolor{lose}{c}\"\n"
+            "Say: \"The [rules[win]]first two win, and [rules[lose]]the last one loses.\"\n");
+  CHECK(!hasLint(e, "textcolor{win}"));
+  CHECK(!hasLint(e, "textcolor{lose}"));
+  Engine bad(instant());
+  played(bad, "mark rules tex tex=\"\\textcolor{nowhere}{a + b}\"\nSay: \"Nothing points at it.\"\n");
+  CHECK(hasLint(bad, "textcolor{nowhere}")); // a part nobody points at is still a slip
+}
+
+TEST_CASE("cells a word recolours are new, the array is not: a count said then is not the cell that holds that number") {
+  initFonts();
+  // from the first lesson written with the pointing habit: "Those two are home, so X is two" sent the pointer to the
+  // cell holding a 2, because the cue had just recoloured two other cells of that array
+  Engine e(live());
+  REQUIRE(e.loadText("mark p array items=[1,3,2,4,6,5,8,7] label=\"number that landed there\"\n"
+                     "Say: \"Here is [p]the ordering they give us, all eight of its numbers in a row.\"\n"
+                     "Say: \"The first and the fourth are |fix|home in it, and so the count we are after is two.\"\n"
+                     "@fix mark p colors=[teal,-,-,teal,-,-,-,-]\n"));
+  REQUIRE(until(e, "The first and", 0.1f));
+  bool onTheTwo = false;
+  for (int i = 0; i < 60 * 30 && !e.sayingNow().empty(); i++) {
+    e.update(1.f / 60);
+    if (e.pointerOn() == "p[2]") onTheTwo = true;
+  }
+  CHECK(!onTheTwo);
+}
+
 TEST_CASE("the pointer lets go a moment after the sentence it was sent in, though the same spoken block goes on") {
   initFonts();
   Engine e(live());
@@ -1639,6 +1670,38 @@ TEST_CASE("when a crowd of new things arrives elsewhere, the pointer lets go of 
   for (int i = 0; i < 60 * 10 && e.pointerOn() == "a"; i++) e.update(1.f / 60);
   CHECK(e.pointerOn().empty());
   CHECK(!e.sayingNow().empty()); // the sentence is not over: it was the crowd that took the voice away
+}
+
+TEST_CASE("a pile is pointed at by the name its things share, and a group by its own: the pointer goes round them all") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("schema numberline prop=won range=[-2,5] bin=1\nmark g1 dot game won=-1 label=\"\"\n"
+                     "mark g2 dot game won=-1 label=\"\"\nmark g3 dot game won=4 label=\"\"\n"
+                     "Say: \"Here are [game]these games, each one a dot on the line, and we look at them for a good while.\"\n"));
+  REQUIRE(untilPointerOn(e, "game")); // "these games" had nothing to be pointed at by: the pointer stayed away
+  run(e, 0.8f);
+  std::vector<Vector2> path;
+  bool loop = false;
+  REQUIRE(e.fingerPath("game", path, loop));
+  CHECK(loop);
+  Rectangle first, last;
+  REQUIRE(e.refBox("g1", first));
+  REQUIRE(e.refBox("g3", last));
+  float left = 1e9f, right = -1e9f;
+  for (auto &p : path) {
+    left = std::min(left, p.x);
+    right = std::max(right, p.x);
+    CHECK((apartFrom(p, first) > 0 && apartFrom(p, last) > 0));
+  }
+  CHECK(left < first.x);
+  CHECK(right > last.x + last.width);
+  Engine g(instant());
+  played(g, "mark a box label=\"one\"\nmark b box label=\"two\"\nmark c box label=\"apart\"\ngroup pair part-of=[a,b] label=\"a pair\"\n");
+  REQUIRE(g.fingerPath("pair", path, loop));
+  Rectangle a, b;
+  REQUIRE(g.refBox("a", a));
+  REQUIRE(g.refBox("b", b));
+  for (auto &p : path) CHECK((apartFrom(p, a) > 0 && apartFrom(p, b) > 0));
 }
 
 TEST_CASE("a guess keeps to the thing the voice is on: reading a formula, b is the formula's b") {

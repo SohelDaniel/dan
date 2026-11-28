@@ -4,12 +4,13 @@ Compose these: a scene is several of them working together, in your own topic's 
 complete move (every part of it, not half), on a throwaway example. Don't copy the example; use the move.
 
 ### Point at what you name
-Use whenever a sentence names something on stage: the eye goes where the voice is.
-Tools: `[id]` glued to the word; `{id}` speaks a value off the stage and points at its thing; `indicate` for a whole
-thing between words.
+Use whenever a sentence is about something on stage: the pointer is your finger, and the eye goes where it is.
+Tools: `[id]` glued to the word, on the part you mean (a cell `[a[1]]`, a column `[M[:][2]]`, a pile by the
+category its things share, a group); two in one sentence for "this goes with that"; with the finger there, "this
+one" and "here" are good words; `{id}` speaks a value off the stage and points at its thing; `indicate` between words.
 ```
 mark a array items=[4,9,2] label="scores"
-Say: "The [a]scores are in, and the best one is {a[1]}."
+Say: "The [a]scores are in. [a[1]]This one is the best, {a[1]}, and [a[2]]this one the worst."
 ```
 
 ### Mark out a part

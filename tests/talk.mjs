@@ -1,6 +1,6 @@
 // The talk count (tools/eval/talk.mjs): which sentences read algebra aloud, and how a lesson addresses its learner.
 //   node tests/talk.mjs        (make test runs it)
-import { talkStats, sentences } from '../tools/eval/talk.mjs';
+import { talkStats, sentences, pointStats } from '../tools/eval/talk.mjs';
 
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
@@ -21,5 +21,14 @@ check('the share, and where the first one is', t.algebraShare === 25 && t.firstA
 check('you and we are counted per 100 words, at the start of a sentence too', t.person === 8 && t.contractions === 4, t);
 check('and questions as a share of sentences', t.questions === 25, t);
 check('nothing said is zero everywhere, not an error', talkStats([]).sentences === 0 && talkStats([]).firstAlgebra === null);
+
+// pointing as it talks (scenes only)
+const p = pointStats(['The [a]scores are in. [a[1]]This one is the best, and this one is not pointed at.', 'What do you think? Here it sums to {a[0] + a[1]}.']);
+check('a sentence with a pointer or a value read off the stage points', p.sentences === 4 && p.pointShare === 75, p);
+check('a pointer at a cell is a pointer at a part', p.partShare === 33, p);
+check('and so is one at a cell of a grid', pointStats(['The [M[1][0]]one sits here.']).partShare === 100);
+check('"this" and "here" are counted, and those said with no pointer in the sentence', p.thisSaid === 2 && p.thisBare === 0, p);
+check('a pointing word in a sentence with no pointer is bare', pointStats(['Now look at this one over here.']).thisBare === 1);
+check('a cue mark is not a pointer', pointStats(['Slide it |down|down now.']).pointShare === 0);
 
 process.exit(failed ? 1 : 0);

@@ -22,6 +22,7 @@
 #include "engine.hpp"
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace mk {
 using namespace rm;
@@ -99,6 +100,11 @@ bool Engine::fingerPath(const std::string &ref, std::vector<Vector2> &path, bool
     path = linkGeometry(l->second).line;
     return path.size() >= 2;
   }
+  if (Rectangle all; manyBox(ref, all)) { // a pile, a group: gone round as one
+    path = roundLoop({all.x + all.width / 2, all.y + all.height / 2}, all.width + 16, all.height + 16);
+    loop = true;
+    return true;
+  }
   Mark *m = mark(baseId(ref));
   if (!m || !m->positioned) return false;
   std::string k = effectiveKind(*m), schema = schemaOf(*m);
@@ -148,6 +154,32 @@ bool Engine::fingerPath(const std::string &ref, std::vector<Vector2> &path, bool
   return true;
 }
 
+// Several things under one name: a group and its parts, or all the things of one category (`mark s3 dot game …`:
+// "game"). "These games", "this pile" had nothing to be pointed at by: a pile is many marks and no one of them.
+bool Engine::isCategory(const std::string &name) {
+  return !name.empty() && std::any_of(marks_.begin(), marks_.end(), [&](const auto &m) { return m.second.category == name; });
+}
+bool Engine::manyBox(const std::string &ref, Rectangle &out) {
+  bool any = false;
+  auto take = [&](const Mark &m) {
+    if (!m.positioned || alphaOf(m) < 0.05f) return;
+    out = any ? unite(out, bodyBounds(m)) : bodyBounds(m);
+    any = true;
+  };
+  std::function<void(const std::string &, int)> parts = [&](const std::string &id, int depth) {
+    auto g = groups_.find(id);
+    if (g == groups_.end() || depth > 8) return;
+    for (auto &member : g->second.members) {
+      if (Mark *m = mark(member)) take(*m);
+      else parts(member, depth + 1);
+    }
+  };
+  if (groups_.count(ref)) parts(ref, 0);
+  else if (!mark(ref) && !links_.count(ref))
+    for (auto &[id, m] : marks_) if (m.category == ref) take(m);
+  return any;
+}
+
 // The cells a re-mark of an array touched (their item or their colour is no longer what it was), as the smallest
 // reference that names them: a cell, a column, a row, a run of cells. Spread about, or most of the array (a
 // reshuffle), it is the whole array. "The one sits under position one", said as two cells turn teal, is that column.
@@ -183,12 +215,13 @@ std::string Engine::cellsChanged(const std::string &id, const std::vector<std::s
 
 // A guess from a name or a number said aloud takes the pointer only when the voice is plainly on that thing: the
 // thing is new with the sentence, or is being read aloud (decided as the guess is made, in the shadow), or the
-// pointer was sent to it earlier in this very sentence. Otherwise it was said in passing.
+// pointer was sent to that very thing earlier in this sentence. Otherwise it was said in passing.
 bool Engine::inPassing(const std::string &target, size_t word) {
   if (!shadow_ || !say_.active) return false;
   auto quiet = shadow_->autoQuiet_.find(say_.uid);
   if (quiet == shadow_->autoQuiet_.end() || !quiet->second.count({word, target})) return false;
-  bool onIt = !finger_.leaving && finger_.untilSay == say_.uid && baseId(finger_.ref) == baseId(target);
+  // on that very thing: on its array as a whole, or on another of its cells, the voice is not on this one
+  bool onIt = !finger_.leaving && finger_.untilSay == say_.uid && finger_.ref == target;
   return !onIt;
 }
 
@@ -285,10 +318,10 @@ void Engine::tickFinger(float dt) {
 
   std::vector<Vector2> path;
   bool loop = false;
-  Obj *o = find(baseId(f.ref));
-  bool there = o && fingerPath(f.ref, path, loop);
+  Obj *o = find(baseId(f.ref)); // none for a category: its things are looked at one by one (manyBox)
+  bool there = fingerPath(f.ref, path, loop);
   // a thing still coming in on its word is there; one that has faded out, or left, is not
-  if (there && f.on > 1.2f && alphaOf(*o) < 0.05f) there = false;
+  if (there && o && f.on > 1.2f && alphaOf(*o) < 0.05f) there = false;
   f.lost = there ? 0 : f.lost + dt;
   if (f.lost > kGone) f.leaving = true;
 
