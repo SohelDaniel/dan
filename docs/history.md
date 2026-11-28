@@ -1090,3 +1090,7 @@ courses, talk, lecture, mcp, mcp-http, notes pass; `make append` shows its 4 kno
 **Not done, not verified.** Steps three and four of the regenerated lesson are still heavy. Nothing is pushed.
 Videos per chat and a picture per answer are not built; "pause and ask" and lectures still open a second
 window. The start-up notices for a dead server were seen only in hidden test runs.
+
+**Pushed.** On the user's yes ("my friend wants to clone and test it out"), `tutor-app` went to GitHub as a branch;
+`main` there is unchanged. The 32 commits were scanned first for paths, addresses and keys, and for text once
+committed and later removed: nothing found.

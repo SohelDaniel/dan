@@ -472,10 +472,13 @@ Next candidates, roughly by value:
   fed back to the tutor after an answer that reads too much (it would be a rule, and the user asked for habits);
   if the heavy last steps stay, try a second worked example that is a *last* step of a lesson before any rule.
   Nobody has heard a plain-talk lesson at the voice's pace but the user: their ear decides whether it stays.
-- **Not pushed** (2026-11-28): everything is committed on `tutor-app` (which sits on `followable-lessons`),
-  nothing is on GitHub; the user asked whether a friend can clone it and has been asked whether to push. A
-  friend needs raylib 6, Node 22+, Claude Code signed in, and their own Inworld key for the voice (silent
-  without one); the app is macOS only. The README's "Getting started" has not been tried on a second machine.
+- **On GitHub as a branch, not merged** (pushed 2026-11-28 on the user's yes, for a friend to try):
+  `origin/tutor-app` holds everything (it sits on `followable-lessons`); `main` there is still the first public
+  release, without the app, so a plain clone gets the old tutor: `git clone -b tutor-app …`. Every commit pushed
+  was scanned for paths, addresses and keys first. A friend needs raylib 6, Node 22+, Claude Code signed in, and
+  their own Inworld key for the voice (silent without one); the app is macOS only. The README's "Getting
+  started" has not been tried on a second machine: what the friend trips over is the next thing to fix.
+  Merging into `main` is the user's call, once they have judged the followable lessons and the app.
 - **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; in daily use
   by the user since 2026-11-28). `docs/plan-app-courses.md` has the phases; of phase 6, every past answer can be replayed by
   itself ("again" in the transcript, `/api/replay-turn` with `turn`), and what is open is a picture of each
