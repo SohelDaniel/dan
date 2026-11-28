@@ -369,6 +369,51 @@ gone in the next. Motion itself was not watched by anyone: that is the user's to
 **Not built yet**: plan steps 3 to 5 of section 7.5 (the guess from a thing's name; "from this to that" in the
 language; the tutor's habit).
 
+## 9. The user's first lesson with it, and the second build
+
+**"Completely off."** The user asked a question from a problem sheet (shuffle 1 to 8: how many land in their own
+spot, on average) and the pointer was wrong. The lesson was replayed with the voice (126 s) and read in frames
+before anything was changed: wrong or stale in about 8 of its 16 sentences.
+
+| what was seen | why |
+|---|---|
+| while the voice said "the one sits under position one, and the four sits under four", the dot circled cells 4 to 6 | `[M]` and a cue that recolours cells both sent it to the whole array, and a big thing's way was a hand-sized loop in its middle |
+| it sat on `X = 1` for 18 s while 200 dots piled up below | "X" said in passing ("so X changes every shuffle") was a guess, and every guess took the pointer |
+| it stayed under a formula through 15 s about independence | it left only at the end of a whole Say line that pointed at nothing, and a Say line can hold three sentences |
+
+Where the tutor itself had pointed (the average, position four, the bottom row) it was right.
+
+**What was wrong in the first build.** "Constant" was got by letting guesses hold the pointer. A guess is a word
+that matches a thing; it is not the voice being on that thing. And the build was judged on lessons it had been
+tuned against.
+
+**Research for the second build** (summaries, not the papers). Speakers gesture with what moves the talk forward
+and rarely with what is already given (McNeill's communicative dynamism, as summarised by Debreslioska & Gullberg
+2020, who add that gestures are most frequent with what can be inferred, not with the brand new). A gesture's
+hold ends about where its phrase does: gesture phrases align, loosely, with intonation units; "one gesture per
+clause" was looked for and not verified. Listeners' eyes go to a named thing by themselves, time-locked to the
+word (Cooper 1974; Tanenhaus et al. 1995; Eberhard et al. 1995), so a pointer earns its place where a name does
+not single the thing out: one cell among sixteen.
+
+**The second build.**
+- A grid is pointed at by its cells: a cue that recolours or refills cells sends the pointer to the cells that
+  changed (a cell, a column, a row, a run), and a whole grid, table or card is gone round by its outline. The
+  hand-sized loop is kept only for a thing whose box is not its shape (a plane in space).
+- A guess takes the pointer only when the voice is plainly on the thing: it is new with the sentence, or is
+  being read aloud, or already has the pointer in this sentence. Any other mention gets a quiet line under it.
+- It lets go one second after the last word of the sentence it was sent in, and at once when a crowd of new
+  things arrives elsewhere.
+- "X" said of `X = 1` is the X; "A" said of `A = (a matrix)` is still the matrix.
+
+**Measured.** The same lesson, recorded again and read in 40 frames across all 16 sentences: no wrong or stale
+pointer seen; it is on a thing in 10 sentences and away in 6. Two earlier lessons read the same way (16 and 24
+frames): one wrong guess, a "zero" sent to the 0 of the line above while the right 0 was still being written. Of
+584 guesses over 27 real answers, 171 are now in passing and move nothing. Seven test cases (four new, three
+changed) fail on the first build and pass on the second; 86 engine cases in all; no script's layout score moved.
+
+**What it costs.** The pointer is right and there less often. Being there more is the tutor's to do by pointing,
+since only it knows that "the pile" is what it means: the habit and a worked example are the next step.
+
 ## Sources
 
 - Li, Wang, Mayer & Liu (2019), Getting the point: which kinds of gestures by pedagogical agents improve
@@ -417,3 +462,9 @@ language; the tutor's habit).
 - Laser pointers before an audience (advice, not a study):
   https://www.insidehighered.com/blogs/gradhacker/rethinking-laser-pointers
 - `@excalidraw/laser-pointer`. https://www.npmjs.com/package/@excalidraw/laser-pointer
+- Debreslioska & Gullberg (2020), on gestures and the information status of referents, with McNeill's communicative
+  dynamism summarised. https://www.frontiersin.org/articles/10.3389/fpsyg.2020.01935
+- Gesture phrases and intonation units (a review): https://pmc.ncbi.nlm.nih.gov/articles/PMC6137092
+- The visual world paradigm: Tanenhaus, Magnuson, Dahan & Chambers (2000).
+  https://magnuson.psy.uconn.edu/wp-content/uploads/sites/1140/2015/01/tanenhaus_magnuson_dahan_chambers_JPR2000.pdf ;
+  Eberhard et al. (1995). https://www.coli.uni-saarland.de/~masta/WS13/Eberhard_etal_95.pdf

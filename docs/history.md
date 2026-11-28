@@ -1247,3 +1247,30 @@ in passing parked the pointer on `X = 1` for 18 s while the dots piled up; it st
 15 s sentence about something else. What I got wrong: I let guesses carry "constant", and a guess is a word
 matching a thing, not the voice being on it; and I judged the build on lessons I had already tuned it against.
 The plan is in the handoff's Open and waits for a yes.
+
+## 2026-11-28, past midnight: the pointer, second build
+
+**Asked.** "Yes, go ahead" with the plan after "completely off".
+
+**Built.** A grid is pointed at by its cells: a cued re-mark of an array sends the pointer to the cells whose
+item or colour changed (`cellsChanged`: a cell, a column, a row, a run; the whole array for a reshuffle), and a
+whole grid, card or table is gone round by an outline that clears it (`roundLoop`); the hand-sized loop is only
+for a plane or a surface in space. A guess takes the pointer only into a thing that is new with the sentence
+(`fresh_`), or being read aloud, or already under the pointer in this sentence (`inPassing`); otherwise a quiet
+line under the name. The pointer lets go 1 s after the last word of the sentence it was sent in (by its
+punctuation), not at the end of the next Say line, and at once when a crowd arrives on a cue elsewhere. "X" of
+`X = 1` is the letter (`pointRef`).
+
+**Measured.** The user's shuffle lesson with the voice, 40 frames over its 16 sentences: wrong or stale in about
+8 sentences before, none seen after; there in 10 sentences, away in 6. The expectation lesson and a least-squares
+turn, 16 and 24 frames: one wrong guess ("six, zero" to the 0 of the line above). 584 guesses over 27 answers:
+171 now in passing. Tests: 82 -> 86 engine cases, seven of them failing on the first build (run against it in a
+copy of the commit). Golden 99.6 / 97.3 over 53 scripts, no row changed; check 126; toolbox 32; lecture, mcp,
+mcp-http, notes pass; append the 4 known artefacts.
+
+**Tried and changed on the way.** An ellipse round a big box cut its corners (the test caught it): the loop is a
+round-cornered outline now, and with 8 px of room its corners are at most 24 px round.
+
+**Left.** After a staggered `indicate` the pointer rests on the last cell, not on the span. The habit that makes
+the tutor point more is not written: without it the pointer is away in the sentences where the tutor names
+things only in words.

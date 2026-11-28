@@ -483,6 +483,7 @@ void Engine::reset() {
   focus_.clear();
   finger_ = Finger{};
   pointNear_.clear();
+  fresh_.clear();
   schema_ = "auto";
   schemaProps_.clear();
   views_.clear();
@@ -1080,6 +1081,7 @@ void Engine::execStep(size_t idx) {
 }
 
 void Engine::execLine(const Line &ln) {
+  if (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) fresh_.insert(baseId(ln.id));
   if (opt_.verbose) std::fprintf(stderr, "[%6.2fs] line %d: %s\n", clock_, ln.lineNo, ln.raw.c_str());
   // a line that changes the picture once the talk has begun: the next sentence waits for it to land (update)
   if (anySay_ && (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::GROUP || ln.verb == Verb::MORPH ||
@@ -1113,6 +1115,7 @@ void Engine::execLine(const Line &ln) {
       a.dur = opt_.instant ? 0 : 1.1f;
       a.delay = opt_.instant ? 0 : (float)k * ln.stagger;
       a.blocking = false;
+      a.quiet = a.pointed = quietPoint_;
       actives_.push_back(a);
     }
     caption("pointing -> the pointer goes " + std::string(targets.size() > 1 ? "cell by cell through " : "to ") + ln.id +
@@ -1516,7 +1519,13 @@ void Engine::startSay(const Line &ln) {
           pointStats_.added++;
           pointed = true;
           pointNear_ = baseId(holder);
-          if (std::getenv("TUTOR_DUMP_POINT")) std::fprintf(stderr, "point: line %d \"%s\" -> %s\n", ln.lineNo, sw.text.c_str(), holder.c_str());
+          // The voice is on a thing it names when the thing is new with this sentence, or is being read aloud.
+          // A name said in passing ("so X changes every shuffle", over a formula that has stood there) is not
+          // where the voice is: it took the pointer to the formula and kept it there while the picture went on.
+          bool passing = !reading[i] && !fresh_.count(baseId(holder));
+          if (passing) autoQuiet_[ln.uid].insert({i, holder});
+          if (std::getenv("TUTOR_DUMP_POINT"))
+            std::fprintf(stderr, "point: line %d \"%s\" -> %s%s\n", ln.lineNo, sw.text.c_str(), holder.c_str(), passing ? " (in passing)" : "");
         }
       };
       // inside a formula the pointer goes to the very glyphs, not to the whole formula: the n-th time the
@@ -1564,7 +1573,9 @@ void Engine::fireHook(const std::string &name) {
     Line ln;
     ln.verb = Verb::INDICATE;
     ln.id = name.substr(4);
+    quietPoint_ = inPassing(ln.id, say_.nextWord);
     execLine(ln);
+    quietPoint_ = false;
     return;
   }
   firedBySay_[sayStep_].insert(name);
@@ -1578,14 +1589,24 @@ void Engine::fireHook(const std::string &name) {
       if (script_.steps[i].hook == name && !hookFired_[i]) {
         hookFired_[i] = true;
         any = true;
-        execStep(i);
         const Line &ln = script_.steps[i].main;
+        Mark *was = ln.verb == Verb::MARK ? mark(ln.id) : nullptr;
+        std::vector<std::string> items, colors; // an array as it stood: what a re-mark changes is what is pointed at
+        bool cells = was && effectiveKind(*was) == "array";
+        if (cells) {
+          if (const Value *v = findProp(was->props, "items"); v && v->type == Value::LIST) items = v->list;
+          if (const Value *v = findProp(was->props, "colors"); v && v->type == Value::LIST) colors = v->list;
+        }
+        execStep(i);
         Mark *m = mark(baseId(ln.id));
         bool slider = m && effectiveKind(*m) == "param"; // a slider turned on a word: the eye belongs on what it changes
-        if ((ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) && !slider) changed.insert(baseId(ln.id));
+        if ((ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) && !slider)
+          changed.insert(cells ? cellsChanged(ln.id, items, colors) : baseId(ln.id));
       }
-    // one thing that arrives or changes on a word is what the voice is on: the pointer goes with it (a crowd is not)
+    // One thing that arrives or changes on a word is what the voice is on: the pointer goes with it. A crowd is not
+    // one thing: the voice has moved on to all of it, and the pointer lets go of whatever it was on.
     if (changed.size() == 1) pointTo(*changed.begin());
+    else if (changed.size() > 1 && !changed.count(baseId(finger_.ref))) finger_.leaving = true;
     return any;
   };
   size_t next = sayStep_ + 1;
@@ -1610,7 +1631,7 @@ void Engine::closeSentence() {
     }
   if (opt_.instant && sayStep_ < script_.steps.size() && script_.steps[sayStep_].main.verb == Verb::SAY) checkBinding(sayStep_, next);
   focus_.clear(); // focus is what the voice is about: it ends with its sentence (axiom 5)
-  fingerSentenceEnd();
+  fresh_.clear(); // what the next sentence finds new is what arrives from here on
 }
 
 void Engine::tickSay(float dt) {
@@ -1730,6 +1751,7 @@ void Engine::tickActives(float dt) {
       // next word's pointer took its place (a formula read aloud: one ring hopping from term to term)
       o->pulse = k < 0.1f ? k / 0.1f : k < 0.55f ? 1.f : 1 - rate::smooth((k - 0.55f) / 0.45f);
       o->pulseRef = a.prop;
+      o->pulseQuiet = a.quiet;
       if (!a.pointed) { a.pointed = true; pointTo(a.prop); } // the pointer goes there, and stays (finger.cpp)
       if (k >= 1) o->pulse = 0;
     } else if (a.kind == Active::NUM && o) {

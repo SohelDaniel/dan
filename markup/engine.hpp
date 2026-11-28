@@ -86,6 +86,7 @@ struct Obj {
   float waitSince = 0;
   float pulse = 0;    // indicate: 0..1..0
   std::string pulseRef; // what the pulse points at (the thing, or one cell: a[3])
+  bool pulseQuiet = false; // a name said in passing: marked quietly, the pointer does not go
   // a category (string) property mid-morph: prop -> (old text, progress 0..1)
   std::map<std::string, std::pair<std::string, float>> strBlend;
   std::map<std::string, std::pair<Value, float>> fnBlend; // a function morphing: the one it leaves, and how far
@@ -181,6 +182,7 @@ struct Active {
   rm::RateFunc ease = rm::rate::smooth;
   bool blocking = true;
   bool pointed = false;     // PULSE: the pointer has been sent to it
+  bool quiet = false;       // PULSE: a name said in passing: a quiet mark, and the pointer stays where it is
   std::string log;          // for readback "since:"
 };
 
@@ -194,9 +196,11 @@ struct Finger {
   float fly = 1, flyDur = 0.3f; // how far it has come on its way to the thing (1: it is there)
   float on = 0;             // seconds it has been on the thing
   float laps = 0;           // how often it has gone round the thing (or along it, there and back)
-  float lost = 0, quiet = 0; // seconds its thing has been gone; seconds without a voice
+  float lost = 0;           // seconds its thing has been gone
   bool leaving = false;
-  bool pointed = false;     // this sentence has pointed at something
+  int untilSay = -1;        // the Say it was sent in, and the last word of the sentence it was sent in:
+  size_t untilWord = 0;     // a moment after that word it lets go
+  float stay = 0;           // seconds it has left on the thing
   int ledSay = -1;          // the word it last set off early for
   size_t ledWord = 0;
   std::deque<std::pair<Vector2, float>> tail; // where it has just been, and when
@@ -405,6 +409,9 @@ private:
   std::string holderOfName(const std::string &letter, const std::string &near = "");
   std::string pointNear_;                   // what the last pointer was on (the script's or a guess)
   std::map<int, std::vector<std::pair<size_t, std::string>>> autoPoint_; // by Say uid: (word, target)
+  // ...and those of them said in passing: the thing is neither new with the sentence nor being read aloud
+  std::map<int, std::set<std::pair<size_t, std::string>>> autoQuiet_;
+  std::set<std::string> fresh_;             // what has arrived or changed since the last sentence ended
   struct PointStats { int spoken = 0, onStage = 0, pointed = 0, added = 0; } pointStats_;
   void applyPointers();                     // live: the shadow's pointers onto Says that haven't started
   StageFacts sayFacts_;                     // at the start of the current sentence                    // run this sentence's cued lines that never got their cue
@@ -513,9 +520,12 @@ private:
   void drawPulses();
   void drawFinger();
   Finger finger_;
-  void pointTo(const std::string &ref, float within = 0); // send the pointer to a thing
+  void pointTo(const std::string &ref, float within = 0, size_t atWord = SIZE_MAX); // send the pointer to a thing
   void leadFinger();                        // it sets off a moment before the next word that points
-  void fingerSentenceEnd();                 // a sentence that pointed at nothing lets it go
+  bool inPassing(const std::string &target, size_t word); // a guess the voice is not plainly on: no pointer for it
+  std::string pointRef(const std::string &ref);           // where a reference is pointed at ("X" of "X = 1": the X)
+  std::string cellsChanged(const std::string &id, const std::vector<std::string> &items, const std::vector<std::string> &colors);
+  bool quietPoint_ = false;                 // the pointing being run is one said in passing
   void tickFinger(float dt);
   Vector2 blockSize(const Mark &m);
   Rectangle cellRect(const Mark &m, int k); // array cell k on screen

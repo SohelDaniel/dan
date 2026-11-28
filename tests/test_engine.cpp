@@ -1408,6 +1408,7 @@ TEST_CASE("two markers close together under a number line keep their names apart
 
 // ---- the pointer (2026-11-28): one dot that goes to what the voice points at and stays on it (finger.cpp)
 
+static std::string baseOf(const std::string &ref) { return ref.substr(0, ref.find('[')); }
 static float apartFrom(Vector2 p, Rectangle b) { // how far a point is from a box (0 inside it)
   float dx = std::max({b.x - p.x, 0.f, p.x - (b.x + b.width)}), dy = std::max({b.y - p.y, 0.f, p.y - (b.y + b.height)});
   return std::hypot(dx, dy);
@@ -1442,7 +1443,7 @@ TEST_CASE("the pointer is on a thing when its word is said, and stays on it whil
   CHECK(std::hypot(e.pointerAt().x - was.x, e.pointerAt().y - was.y) > 2); // and it keeps moving: the eye has something to hold
 }
 
-TEST_CASE("there is one pointer: the next thing the voice points at takes it, and a sentence that points at nothing lets it go") {
+TEST_CASE("there is one pointer: the next thing the voice points at takes it, and it lets go when its sentence is over") {
   initFonts();
   Engine e(live());
   REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
@@ -1457,10 +1458,7 @@ TEST_CASE("there is one pointer: the next thing the voice points at takes it, an
   CHECK(e.pointerOn() == "b");
   CHECK(apartFrom(e.pointerAt(), b) < 30);
   CHECK(apartFrom(e.pointerAt(), a) > 30);
-  REQUIRE(until(e, "And that", 1.5f)); // through one sentence that points at nothing it is still there...
-  CHECK(e.pointerOn() == "b");
-  CHECK(apartFrom(e.pointerAt(), b) < 30);
-  REQUIRE(until(e, "But by now", 0.8f)); // ...and gone when that sentence is over: the voice has moved on
+  REQUIRE(until(e, "And that", 2.0f)); // a moment into a sentence that points at nothing, it has let go
   CHECK(e.pointerOn().empty());
 }
 
@@ -1479,7 +1477,7 @@ TEST_CASE("one thing that arrives on a word takes the pointer, as a hand goes wh
   Engine crowd(live());
   REQUIRE(crowd.loadText(start + "@x mark n1 dot won=3 label=\"\"\n@x mark n2 dot won=4 label=\"\"\n@x mark n3 dot won=5 label=\"\"\n"));
   REQUIRE(until(crowd, "Then more", 3.0f));
-  CHECK(crowd.pointerOn() == "a"); // it stays where it was
+  CHECK(crowd.pointerOn().empty()); // it is on none of them
 }
 
 TEST_CASE("the pointer rides along with a thing that moves") {
@@ -1522,14 +1520,125 @@ TEST_CASE("the pointer's way is the thing's shape: along an arrow, under a long 
   REQUIRE(e.fingerPath("x1", path, loop)); // something small: a loop that clears it
   CHECK(loop);
   for (auto &p : path) CHECK(apartFrom(p, from) > 0);
-  REQUIRE(e.fingerPath("big", path, loop)); // something big: a loop the size of a hand, in the middle of it
+  REQUIRE(e.fingerPath("big", path, loop)); // something big that is its box (a card, a grid): gone round, whole
   REQUIRE(e.refBox("big", box));
   REQUIRE(box.width > 200);
+  CHECK(loop);
+  for (auto &p : path) CHECK(apartFrom(p, box) > 0);
+  // a thing whose box is not its shape (a plane in space): a loop the size of a hand, in the middle of it
+  Engine space(instant());
+  played(space, "schema space x=[-3,3] y=[-3,3] z=[-2,3]\nmark P plane normal=[0,0,1] d=1 label=\"z = 1\"\n");
+  REQUIRE(space.fingerPath("P", path, loop));
+  REQUIRE(space.refBox("P", box));
   CHECK(loop);
   for (auto &p : path) {
     CHECK(std::fabs(p.x - (box.x + box.width / 2)) <= 90.5f);
     CHECK(std::fabs(p.y - (box.y + box.height / 2)) <= 64.5f);
   }
+}
+
+// ---- the pointer on the user's first lesson (2026-11-28, "completely off"): a shuffle of 1 to 8 in a grid, its
+// count X in a formula, piles of dots. Each fault below is one that lesson showed.
+
+// played until the pointer is on (or on its way to) the thing, or the scene is over
+static bool untilPointerOn(Engine &e, const std::string &ref) {
+  for (int i = 0; i < 60 * 60 && !e.finished(); i++) {
+    e.update(1.f / 60);
+    if (e.pointerOn() == ref) return true;
+  }
+  return false;
+}
+
+TEST_CASE("a grid is pointed at by its cells: the ones a word recolours, or the whole of it gone round, never its middle") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("mark M array cols=8 items=[1,2,3,4,5,6,7,8, 1,3,2,4,6,5,8,7] label=\"position (top), number standing there (bottom)\"\n"
+                     "Say: \"A number is in its place when it matches the one above it: the |one|one sits under position one, "
+                     "and then a good while later the |four|four sits under four.\"\n"
+                     "@one mark M colors=[teal,-,-,-,-,-,-,-, teal,-,-,-,-,-,-,-]\n"
+                     "@four mark M colors=[teal,-,-,teal,-,-,-,-, teal,-,-,teal,-,-,-,-]\n"));
+  // "the one": the two cells that turned are column 1; the pointer circled cells 4 to 6, the middle of the grid
+  REQUIRE(untilPointerOn(e, "M[:][0]"));
+  run(e, 0.6f);
+  Rectangle one, four, six;
+  REQUIRE(e.refBox("M[:][0]", one));
+  REQUIRE(e.refBox("M[:][3]", four));
+  REQUIRE(e.refBox("M[:][5]", six));
+  CHECK(apartFrom(e.pointerAt(), one) < 25);
+  CHECK(apartFrom(e.pointerAt(), six) > 60);
+  REQUIRE(untilPointerOn(e, "M[:][3]")); // "the four": only the cells that changed now, not the ones already teal
+  run(e, 0.6f);
+  CHECK(apartFrom(e.pointerAt(), four) < 25);
+  // the grid as a whole ("this grid"): round all of its cells, outside them
+  std::vector<Vector2> path;
+  bool loop = false;
+  REQUIRE(e.fingerPath("M", path, loop));
+  CHECK(loop);
+  Rectangle first, last;
+  REQUIRE(e.refBox("M[0]", first));
+  REQUIRE(e.refBox("M[15]", last));
+  float left = 1e9f, right = -1e9f;
+  for (auto &p : path) {
+    left = std::min(left, p.x);
+    right = std::max(right, p.x);
+    CHECK((apartFrom(p, first) > 0 && apartFrom(p, last) > 0));
+  }
+  CHECK(left < first.x);
+  CHECK(right > last.x + last.width);
+}
+
+TEST_CASE("a name said in passing does not take the pointer; one said of a thing that is new with the sentence does, and X is the X") {
+  initFonts();
+  std::string scene = "schema numberline prop=X range=[0,8] bin=1\nmark f tex tex=\"X = 1\"\n"
+                      "Say: \"For this ordering the count, which we call X, comes out as one of them.\"\n"
+                      "mark s0 dot shuffle X=3 label=\"\"\nmark s1 dot shuffle X=1 label=\"\"\nmark s2 dot shuffle X=1 label=\"\"\n"
+                      "Say: \"So X changes every shuffle, and here are three of them piled up by its value, as dots on the line.\"\n";
+  Engine e(live());
+  timed(e, scene);
+  // the formula arrived with the first sentence: "X" is the voice on it, and it is the letter that is pointed at
+  REQUIRE(untilSaid(e, "f"));
+  run(e, 0.5f);
+  Rectangle letter, value;
+  REQUIRE(e.refBox("f[~x@0]", letter));
+  REQUIRE(e.refBox("f[#1@0]", value));
+  CHECK(baseOf(e.pointerOn()) == "f");
+  CHECK(apartFrom(e.pointerAt(), letter) < 22);
+  CHECK(apartFrom(e.pointerAt(), value) > apartFrom(e.pointerAt(), letter));
+  // in the second it has stood there, and the voice is on the dots: the pointer sat on the formula for 18 s
+  bool marked = false;
+  REQUIRE(until(e, "So X changes", 0.1f));
+  for (int i = 0; i < 60 * 30 && !e.sayingNow().empty(); i++) {
+    e.update(1.f / 60);
+    if (!e.pulsing("f").empty()) marked = true;
+    if (e.sayingFor() > 1.6f) CHECK(e.pointerOn().empty());
+  }
+  CHECK(marked); // the name still gets its quiet line
+}
+
+TEST_CASE("the pointer lets go a moment after the sentence it was sent in, though the same spoken block goes on") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
+                     "Say: \"Look at [a]alpha now. And then we go on for a good long while about nothing on the stage at all, on and on and on.\"\n"));
+  REQUIRE(untilSaid(e, "a"));
+  run(e, 0.4f);
+  CHECK(e.pointerOn() == "a");
+  run(e, 2.5f); // it stayed under a formula through fifteen seconds about something else
+  CHECK(!e.sayingNow().empty());
+  CHECK(e.pointerOn().empty());
+}
+
+TEST_CASE("when a crowd of new things arrives elsewhere, the pointer lets go of what it was on at once") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("schema numberline prop=won range=[-2,5]\nmark a dot won=-1 label=\"first\"\n"
+                     "Say: \"Look at [a]this one while more of them |x|land over there, far to the right of it, and we keep on talking.\"\n"
+                     "@x mark n1 dot won=3 label=\"\"\n@x mark n2 dot won=4 label=\"\"\n@x mark n3 dot won=5 label=\"\"\n"));
+  REQUIRE(untilSaid(e, "a"));
+  CHECK(e.pointerOn() == "a");
+  for (int i = 0; i < 60 * 10 && e.pointerOn() == "a"; i++) e.update(1.f / 60);
+  CHECK(e.pointerOn().empty());
+  CHECK(!e.sayingNow().empty()); // the sentence is not over: it was the crowd that took the voice away
 }
 
 TEST_CASE("a guess keeps to the thing the voice is on: reading a formula, b is the formula's b") {

@@ -2,14 +2,21 @@
 //
 // It sets off for a thing a moment before the word that points at it and is there on the word. It draws the thing
 // once or twice (a loop round it; a line, an arrow or a curve is run along instead), then keeps moving on it,
-// slowly, for as long as the voice is on that thing: until the next pointing, or the end of a sentence that pointed
-// at nothing. A thing that moves carries it along, and one thing that arrives or changes on a word takes it, as a
+// slowly, while the voice is on that thing: until the next pointing, or a moment after the sentence it was sent in
+// has ended. A thing that moves carries it along, and one thing that arrives or changes on a word takes it, as a
 // hand goes where the chalk is.
 //
 // Before, every pointing was a box that came up round the thing and was gone in a second. That draws the eye and
 // then lets it go while the voice is still on the thing (the user, 2026-11-28: "it leaves the eyes open";
 // reports/Pointing audit 2026-11-28.md). The script writes nothing for this: what `[id]`, `{expr}`, `indicate`, a
 // `send` landing and pointing ahead used to ring, the pointer now goes to.
+//
+// It goes only where the voice plainly is. The first build let any guess take it and kept it for a whole spoken
+// block: on the user's first lesson it circled the middle of a grid while the voice named two of its cells, and sat
+// on a formula for eighteen seconds because its letter had been said in passing ("completely off"). So: a guess
+// takes it only into a thing that is new with the sentence or is being read aloud (inPassing); a grid is pointed
+// at by its cells or gone round whole, never looped in the middle (fingerPath, cellsChanged); and it lets go when
+// its sentence is over. Being there more often is the script's to do, by pointing.
 //
 // It is not part of the picture: no ink for the checker, nothing in the readback, and an instant engine has none.
 #include "engine.hpp"
@@ -21,11 +28,30 @@ using namespace rm;
 namespace {
 const float kLead = 0.32f;   // it leaves this long before its word
 const float kTail = 0.34f;   // how many seconds of its own way it trails
-const float kLinger = 2.5f;  // with no voice at all, it goes after this long
+const float kAfter = 1.0f;   // it stays this long after the sentence it was sent in has ended
+const float kAlone = 2.5f;   // sent to a thing with no voice speaking, it stays this long
 const float kGone = 0.3f;    // its thing has left the stage for this long: so does it
 
 float dist(Vector2 a, Vector2 b) { return std::hypot(b.x - a.x, b.y - a.y); }
 Vector2 mix(Vector2 a, Vector2 b, float k) { return {a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k}; }
+Rectangle unite(Rectangle a, Rectangle b) {
+  float x = std::min(a.x, b.x), y = std::min(a.y, b.y);
+  return {x, y, std::max(a.x + a.width, b.x + b.width) - x, std::max(a.y + a.height, b.y + b.height) - y};
+}
+// A loop of this width and height round a point, with round corners: a circle round something small, a pill round
+// a word, the outline of a card or a grid kept clear of it all the way (an ellipse cuts a big box's corners).
+std::vector<Vector2> roundLoop(Vector2 c, float w, float h) {
+  float r = std::min({w / 2, h / 2, 24.f}); // with 8 px of room, a corner rounder than 27 would cut the box's own
+  std::vector<Vector2> out;
+  const Vector2 corner[4] = {{c.x + w / 2 - r, c.y - h / 2 + r}, {c.x + w / 2 - r, c.y + h / 2 - r},
+                             {c.x - w / 2 + r, c.y + h / 2 - r}, {c.x - w / 2 + r, c.y - h / 2 + r}}; // clockwise from the top right
+  for (int q = 0; q < 4; q++)
+    for (int i = 0; i <= 8; i++) {
+      float t = -PI / 2 + ((float)q + (float)i / 8) * PI / 2;
+      out.push_back({corner[q].x + r * std::cos(t), corner[q].y + r * std::sin(t)});
+    }
+  return out;
+}
 float lengthOf(const std::vector<Vector2> &p) {
   float len = 0;
   for (size_t i = 1; i < p.size(); i++) len += dist(p[i - 1], p[i]);
@@ -53,8 +79,19 @@ Vector2 onPath(const std::vector<Vector2> &path, bool loop, float laps) {
 }
 } // namespace
 
+// Where a reference is pointed at. "X" said of "X = 1" is the letter; "A" said of "A = (a matrix)" is the matrix:
+// what a formula says a letter is stands for the letter only when it is more than a value beside it.
+std::string Engine::pointRef(const std::string &ref) {
+  size_t eq = ref.find("[=");
+  if (eq == std::string::npos) return ref;
+  std::string letter = ref.substr(0, eq) + "[~" + ref.substr(eq + 2, ref.find(']', eq) - eq - 2) + "@0]";
+  Rectangle is, name;
+  return refBox(ref, is) && refBox(letter, name) && is.width < 3 * name.width && is.height < 1.8f * name.height ? letter : ref;
+}
+
 // The way the pointer keeps to on a thing, as the thing is drawn now. A stroke (a link, a curve, a line, an arrow)
-// is its own line; anything else goes by its box. A box round a slanted arrow covered whatever stood beside it.
+// is its own line and a drawn shape its own outline; anything else goes by its box. A box round a slanted arrow
+// covered whatever stood beside it.
 bool Engine::fingerPath(const std::string &ref, std::vector<Vector2> &path, bool &loop) {
   path.clear();
   loop = false;
@@ -64,23 +101,38 @@ bool Engine::fingerPath(const std::string &ref, std::vector<Vector2> &path, bool
   }
   Mark *m = mark(baseId(ref));
   if (!m || !m->positioned) return false;
-  if (ref.find('[') == std::string::npos) {
+  std::string k = effectiveKind(*m), schema = schemaOf(*m);
+  bool whole = ref.find('[') == std::string::npos;
+  if (whole) {
     DataScope scope(*this, dataViewOf(*m));
-    std::string k = effectiveKind(*m), schema = schemaOf(*m);
     Vector2 a, b;
     bool slope;
     if (isSpace(schema) && (k == "vector" || k == "line" || k == "arrow" || k == "path")) path = spaceStroke(*m);
     else if (isAxes(schema) && isCurveKind(k)) path = curvePoints(*m);
     else if (isAxes(schema) && (k == "line" || k == "arrow") && lineEnds(*m, a, b, slope)) path = {a, b};
     else if (isAxes(schema) && k == "vector" && vectorEnds(*m, a, b)) path = {a, b};
+    else if (isAxes(schema) && (k == "polygon" || k == "circle" || k == "rect")) {
+      path = shapeOutline(*m);
+      loop = path.size() >= 3;
+    }
     if (path.size() >= 2 && lengthOf(path) > 24) return true;
     path.clear();
+    loop = false;
   }
   Rectangle box;
-  if (!refBox(ref, box)) return false;
-  // by its shape: a long line of writing (a formula, a row of cells) is run along underneath, as a finger goes
-  // under it; something small is looped round; something big gets a loop in the middle of it, the size of a hand
-  if (box.width > 220 && box.height < 80) {
+  int rows = 1;
+  if (const Value *items = findProp(m->props, "items"); whole && k == "array" && items && items->type == Value::LIST && !items->list.empty()) {
+    box = cellRect(*m, 0); // an array is its cells, not the name written over them
+    for (int c = 1; c < (int)items->list.size(); c++) box = unite(box, cellRect(*m, c));
+    rows = ((int)items->list.size() + arrayCols(*m) - 1) / std::max(1, arrayCols(*m));
+  } else if (!refBox(pointRef(ref), box)) {
+    return false;
+  }
+  // By its shape. A long line of writing (a formula, a row of cells) is run along underneath, as a finger goes
+  // under it. Anything else that is its box (a cell, a card, a grid, a part of a formula) is gone round, whole:
+  // a loop in the middle of a grid points at the cells that happen to stand there. Only a thing whose box is not
+  // its shape (a plane or a surface in space, a field) gets a loop the size of a hand in its middle.
+  if (rows == 1 && box.width > 220 && box.height < 80) {
     path = {{box.x, box.y + box.height + 6}, {box.x + box.width, box.y + box.height + 6}};
     return true;
   }
@@ -88,23 +140,62 @@ bool Engine::fingerPath(const std::string &ref, std::vector<Vector2> &path, bool
     path = {{box.x - 6, box.y}, {box.x - 6, box.y + box.height}};
     return true;
   }
-  float big = std::max(box.width, box.height);
-  float corner = std::clamp(2 + (big - 60) / 80, 2.f, 5.f); // 2: an ellipse; more: squarer
-  float out = 1.25f - 0.2f * (corner - 2) / 3;              // an ellipse has to stand further out to clear the corners
-  float rx = std::clamp(box.width / 2 * out + 7, 12.f, 90.f), ry = std::clamp(box.height / 2 * out + 7, 12.f, 64.f);
-  Vector2 c{box.x + box.width / 2, box.y + box.height / 2};
-  for (int i = 0; i < 64; i++) {
-    float t = 2 * PI * (float)i / 64, cs = std::cos(t), sn = std::sin(t);
-    path.push_back({c.x + rx * std::copysign(std::pow(std::fabs(cs), 2 / corner), cs),
-                    c.y + ry * std::copysign(std::pow(std::fabs(sn), 2 / corner), sn)});
-  }
+  bool itsBox = !whole || isBlockKind(k) || !(isSpace(schema) || isAxes(schema));
+  float w = std::max(24.f, box.width + 16), h = std::max(24.f, box.height + 16);
+  if (!itsBox) { w = std::min(w, 180.f); h = std::min(h, 128.f); }
+  path = roundLoop({box.x + box.width / 2, box.y + box.height / 2}, w, h);
   loop = true;
   return true;
 }
 
+// The cells a re-mark of an array touched (their item or their colour is no longer what it was), as the smallest
+// reference that names them: a cell, a column, a row, a run of cells. Spread about, or most of the array (a
+// reshuffle), it is the whole array. "The one sits under position one", said as two cells turn teal, is that column.
+std::string Engine::cellsChanged(const std::string &id, const std::vector<std::string> &items, const std::vector<std::string> &colors) {
+  Mark *m = mark(id);
+  if (!m) return id;
+  auto now = [&](const char *key) {
+    const Value *v = findProp(m->props, key);
+    return v && v->type == Value::LIST ? v->list : std::vector<std::string>{};
+  };
+  auto at = [](const std::vector<std::string> &v, int c) { return c < (int)v.size() && v[c] != "-" ? v[c] : std::string(); };
+  std::vector<std::string> nowItems = now("items"), nowColors = now("colors");
+  int n = (int)nowItems.size(), cols = std::max(1, arrayCols(*m));
+  std::vector<int> changed;
+  for (int c = 0; c < n; c++)
+    if (at(nowItems, c) != at(items, c) || at(nowColors, c) != at(colors, c)) changed.push_back(c);
+  if (changed.empty() || (int)changed.size() * 2 > n) return id;
+  bool grid = n > cols, oneCol = true, oneRow = true, run = true;
+  for (size_t i = 1; i < changed.size(); i++) {
+    oneCol = oneCol && changed[i] % cols == changed[0] % cols;
+    oneRow = oneRow && changed[i] / cols == changed[0] / cols;
+    run = run && changed[i] == changed[i - 1] + 1;
+  }
+  std::string row = std::to_string(changed[0] / cols), col = std::to_string(changed[0] % cols);
+  if (changed.size() == 1) return grid ? id + "[" + row + "][" + col + "]" : id + "[" + std::to_string(changed[0]) + "]";
+  if (grid && oneCol) return id + "[:][" + col + "]";
+  if (oneRow && run) {
+    std::string span = std::to_string(changed.front() % cols) + ":" + std::to_string(changed.back() % cols);
+    return grid ? id + "[" + row + "][" + span + "]" : id + "[" + span + "]";
+  }
+  return id;
+}
+
+// A guess from a name or a number said aloud takes the pointer only when the voice is plainly on that thing: the
+// thing is new with the sentence, or is being read aloud (decided as the guess is made, in the shadow), or the
+// pointer was sent to it earlier in this very sentence. Otherwise it was said in passing.
+bool Engine::inPassing(const std::string &target, size_t word) {
+  if (!shadow_ || !say_.active) return false;
+  auto quiet = shadow_->autoQuiet_.find(say_.uid);
+  if (quiet == shadow_->autoQuiet_.end() || !quiet->second.count({word, target})) return false;
+  bool onIt = !finger_.leaving && finger_.untilSay == say_.uid && baseId(finger_.ref) == baseId(target);
+  return !onIt;
+}
+
 // Send the pointer to a thing. `within`: the word that points is this many seconds away (it left early for it).
-// A thing that has no place yet (it arrived this very frame) is gone to as soon as it has one.
-void Engine::pointTo(const std::string &ref, float within) {
+// `atWord`: that word, when it is not the one being said. A thing that has no place yet (it arrived this very
+// frame) is gone to as soon as it has one.
+void Engine::pointTo(const std::string &ref, float within, size_t atWord) {
   if (opt_.instant) return;
   Finger &f = finger_;
   std::vector<Vector2> path;
@@ -114,9 +205,23 @@ void Engine::pointTo(const std::string &ref, float within) {
     return;
   }
   f.want.clear();
-  f.pointed = true;
   f.leaving = false;
   f.lost = 0;
+  // How long it stays: to the end of the sentence the word stands in, and a moment more. A spoken block can hold
+  // three sentences; held to the block's end, it sat on a thing for fifteen seconds of talk about something else.
+  f.untilSay = -1;
+  f.stay = kAlone;
+  if (say_.active && !say_.words.empty()) {
+    size_t w = std::min(atWord == SIZE_MAX ? say_.nextWord : atWord, say_.words.size() - 1);
+    auto ends = [&](size_t i) { // "four." "one?" "there.)": the last word of a sentence
+      const std::string &t = say_.words[i].text;
+      size_t last = t.find_last_not_of("\"')]");
+      return last != std::string::npos && (t[last] == '.' || t[last] == '?' || t[last] == '!');
+    };
+    while (w + 1 < say_.words.size() && !ends(w)) w++;
+    f.untilSay = say_.uid;
+    f.untilWord = w;
+  }
   if (f.ref == ref) { // already on it or on its way: said again, it is drawn again
     if (f.fly >= 1 && f.on > 0.8f) f.on = 0;
     return;
@@ -155,19 +260,13 @@ void Engine::leadFinger() {
     for (auto &h : say_.words[w].hooks) {
       if (h.rfind("@pt:", 0) != 0) continue;
       float in = say_.start[w] - say_.t;
-      if (in <= kLead && !(finger_.ledSay == say_.uid && finger_.ledWord == w)) {
+      if (in <= kLead && !(finger_.ledSay == say_.uid && finger_.ledWord == w) && !inPassing(h.substr(4), w)) {
         finger_.ledSay = say_.uid;
         finger_.ledWord = w;
-        pointTo(h.substr(4), std::max(in, 0.01f));
+        pointTo(h.substr(4), std::max(in, 0.01f), w);
       }
       return;
     }
-}
-
-// A sentence that pointed at nothing has moved on from the thing: the pointer goes with its last word.
-void Engine::fingerSentenceEnd() {
-  if (!finger_.pointed) finger_.leaving = true;
-  finger_.pointed = false;
 }
 
 void Engine::tickFinger(float dt) {
@@ -179,8 +278,10 @@ void Engine::tickFinger(float dt) {
     else pointTo(want);
   }
   if (f.ref.empty()) return;
-  f.quiet = say_.active ? 0 : f.quiet + dt;
-  if (f.quiet > kLinger) f.leaving = true;
+  // while its sentence is being said, the voice's own clock says how long is left; after that, the frame's
+  if (say_.active && say_.uid == f.untilSay && f.untilWord < say_.end.size()) f.stay = say_.end[f.untilWord] + kAfter - say_.t;
+  else f.stay -= dt;
+  if (f.stay <= 0) f.leaving = true;
 
   std::vector<Vector2> path;
   bool loop = false;

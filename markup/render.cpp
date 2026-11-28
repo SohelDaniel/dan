@@ -439,12 +439,16 @@ void Engine::drawBlock(const Mark &m) {
 }
 
 // indicate: a ring that swells and fades around the thing (or the one cell) the voice points at
-// What the voice points at is the pointer's to show (finger.cpp). What is left here is the echo: a symbol read out
-// of a formula is marked, quietly, where the same symbol stands elsewhere in it (the a of the matrix and the a of
-// the product), so the eye sees where the one being read goes.
+// What the voice points at is the pointer's to show (finger.cpp). What is left here is quiet: a line under a name
+// said in passing, which the pointer does not go to; and the echo of a symbol read out of a formula, where the same
+// symbol stands elsewhere in it (the a of the matrix and the a of the product), so the eye sees where it goes.
 void Engine::drawPulses() {
   for (auto &[id, m] : marks_) {
     if (m.pulse <= 0.01f) continue;
+    Rectangle said;
+    if (m.pulseQuiet && refBox(pointRef(m.pulseRef.empty() ? id : m.pulseRef), said)) // a name said in passing: a line under it
+      DrawLineEx({said.x - 2, said.y + said.height + 4}, {said.x + said.width + 2, said.y + said.height + 4}, 2.5f,
+                 fade(col::yellow, 0.55f * m.pulse * stageFade_));
     size_t part = m.pulseRef.find("[~");
     if (part == std::string::npos) continue;
     for (Rectangle t : texTwinBoxes(m, m.pulseRef.substr(part + 1, m.pulseRef.find(']') - part - 1))) {

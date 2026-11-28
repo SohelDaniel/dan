@@ -6,9 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-28, late night (the pointer is built, on the user's yes: one dot that goes to what the voice
-points at, circles it and stays on it, in place of the box that came and went; `markup/finger.cpp`; guesses keep
-to the thing the voice is on; the audit and research behind it are `reports/Pointing audit 2026-11-28.md`).
+Last updated: 2026-11-28, past midnight (the pointer, second build: the user's first lesson with it was "completely
+off"; it now goes only where the voice plainly is: a grid by its cells, a guess only into a thing that is new or
+being read aloud, and it lets go a moment after its sentence; `markup/finger.cpp`; the audit, the research and
+both builds are in `reports/Pointing audit 2026-11-28.md`).
 Before it that night (a lesson on expectation said "that's too many dots to draw": three defects of
 ours were behind it and are fixed: computed text inside quotes was quoted twice and thirteen lines of the answer were
 dropped; a marker under a number line shrank the whole stage to 0.6; a pile of more than fifty samples ran off the
@@ -178,7 +179,7 @@ engine stays the only author of pixels.
 | `markup/render.cpp` | drawing only, reads layout results |
 | `markup/annotate.cpp`, `area.cpp`, `fields.cpp`, `trails.cpp`, `camera.cpp`, `controls.cpp` | notes (brace, enclose, ...), area diagrams, fields, trails, the 2D camera, learner sliders |
 | `markup/pace.cpp` | **a formula read aloud is written by the voice**: what arrives waits for the word that says it (`wantPace`, `planPace`, `readOn`, `tickPace`), a late cue fires where the reading starts (`cueWhereRead`), and which spoken numbers and letters are algebra being read (`readsAlgebra`) |
-| `markup/finger.cpp` | **the pointer, the teacher's finger**: one dot with a short tail that leaves for a thing a moment before its word (`leadFinger`), draws it once or twice and stays on it, moving slowly, until the next pointing or the end of a sentence that pointed at nothing (`pointTo`, `tickFinger`, `fingerSentenceEnd`); the way it keeps to on a thing, by the thing's shape (`fingerPath`) |
+| `markup/finger.cpp` | **the pointer, the teacher's finger**: one dot with a short tail that leaves for a thing a moment before its word (`leadFinger`), draws it once or twice and stays on it, moving slowly, until the next pointing or a moment after its sentence ends (`pointTo`, `tickFinger`); the way it keeps to on a thing, by the thing's shape (`fingerPath`, `roundLoop`); the cells a re-mark changed (`cellsChanged`); which guesses do not take it (`inPassing`) |
 | `markup/binding.cpp` | "words vs picture": `binding:` lints and **pointing ahead** (a spoken number or name gets a pointer) |
 | `markup/expr.*` | expressions, compiled for fields |
 | `markup/tts.*`, `markup/tex.*` | Inworld streaming TTS (48 kHz, sentence context, disk cache); LaTeX through `tools/tex` (MathJax) |
@@ -241,16 +242,21 @@ and the first name comes more than six words into the sentence, nothing waits, f
 voice would otherwise talk over an empty stage ("every layer does exactly this ... for A times x").
 
 The pointer (`markup/finger.cpp`; the user's rule, 2026-11-28: "it cannot just be a static box, because it leaves
-the eyes open"). Everything that used to ring a thing now sends the one pointer to it: `[id]`, `{expr}`, `indicate`,
-a `send` landing, a guess (pointing ahead), and one thing that arrives or changes on a cued word (a slider and a
-crowd of things on one cue do not). The script writes nothing new. It sets off `kLead` (0.32 s) before its word,
-from the voice's own word times, and is there on the word; it draws the thing (a loop round something small; along
-a link, an arrow or a curve; under a long line of writing; a hand-sized loop in the middle of something big), then
-keeps moving on it slowly, rides along if the thing moves, and leaves when the next pointing takes it, at the end
-of a sentence that pointed at nothing, when its thing goes, or after `kLinger` (2.5 s) with no voice. It is not ink:
+the eyes open"). One dot with a short tail. What sends it: `[id]`, `{expr}`, `indicate`, a `send` landing; one
+thing that arrives or changes on a cued word (for an array, the cells a re-mark changed: `cellsChanged`; a
+slider does not, and a crowd of things on one cue makes it let go); and a guess (pointing ahead), but only when
+the voice is plainly on the thing: it is new with the sentence (`fresh_`, in the shadow), or is being read aloud,
+or already has the pointer in this sentence (`inPassing`). A name said in passing gets a quiet line under it and
+the pointer does not move. The script writes nothing new. It sets off `kLead` (0.32 s) before its word, from the
+voice's own word times, and is there on the word. Its way is the thing's shape (`fingerPath`): along a link, an
+arrow or a curve; round a drawn shape's outline; under one long line of writing; round anything that is its box,
+whole (a cell, a card, a grid by its cells: `roundLoop`); and only for a thing whose box is not its shape (a
+plane or a surface in space) a hand-sized loop in its middle. "X" said of `X = 1` is the letter, "A" said of
+`A = (a matrix)` the matrix (`pointRef`). It draws the thing quickly once or twice, then moves on it slowly,
+rides along if the thing moves, and lets go `kAfter` (1 s) after the last word of the sentence it was sent in (a
+Say line can hold several sentences), when the next pointing takes it, or when its thing goes. It is not ink:
 nothing for the checker, nothing in the readback, none on an instant engine. The pulse (`Mark::pulse`, 1.1 s) is
-still kept as state: tests read it (`pulsing`), and a symbol read out of a formula is still echoed, as a quiet
-underline, where the same symbol stands elsewhere in it (`drawPulses`).
+still kept as state: tests read it (`pulsing`), and it draws the two quiet marks (`drawPulses`).
 
 Timing between sentences (`Engine::update`): a sentence that changed a formula rests `kRest` (1 s); a line that
 changed the picture after the talk began holds the next sentence until the stage has been still for `kSettle`
@@ -373,10 +379,18 @@ code, no stubs left behind.
   spawned on a lesson's first formula; when that came after the first frame it held the writing end of ffmpeg's
   input, ffmpeg never saw it close, and `Recorder::stop()` waited forever (Save video never finished: one hung
   2.5 hours on 2026-11-16). The pipe is close-on-exec now; any new `popen`/spawn near a recording needs the same.
-- **The pointer is live-only and goes by what a thing is.** Test it on a live engine (`live()`, `untilSaid` in
-  tests/test_engine.cpp); an instant one has none. A new kind that is a stroke needs its line in `fingerPath`, or it
-  gets a loop round its box (round a slanted arrow that covers its neighbours). A thing brought on a cue has no
-  place until the next layout, so `pointTo` keeps it as wanted for half a second and goes when it has one.
+- **The pointer goes only where the voice plainly is; "constant" is not the engine's to give.** The first build
+  let every guess take it and held it for a whole Say line: on the user's first lesson it was wrong or stale in
+  about half the sentences ("completely off": the middle of a grid circled while two of its cells were named; a
+  formula sat on for 18 s because its letter was said in passing). Do not loosen `inPassing` or lengthen `kAfter`
+  to make it be there more: being there more is the script's to do, by pointing (`[id]`), and the tutor's habit
+  for that is still to be taught. Judge any change on a lesson it was not tuned on, sentence by sentence, from a
+  recording with the voice (`--record`), not from stills of the lessons used while building.
+- **The pointer is live-only and goes by what a thing is.** Test it on a live engine (`live()`, `untilSaid`,
+  `untilPointerOn` in tests/test_engine.cpp); an instant one has none. A new kind that is a stroke or has an
+  outline needs its line in `fingerPath`, or it is gone round by its box. A loop must clear its box: with 8 px of
+  room a corner rounder than 27 px cuts the box's own corner (`roundLoop`). A thing brought on a cue has no place
+  until the next layout, so `pointTo` keeps it as wanted for half a second and goes when it has one.
 - **A guess keeps to the thing the voice is on** (`pointNear_`, `nearest` in binding.cpp): of several things that
   show the number or letter said, the one the last pointer was on (the script's or a guess), so reading a formula
   "b" is that formula's b and not the arrow named b. It lives in the shadow engine, across sentences, and is
@@ -520,46 +534,31 @@ Done and measured (details in `docs/history.md`):
   about four in five landed on the thing meant (my reading of 97 sampled); with the guesses keeping near the voice,
   about nine in ten (44 sampled), and guesses that left a formula being read fell from 86 to 34. One real lesson
   recorded with the voice (`.tutor_cache/app/pointer-expectation.mp4`); the user has not judged it yet.
+- The pointer, second build (2026-11-28, past midnight), after the user's first lesson with it: read in frames
+  from recordings with the voice, the shuffle lesson went from wrong or stale in about 8 of 16 sentences to none
+  seen (40 frames), with the pointer there in 10 sentences and away in 6; two earlier lessons read the same way
+  showed one wrong guess. Of 584 guesses over 27 real answers, 171 are now said in passing and move nothing.
 
 The newest working session's notes are the last entry of `docs/history.md`.
 
 ## 9. Open
 
 Next candidates, roughly by value:
-- **The pointer is off on a real lesson; a plan waits for the user's yes** (2026-11-28, the user after one use:
-  "completely off"). Their lesson (a shuffle of 1 to 8, the newest chat that night) replayed with the voice and
-  read in frames: the pointer was on the wrong thing or a stale one in about 7 of 15 sentences. Three faults, all
-  in the engine. (1) A grid: `[M]` and a cue that recolours cells both send it to the whole array, whose way is a
-  hand-sized loop in the middle (the label makes the box taller than 80 px), so while the voice says "the one"
-  and "the four" it circles cells 4 to 6. (2) A guess parks it: "X" said in passing ("so X changes every
-  shuffle") put it on the formula `X = 1` for 18 s while 200 dots piled up below. (3) It overstays: it leaves
-  only at the end of a whole Say line that pointed at nothing, and a Say line can hold three sentences and 15 s.
-  The plan, nothing built: a cue that recolours or refills cells points at the cells that changed, and a whole
-  grid, table or card is gone round by its outline, never looped in the middle; a guess takes the pointer only
-  when its thing is new with the sentence, is being read aloud, or already has the pointer in this sentence
-  (otherwise a brief quiet mark); it lets go a moment after the sentence it pointed in ends (by punctuation), and
-  at once when a crowd of new things arrives elsewhere; "X" goes to the X when what stands after "=" is a short
-  value. Each fault becomes a test from this lesson. This makes the pointer right and less often there; being
-  there more is the tutor's to do by pointing (`[id]`), the habit and example still to come. Research for it:
-  gestures go with what moves the talk forward and rarely with what is already given (McNeill's communicative
-  dynamism, via Debreslioska & Gullberg 2020); a hold ends about where its phrase does (aligned with intonation
-  units, loosely; "one gesture per clause" was not verified); listeners' eyes go to a named thing by themselves
-  (Cooper 1974; Tanenhaus et al. 1995), so a pointer earns its place where a name does not single the thing out.
-- **The pointer: built, for the user's eye to judge** (2026-11-28, on "Yes, start"; `markup/finger.cpp`; the
-  report is `reports/Pointing audit 2026-11-28.md`, what was built is its section 8). Nobody has watched it at the
-  voice's pace but through one recording (`.tutor_cache/app/pointer-expectation.mp4`); frames were read, motion
-  was not. To tune by the user's eye, all in the head of finger.cpp and `tickFinger`: the lead before the word
-  (0.32 s), the quick laps (two round something small, one otherwise), the slow lap (2.6 s or more), the tail
-  (0.34 s), how long it outlives the voice (2.5 s), and the look (a yellow dot of 4 px with a halo). The research
-  warns that a twirling dot can distract: if it feels busy, slow the lap first. What is left of the plan: "from
-  this to that" and a stretch of a curve in the language (show the markup first); the tutor's habit ("this" and
-  "here" are good words with the pointer on the thing; a worked example, not a rule); a guess from a thing's name
-  ("average" for the marker "average so far": about 13 more sentences in 361 by a crude count). Known and left: a
-  guess is still wrong about one time in ten (my reading), mostly a small number meant as a subscript ("x two")
-  or as a coordinate; the first sentence's words may come before the voice's times are known, and then the pointer
-  leaves on the word instead of before it; a `send` is not followed in flight, the pointer goes to where it lands;
-  an annotation (`brace`, `enclose`) arriving on a word does not take the pointer. Seen in the recording, not from
-  this work: a long title on the empty stage is cut off at both sides until the first thing arrives.
+- **The pointer, second build: for the user's eye** (2026-11-28, past midnight, on "Yes, go ahead"; report
+  section 9). It is right where it is and away more often: in the user's shuffle lesson it is on a thing in 10
+  of 16 sentences. Before and after of that lesson, with the voice: `.tutor_cache/app/pointer-shuffle-before.mp4`
+  and `-after.mp4`. What is next, in order: (1) the user's verdict; (2) the tutor's habit, a worked example and
+  not a rule: point as you talk (`[M[1][0]]one`, `[pile]`), since only the tutor knows that "the pile" is what
+  it means, and "this" and "here" are good words with the pointer on the thing; (3) "from this to that" and a
+  stretch of a curve in the language, the markup shown first; (4) a guess from a thing's name. To tune by eye,
+  in the head of finger.cpp: the lead (0.32 s), the stay after a sentence (1 s), the quick and slow laps, the
+  tail, the dot's size. Known and left: a guess that is read aloud can still land on the wrong one of two equal
+  numbers when the right one is still being written ("six, zero" to the 0 of the line above); after a staggered
+  `indicate a[0:4]` it rests on the last cell, not on the span; a `send` is not followed in flight; an annotation
+  (`brace`, `enclose`) arriving on a word does not take it; the first sentence's words may come before the
+  voice's times are known, and then it leaves on the word instead of before it; a formula still moving to its
+  new place is underlined where it is going. Seen in recordings, not from this work: a long title on the empty
+  stage is cut off at both sides until the first thing arrives.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say
