@@ -11,8 +11,13 @@ running() { pgrep -xq Tutor }
 quit() { running || return 0; osascript -e 'quit app id "com.tutor.app"' 2>/dev/null || true; for _ in {1..40}; do running || return 0; sleep 0.25; done; pkill -x Tutor || true }
 xml() { print -r -- "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' }
 sign() { codesign --force --sign - "$APP" 2>/dev/null }
-# the engine goes in under a new name and is moved into place: a running app keeps the file it started from
-engine() { cp "$REPO/tutor" "$APP/Contents/MacOS/Tutor.new" && mv -f "$APP/Contents/MacOS/Tutor.new" "$APP/Contents/MacOS/Tutor" }
+# the engine goes in under a new name and is moved into place: a running app keeps the file it started from.
+# Signing rewrites the copy, so which engine the app holds is told by a note of the original's checksum.
+stamp() { shasum -a 256 "$REPO/tutor" | cut -d' ' -f1 }
+engine() {
+  cp "$REPO/tutor" "$APP/Contents/MacOS/Tutor.new" && mv -f "$APP/Contents/MacOS/Tutor.new" "$APP/Contents/MacOS/Tutor"
+  stamp > "$APP/Contents/Resources/engine.sha"
+}
 
 case "$1" in
   install)
@@ -40,7 +45,7 @@ case "$1" in
     ;;
   refresh)
     [[ -d "$APP" ]] || exit 0
-    cmp -s "$REPO/tutor" "$APP/Contents/MacOS/Tutor" && exit 0
+    [[ "$(cat "$APP/Contents/Resources/engine.sha" 2>/dev/null)" == "$(stamp)" ]] && exit 0
     engine
     sign
     ;;

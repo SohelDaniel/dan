@@ -21,6 +21,17 @@ void shellSnapshot(const char *pngPath);
 int shellSnapshotDone(void);
 void shellPlace(char *out, int size);
 
+// The pause between two frames of the stage, spent serving the window: keys, clicks and the page's repaints are
+// handled the moment they arrive. (Sleeping through it made the interface wait for the stage's next frame twice
+// per keystroke: 62 ms a round trip, measured, against about 1.)
+void shellWait(double seconds);
+
+// How long the interface waits for this process: twenty round trips from the page to the window's code and back,
+// started now; shellPumpResult gives "median worst" in milliseconds once they are done ("" until then). Typing in
+// the page feels exactly this slow, since every key and every repaint makes the same trip.
+void shellPumpTest(void);
+const char *shellPumpResult(void);
+
 // Start `node chat/server.mjs --app …` in the current folder. Its lines for the stage arrive on this process's
 // stdin, the stage's events and diagnostics go to it from stdout and stderr; its own output goes to `logPath`.
 // Returns its pid, or -1.

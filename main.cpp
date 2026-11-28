@@ -317,8 +317,12 @@ int main(int argc, char **argv) {
   SetTraceLogLevel(LOG_WARNING);
   if (app) InitWindow(1490, 922, "Tutor"); // room for the stage at full size beside a sidebar; the page lays it out
   else InitWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
+  if (!IsWindowReady()) { // no screen to open on (asleep, or none): say so, and do not go on into a window that is not there
+    std::fprintf(stderr, "tutor: no display to open a window on\n");
+    return 1;
+  }
   if (windowX >= 0 && windowY >= 0) SetWindowPosition(windowX, windowY);
-  SetTargetFPS(record.empty() ? 60 : 0);
+  SetTargetFPS(record.empty() && !app ? 60 : 0); // the app paces itself: it serves its window between frames (shellWait)
   SetExitKey(live ? KEY_NULL : KEY_ESCAPE); // live: Esc cancels typing, it doesn't close the stage
   opt.events = live;
   rm::initGraphics();
@@ -330,7 +334,7 @@ int main(int argc, char **argv) {
                     appUrl = "http://127.0.0.1:" + std::to_string(port) + "/" + (std::getenv("TUTOR_APP_PAGE") ? std::getenv("TUTOR_APP_PAGE") : "");
   const std::string voiceDefault = opt.tts.voiceId;
   float serverCheck = 0;
-  bool wasLively = true;
+  double frameGap = 1.0 / 60, frameDue = 0; // the app: seconds between frames of the stage, and when the next is due
   if (app) {
     std::signal(SIGPIPE, SIG_IGN); // a server that went away must not take the window with it
     shellAttach(GetWindowHandle());
@@ -412,7 +416,7 @@ int main(int argc, char **argv) {
   // stage sits in the window (place.txt), then quit. Screen capture cannot see this window; this can
   std::string appShot;
   float appShotAt = 0;
-  bool appShotAsked = false;
+  bool appShotAsked = false, pumpAsked = false;
   if (const char *e = std::getenv("TUTOR_APP_SHOT"); app && e && std::strchr(e, ':')) {
     appShot.assign(e, std::strrchr(e, ':'));
     appShotAt = (float)std::atof(std::strrchr(e, ':') + 1);
@@ -431,10 +435,10 @@ int main(int argc, char **argv) {
       if (double ox, oy; shellCanvas(&ox, &oy)) SetMouseOffset((int)-ox, (int)oy);
       rm::fitFrame((float)GetScreenWidth(), (float)GetScreenHeight(), (float)rm::W, (float)mk::kWindowH);
       // an app that sits open all day should not draw sixty frames a second of a still picture: half that while
-      // nothing plays, moves or is being typed (the interface's own clicks and keys are read once a frame, so not less)
+      // nothing plays, moves or is being typed (the interface does not wait for these frames: see shellWait)
       Vector2 md = GetMouseDelta();
       bool lively = !eng.finished() || eng.speaking() || typing || uiState != "idle" || md.x != 0 || md.y != 0 || IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-      if (lively != wasLively) { wasLively = lively; SetTargetFPS(lively ? 60 : 30); }
+      frameGap = lively ? 1.0 / 60 : 1.0 / 30;
       if ((serverCheck += dt) > 1) { // the server is this app's to keep up: started again if it ever stops
         serverCheck = 0;
         if (!shellServerAlive()) shellStartServer(port, serverLog.c_str(), mute);
@@ -559,8 +563,10 @@ int main(int argc, char **argv) {
     }
     shotClock += dt;
     if (shotAt > 0 && shotClock >= shotAt) { TakeScreenshot(shotFile.c_str()); break; }
+    if (!appShot.empty() && shotClock >= appShotAt - 6 && !pumpAsked) { pumpAsked = true; shellPumpTest(); } // how responsive the page is
     if (!appShot.empty() && shotClock >= appShotAt && !appShotAsked) {
       appShotAsked = true;
+      std::ofstream(appShot + "/pump.txt") << shellPumpResult() << "\n";
       Image img = LoadImageFromScreen();
       ExportImage(img, (appShot + "/stage.png").c_str());
       UnloadImage(img);
@@ -640,6 +646,10 @@ int main(int argc, char **argv) {
     if (!record.empty()) {
       if (eng.finished()) endTimer += dt;
       if (endTimer > 2.0f) break;
+    }
+    if (app) { // until the next frame is due, the window is served
+      frameDue = std::max(frameDue + frameGap, GetTime() + 0.001);
+      shellWait(frameDue - GetTime());
     }
   }
   rec.stop();

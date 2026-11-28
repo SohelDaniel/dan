@@ -21,9 +21,17 @@ static pid_t gServer = -1;
 @end
 static TutorShell *gShell;
 
+static std::string gPump;
+
 @implementation TutorShell
 // the page says where its canvas element is ({x, y, w, h} in CSS pixels from the top-left; show: false = not on this page)
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+  if ([m.name isEqualToString:@"ping"]) { // the pump test: answer at once, or take its result
+    if ([m.body isKindOfClass:[NSDictionary class]])
+      gPump = [[NSString stringWithFormat:@"%.1f %.1f", [m.body[@"median"] doubleValue], [m.body[@"worst"] doubleValue]] UTF8String];
+    else [gWeb evaluateJavaScript:@"window.__pong && window.__pong()" completionHandler:nil];
+    return;
+  }
   if (![m.body isKindOfClass:[NSDictionary class]]) return;
   NSDictionary *r = m.body;
   BOOL show = r[@"show"] ? [r[@"show"] boolValue] : YES;
@@ -115,6 +123,7 @@ void shellAttach(void *nsWindow) {
   NSView *root = [[NSView alloc] initWithFrame:gStage.frame];
   WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
   [cfg.userContentController addScriptMessageHandler:gShell name:@"canvas"];
+  [cfg.userContentController addScriptMessageHandler:gShell name:@"ping"];
   // the page can tell it is inside the app (and so has a canvas to place)
   [cfg.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"window.tutorApp = true;"
                                                                    injectionTime:WKUserScriptInjectionTimeAtDocumentStart
@@ -145,6 +154,28 @@ int shellCanvas(double *ox, double *oy) {
   gMoved = 0;
   return m;
 }
+
+void shellWait(double seconds) {
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
+  for (;;) {
+    @autoreleasepool {
+      NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES];
+      if (!e) return; // the time is up
+      [NSApp sendEvent:e];
+    }
+  }
+}
+
+void shellPumpTest(void) {
+  gPump.clear();
+  [gWeb evaluateJavaScript:@"(async () => { const ts = [];"
+    "for (let i = 0; i < 20; i++) { const t = performance.now();"
+    "  await new Promise((r) => { window.__pong = r; window.webkit.messageHandlers.ping.postMessage(0); });"
+    "  ts.push(performance.now() - t); await new Promise((r) => setTimeout(r, 37)); }" // 37 ms: out of step with the frames
+    "ts.sort((a, b) => a - b); window.webkit.messageHandlers.ping.postMessage({ median: ts[10], worst: ts[19] }); })()"
+          completionHandler:nil];
+}
+const char *shellPumpResult(void) { return gPump.c_str(); }
 
 static int gSnapDone;
 void shellSnapshot(const char *pngPath) {
