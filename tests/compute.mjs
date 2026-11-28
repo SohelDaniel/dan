@@ -35,12 +35,18 @@ r = await run('while True: pass');
 check('a runaway block is stopped', /stopped/.test(r.error || ''), r);
 
 // data into the markup
-const data = { walk: { steps: [0, 1, 41, 124], end: 124, rows: [{ x: 1, y: 2 }, { x: 3, y: 4 }] } };
+const data = { walk: { steps: [0, 1, 41, 124], end: 124, rows: [{ x: 1, y: 2 }, { x: 3, y: 4 }], note: '1 to 5: 51 games', sum: '\\$3 \\div 12' } };
 const same = (line, want) => { const got = substitute(line, data); check(`${line} -> ${want.join(' / ')}`, JSON.stringify(got.lines) === JSON.stringify(want), got); };
 same('mark w array items={walk.steps}', ['mark w array items=[0, 1, 41, 124]']);
 same('Say: "It ends at {walk.end}, after {walk.steps[-2]}."', ['Say: "It ends at 124, after 41."']);
 same('mark f tex tex="x = \\val{walk.end} + \\val{k*2}"', ['mark f tex tex="x = 124 + \\val{k*2}"']);
 same('mark f path fn={k*x^2}', ['mark f path fn={k*x^2}']); // the engine's own expressions are left alone
+// computed text: quoted when it stands bare, written as it is inside quotes that are already there (it was quoted
+// twice, label=""1 to 5: 51 games"", and the engine dropped the line)
+same('mark lose label={walk.note}', ['mark lose label="1 to 5: 51 games"']);
+same('mark lose label="{walk.note}"', ['mark lose label="1 to 5: 51 games"']);
+same('@go mark tot tex tex="{walk.sum} = {walk.end} \\text{ per game}"', ['@go mark tot tex tex="\\$3 \\div 12 = 124 \\text{ per game}"']);
+same('mark a label="{walk.note}" status={walk.note} note="n {walk.end}"', ['mark a label="1 to 5: 51 games" status="1 to 5: 51 games" note="n 124"']);
 // made by one each-line: one category (the list's name unless given) and no names from their ids
 same('each r in walk.rows: mark p{i} dot x={r.x} y={r.y}', ['mark p0 dot rows x=1 y=2 label=""', 'mark p1 dot rows x=3 y=4 label=""']);
 same('@go each r in walk.rows: mark p{i} dot pt x={r.x}', ['@go mark p0 dot pt x=1 label=""', '@go mark p1 dot pt x=3 label=""']); // cued: all on that word

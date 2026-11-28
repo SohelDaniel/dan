@@ -292,6 +292,16 @@ place::Picture Engine::picture() {
     for (size_t i = 0; i < data.size(); i++)
       for (size_t j = i + 1; j < data.size(); j++) p.allow(data[i], data[j]);
   }
+  // a bin's samples are one column: once it has closed up into a solid bar they overlap by design
+  if (binStep_ < 2 * binR_) {
+    std::map<long, std::vector<int>> column; // by where the bin stands on the line
+    for (int i = 0; i < (int)p.ink.size(); i++)
+      if (p.ink[i].kind == place::Ink::Body)
+        if (Mark *m = mark(p.ink[i].id); m && sample(*m)) column[std::lround(m->tpos.x)].push_back(i);
+    for (auto &[x, c] : column)
+      for (size_t i = 0; i < c.size(); i++)
+        for (size_t j = i + 1; j < c.size(); j++) p.allow(c[i], c[j]);
+  }
   // on= / in= / over=: touching on purpose
   for (auto &[id, i] : idx) {
     Mark *m = mark(id);
@@ -338,8 +348,7 @@ place::Report Engine::layoutCheck(std::vector<std::string> *messages) {
     int live = 0;
     for (auto &[id, m] : marks_) {
       std::string k = effectiveKind(m);
-      bool sample = k == "dot" && schemaOf(m) == "numberline" && findProp(schemaProps_, "bin"); // a histogram is one picture
-      if (m.positioned && !ghost(m) && k != "param" && k != "label" && !isAnnotationKind(k) && !sample) live++;
+      if (m.positioned && !ghost(m) && k != "param" && k != "label" && !isAnnotationKind(k) && !sample(m)) live++; // a histogram is one picture
     }
     if (live > 8)
       messages->push_back(std::to_string(live) + " things on stage at once; a scene reads best with 3 to 6: hide what's done, or start a new scene");

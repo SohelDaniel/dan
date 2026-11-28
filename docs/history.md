@@ -1094,3 +1094,35 @@ window. The start-up notices for a dead server were seen only in hidden test run
 **Pushed.** On the user's yes ("my friend wants to clone and test it out"), `tutor-app` went to GitHub as a branch;
 `main` there is unchanged. The 32 commits were scanned first for paths, addresses and keys, and for text once
 committed and later removed: nothing found.
+
+## 2026-11-28, night: "too many dots to draw"
+
+**Asked.** Trying the app: "it's like kinda lazy… my last run regarding expectations it said it's too big to
+show; 3Blue1Brown would zoom out or represent it in a different way."
+
+**Reproduced.** The chat's second answer (12 games, then 60, 600, 6,000) says "that's too many dots to draw, so
+each pile just shows its count". Its last frame: the twelve old dots as ghosts, "after 12 games: $3" still
+standing, no count anywhere, labels 8 px tall, two thirds of the stage empty. `stage.log` had 12 `parse:` lines.
+
+**Found: three defects of ours under one weak choice of the tutor's.**
+1. The answer's python block computed its labels as text and the scene put them inside quotes
+   (`label="{sim.note}"`); the substitution quoted them again, the engine could not read `label=""…""`, and
+   thirteen lines were dropped: every count, every share and the running sum. Fixed in `chat/compute.mjs`
+   (text inside quotes goes in as it is), four checks in `tests/compute.mjs`, three of which fail on the old code.
+2. The "average" marker under the number line shrank the whole stage to 0.6: `fitStage` moved its bounds by
+   `tpos - pos` though they do not follow `pos`, so on its first frame it counted as far below the stage, and
+   the scale never grows back. Fixed (`lineMarker`), with a test: on the old engine two dots 612 px apart end
+   1,013 apart.
+3. A pile of more than about fifty samples ran off the top (200 in a bin: 700 px above the stage, layout score
+   0): the dot size stops at 2.5 px. Now the samples close up into a solid column that fits, and the checker
+   takes one bin's samples as one column (score 100). Empty names no longer lift each other on white leader
+   lines. One test covers all of it and fails on the old engine in five places.
+What is the tutor's own: it met a limit and told the learner about it instead of changing the picture. Nothing
+we wrote tells it what to do there, and the limit is real for thousands (a python list is capped at 200 marks).
+
+**Not done.** The habit and the toolbox move for "more than the stage can hold" are proposed, not written: they
+change how the tutor teaches, and the user decides. Marker names that collide, a marker's value appended to a
+name that already says it, and bars on a number line drawn as cards were seen and left (handoff, Open).
+
+**Also.** `tests/courses.mjs` failed once under load: two courses made in the same millisecond were listed in
+folder order. A save now never carries the same time as the one before it (`saveTime`). Sixty runs, no failure (it failed 4 in 25 with a tie-break by id, tried first).

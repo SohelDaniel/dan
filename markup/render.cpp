@@ -637,7 +637,7 @@ void Engine::drawMark(const Mark &mc) {
   if (k == "label") {
     if (!m.positioned) return; // info stack draws it
     std::string t = labelText(m);
-    if (s == "numberline" && !nlProp_.empty() && findProp(m.props, nlProp_)) {
+    if (lineMarker(m)) {
       // a marker under the line: ▲ mean 62
       Vector2 p{m.pos.x, nl_.a.y + 34};
       tri(p + Vector2{0, -12}, p + Vector2{-8, 2}, p + Vector2{8, 2}, fade(c, a));

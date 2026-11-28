@@ -6,7 +6,11 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-28, evening (the app opened from the Dock or Spotlight showed a blank page: macOS gives it a
+Last updated: 2026-11-28, night (a lesson on expectation said "that's too many dots to draw": three defects of
+ours were behind it and are fixed: computed text inside quotes was quoted twice and thirteen lines of the answer were
+dropped; a marker under a number line shrank the whole stage to 0.6; a pile of more than fifty samples ran off the
+top. What the tutor should do when there is more than the stage can hold is proposed and waits for the user's
+yes; the branch is on GitHub). Earlier that evening (the app opened from the Dock or Spotlight showed a blank page: macOS gives it a
 bare `PATH`, so it now sets its own from `TUTOR_PATH`, and it says in its window why it cannot start; the lesson
 talks plainly, on trial: "Talk like a person" and the frame said out loud in the prompt, a worked example,
 `tools/eval/talk.mjs` to count it; a fresh chat starts clean: the profile holds who the learner is, never past
@@ -294,6 +298,25 @@ code, no stubs left behind.
   (how they learn, what they study, their level) and tells the tutor never to say "last time" or "as we saw"
   outside this chat's own messages or a course's map; what was covered belongs in a map. The user's profile from
   before is beside it (`learner.before-2026-11-28.md`).
+- **Text a python block computes is written into the scene as the line needs it** (`chat/compute.mjs`,
+  `substitute`): bare (`label={sim.note}`) it is quoted, inside quotes that are already there
+  (`label="{sim.note}"`, `tex="{sim.sum} per game"`) it goes in as it is. It used to be quoted in both places:
+  `label=""1 to 5: 51 games""`, which the engine cannot read, so the line was dropped; the stage then showed
+  nothing of what the voice said, and the learner heard "each pile shows its count" over piles that did not.
+  When a lesson "shows nothing", read the chat's `stage.log` for `parse:` lines first.
+- **`fitStage` asks where each body is going** (its bounds moved by `tpos - pos`), which is only right for bounds
+  that follow `pos`. A marker under a number line (`lineMarker`) is drawn at the line's height whatever its `pos`:
+  on its first frame (`pos` 0,0) it counted as 500 px below the stage, the scale dropped to 0.6, and the scale
+  never grows back within a scene: every label 8 px tall for the rest of the lesson. Any new kind whose bounds
+  are absolute needs the same care there.
+- **A histogram's column always fits above its line** (`binR_`, `binStep_`, layoutNumberline): the dots shrink to
+  2.5 px, and past that (some fifty in a bin) they close up into a solid bar whose height is still the count; the
+  checker lets one bin's samples overlap. An empty name (`label=""`, which every mark made by a python `each`
+  line gets) takes no room: empty names used to lift each other, each with a white leader line up through the
+  title. A python list is still capped at 200 marks (`LIMITS.eachMax`), and each sample is a mark of its own:
+  thousands of samples cannot be drawn one by one.
+- **Do not restart the tutor while it is speaking** (`speaking` or `busy` in `/api/info`): the user may be in the
+  middle of a lesson. `tutor restart` stops the app, then builds, then opens it: it is away for the whole build.
 - **The app's server takes port 4747 back from an old tutor server** (it stops it and tries again); anything
   else on the port is left alone, and the window says which process holds it.
 - **A word from the learner while the tutor talks is an interruption** (the model is told what was heard, and
@@ -455,6 +478,7 @@ Done and measured (details in `docs/history.md`):
   first of them in sentence 2 -> 29, "you/we/I" 1.6 -> 2.9 per 100 words, contractions 1.3 -> 2.7. One lesson,
   one run: the direction is clear, the size is not. `.tutor_cache/prompt.md.backup-2026-11-28` is the prompt
   before it.
+- A number line that keeps its size and its piles (2026-11-28, night): text a python block computes is no longer quoted twice (thirteen lines of one answer had been dropped), a marker under the line no longer shrinks the stage to 0.6, a pile of any size stays on the stage (200 in a bin: layout score 0 -> 100).
 - The app after a day of use (2026-11-28): typing no longer lags; the interface was redone (Lucide icons, the
   lesson's question in full with its steps above the stage, chats grouped by day in a list that scrolls); a
   fresh chat starts clean; the app opens from the Dock and Spotlight, and says why when it cannot start.
@@ -464,6 +488,21 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
+- **"Too many to draw" (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
+  different way").** In a lesson on expectation the tutor went from 12 games to 60, 600 and 6,000 by saying
+  "that's too many dots to draw, so each pile just shows its count" and writing numbers into labels. The
+  defects that made it far worse are fixed (the gotchas above: the counts never appeared, the labels were 8 px,
+  a real pile of 200 ran off the stage). What is left is the teaching and one limit: nothing in the prompt or
+  the toolbox says what to do when there is more than the stage can hold, and thousands of samples cannot be
+  drawn one by one. Proposed, **waiting for the user's yes**: (a) a habit and one checked toolbox move, "more
+  than the stage can hold: zoom out", i.e. never tell the learner the stage cannot show it; change what one mark
+  stands for and say so ("each dot is now a hundred games"), keep the shape, let the thing that settles be seen
+  settling; no engine change, on trial like the other habits. (b) only if (a) is not enough: a pile given by its
+  count (one line, morphable), which changes the language and bends "scales never jump" the way a camera does.
+  Seen on the way and not fixed: two markers close together under a number line write their names over each
+  other; a marker's name has its value appended even when the name already says it ("1 to 5: −1 −1"); a `bar`
+  placed on a number line draws as a small card (and the larger of two showed no bar at all) instead of a
+  column standing on the line; a closed-up column is 5 px wide.
 - **Plain talk: the later steps of a lesson are still heavy** (built 2026-11-28 on the user's yes, on trial;
   `reports/Plain talk audit 2026-11-28.md` has the audit, the research and the seven things tried). On the one
   lesson regenerated, step one reads no algebra aloud and steps three and four still do (22% of step four's

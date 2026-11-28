@@ -1358,6 +1358,41 @@ TEST_CASE("live, an opening picture comes with its first sentence in one beat, a
   CHECK(!n.heldForWord("x2"));
 }
 
+// ---- a number line keeps its size and its piles (2026-11-28: a lesson on expectation, labels 8 px tall, "too many dots")
+
+TEST_CASE("a marker that arrives under a number line once the scene has begun leaves the stage its size") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("title \"Two scores\"\nschema numberline prop=score range=[0,10]\nmark f tex tex=\"a + b\"\n"
+                     "mark a dot score=2 label=\"a\"\nmark b dot score=8 label=\"b\"\n"
+                     "Say: \"Two scores on one line, far apart.\"\nSay: \"And here is their |m|mean.\"\n"
+                     "@m mark avg label score=5 label=\"mean\"\nSay: \"It sits between them.\"\n"));
+  run(e, 2); // the first sentence: the scores are in, the marker is not
+  float apart = inkBox(e, "b").x - inkBox(e, "a").x;
+  runOut(e);
+  // laid out on a stage 1.65 times as wide and drawn at 0.6 of its size: the marker's first frame counted as far below
+  // the stage, and the scale only ever goes down
+  CHECK(inkBox(e, "b").x - inkBox(e, "a").x == doctest::Approx(apart));
+}
+
+TEST_CASE("a pile of samples keeps to the stage however many land in one bin, and stays a column in the order they came") {
+  std::string text = "title \"Many games\"\nschema numberline prop=won range=[-2,5] bin=1\n";
+  for (int i = 0; i < 200; i++) text += "mark g" + std::to_string(i) + " dot game won=" + (i % 6 == 3 ? "4" : "-1") + " label=\"\"\n";
+  text += "Say: \"Two hundred games.\"\n";
+  Engine e(instant());
+  played(e, text);
+  CHECK(!offScreen(e));
+  place::Picture p = e.picture();
+  float top = 1e9f;
+  for (auto &i : p.ink) if (i.kind == place::Ink::Body && i.id[0] == 'g') top = std::min(top, i.box.y);
+  CHECK(top >= 66); // the stage's top: 167 in one bin used to reach 700 px above it
+  CHECK(body(p, "g199")->box.y < body(p, "g0")->box.y); // later samples higher
+  CHECK(body(p, "g0")->box.y - body(p, "g199")->box.y > 250); // and the tall pile is tall: the column fills the room it has
+  // their empty names (label="", what a python list's samples are given) take no room: they used to lift each other,
+  // each with a leader line, and the lines ran up through the title
+  for (const char *id : {"g1", "g100", "g199"}) CHECK(!e.nameLifted(id));
+}
+
 // ---- the frame in a pane: the app shows the stage beside its interface, at whatever size the window leaves it
 
 TEST_CASE("the frame fits a pane of any size, and the pointer is read back through the same transform") {

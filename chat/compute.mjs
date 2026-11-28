@@ -104,6 +104,13 @@ function literal(v) {
   return null; // a dict has no literal: name one of its keys
 }
 function spoken(v) { return typeof v === 'number' ? fmtNum(v) : typeof v === 'string' ? v : null; }
+// Inside a value that is already quoted (label="{sim.note}") a string goes in as it is: quoted again it became
+// label=""1 to 5: 51 games"", which the engine cannot read, and the line was dropped (thirteen lines of one lesson)
+function within(v) {
+  if (typeof v === 'string') return v.replaceAll('"', "'");
+  return Array.isArray(v) ? '[' + v.map(within).join(', ') + ']' : literal(v);
+}
+const insideQuotes = (text, at) => (text.slice(0, at).split('"').length - 1) % 2 === 1;
 
 // walk.steps, walk.steps[3], walk.rows[0].x, walk.steps[-1]
 function lookup(data, ref) {
@@ -123,13 +130,13 @@ function lookup(data, ref) {
 export function substitute(line, data) {
   const problems = [];
   const fill = (text, scope, inSay) =>
-    text.replace(/(\\val)?\{([\w.[\]-]+)\}/g, (whole, val, ref) => {
+    text.replace(/(\\val)?\{([\w.[\]-]+)\}/g, (whole, val, ref, at) => {
       ref = ref.replace(/\[([A-Za-z_]\w*)\]/g, (b, v) => (typeof scope[v] === 'number' ? `[${scope[v]}]` : b)); // walk.x[i]
       const [head] = ref.split(/[.[]/);
       const pool = head in scope ? scope : head in data ? data : null;
       if (!pool) return whole; // an engine expression ({k*x^2}, {a[2]})
       const { value, missing } = head in scope && !ref.includes('.') && !ref.includes('[') ? { value: scope[head] } : lookup(pool, ref);
-      const lit = value === undefined ? null : inSay ? spoken(value) : literal(value);
+      const lit = value === undefined ? null : inSay ? spoken(value) : insideQuotes(text, at) ? within(value) : literal(value);
       if (missing || lit === null) { problems.push(`{${ref}}: ${missing ? 'no such value' : 'not a single value here'}`); return whole; }
       return lit;
     });

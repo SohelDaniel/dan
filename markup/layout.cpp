@@ -106,6 +106,15 @@ Vector2 Engine::boxSize(const Mark &m) {
   return {w + 32, 44.f + 26.f * (name.size() - 1) + 22.f * lines};
 }
 
+// a label placed by its value on a number line: a ▲ marker under the line (the mean, a threshold)
+bool Engine::lineMarker(const Mark &m) const {
+  return effectiveKind(m) == "label" && schemaOf(m) == "numberline" && !nlProp_.empty() && findProp(m.props, nlProp_);
+}
+
+bool Engine::sample(const Mark &m) const {
+  return effectiveKind(m) == "dot" && schemaOf(m) == "numberline" && findProp(schemaProps_, "bin");
+}
+
 Rectangle Engine::bodyBounds(const Mark &m) {
   DataScope dataScope(*this, dataViewOf(m));  // its own view's axes, ranges and camera
   std::string k = effectiveKind(m), s = schemaOf(m);
@@ -141,8 +150,7 @@ Rectangle Engine::bodyBounds(const Mark &m) {
     return {p.x - sz.x / 2, p.y - sz.y / 2, sz.x, sz.y};
   }
   if (k == "label") {
-    if (s == "numberline" && !nlProp_.empty() && findProp(m.props, nlProp_)) // a ▲ marker under the line
-      return {p.x - 8, nl_.a.y + 22, 16, 14};
+    if (lineMarker(m)) return {p.x - 8, nl_.a.y + 22, 16, 14};
     Vector2 sz = measure(displayName(m), 20);
     return {p.x - sz.x / 2, p.y - sz.y / 2, sz.x, sz.y};
   }
@@ -911,22 +919,27 @@ void Engine::fitStage(float dt) {
     x0 = std::min(x0, b.x); y0 = std::min(y0, b.y);
     x1 = std::max(x1, b.x + b.width); y1 = std::max(y1, b.y + b.height);
   };
+  // where a body is going: its bounds, moved by what is left of its glide. A marker under a number line is drawn at
+  // the line's height wherever its mark is, so only its x is still to come: moved in y too, a marker that had just
+  // arrived counted as far below the stage, and the whole stage was drawn at two thirds for the rest of the scene
+  auto going = [&](const Mark &m) {
+    Rectangle b = bodyBounds(m);
+    b.x += m.tpos.x - m.pos.x;
+    if (!lineMarker(m)) b.y += m.tpos.y - m.pos.y;
+    return b;
+  };
   for (auto &[id, m] : marks_) {
     if (!m.positioned) continue;
     std::string k = effectiveKind(m);
     if (k != "box" && k != "dot" && k != "bar" && k != "label" && !isBlockKind(k) && !isAnnotationKind(k)) continue;
-    Rectangle b = bodyBounds(m);
-    b.x += m.tpos.x - m.pos.x;
-    b.y += m.tpos.y - m.pos.y;
+    Rectangle b = going(m);
     if (b.width > 0) add(b);
   }
   for (auto &[gid, g] : groups_) { // a group's box around where its members are going (14 px around, 24 px name)
     float gx0 = 1e9f, gy0 = 1e9f, gx1 = -1e9f, gy1 = -1e9f;
     for (auto &mid : g.members)
       if (Mark *mm = mark(mid); mm && mm->positioned) {
-        Rectangle b = bodyBounds(*mm);
-        b.x += mm->tpos.x - mm->pos.x;
-        b.y += mm->tpos.y - mm->pos.y;
+        Rectangle b = going(*mm);
         gx0 = std::min(gx0, b.x); gy0 = std::min(gy0, b.y);
         gx1 = std::max(gx1, b.x + b.width); gy1 = std::max(gy1, b.y + b.height);
       }
@@ -1220,8 +1233,11 @@ void Engine::layoutNumberline(Rectangle area) {
   if (bin > 0) { // dots small enough that the tallest column fits above the line, and wide enough to fill a bin
     int tallest = 1;
     for (auto &[b, c] : perBin) tallest = std::max(tallest, c);
-    float binW = std::fabs(nl_.toScreen((float)bin).x - nl_.toScreen(0).x);
-    binR_ = std::clamp(std::min((lineY - area.y - 30) / (tallest * 2.8f), binW / 2 - 2), 2.5f, 10.f); // a level is 2.8 r
+    float binW = std::fabs(nl_.toScreen((float)bin).x - nl_.toScreen(0).x), room = lineY - area.y - 30;
+    binR_ = std::clamp(std::min(room / (tallest * 2.8f), binW / 2 - 2), 2.5f, 10.f); // a level is 2.8 r
+    // past the smallest dot (some fifty in a bin) the samples close up instead: the column keeps to the stage and
+    // reads as a solid bar whose height is still its count. It used to run off the top (two hundred in a bin)
+    binStep_ = std::min(2.8f * binR_, room / tallest);
   }
   // equal values stack upward instead of hiding each other
   std::stable_sort(pts.begin(), pts.end(), [](auto &a, auto &b) { return a.first < b.first; }); // ties keep declaration order
@@ -1229,20 +1245,22 @@ void Engine::layoutNumberline(Rectangle area) {
   for (auto &[x, id] : pts) {
     Mark &m = marks_[id];
     float r = dotRadius(m);
-    int level = 0;
+    int nth = 0;
     for (bool clash = true; clash;) {
       clash = false;
       for (auto &[px, pl] : placed)
-        if (pl == level && std::fabs(px - x) < (bin > 0 ? 0.5f : 2 * r + 4)) { clash = true; level++; break; } // binned: same bin only
+        if (pl == nth && std::fabs(px - x) < (bin > 0 ? 0.5f : 2 * r + 4)) { clash = true; nth++; break; } // binned: same bin only
     }
-    placed.push_back({x, level});
-    m.tpos.y = lineY - r - 2 - level * (bin > 0 ? 2 * r + 0.8f * r : 2 * r + 6) + (bin > 0 ? 0 : r + 2);
+    placed.push_back({x, nth});
+    m.tpos.y = lineY - r - 2 - nth * (bin > 0 ? binStep_ : 2 * r + 6) + (bin > 0 ? 0 : r + 2);
   }
   // name labels: lift any that would overlap a neighbour's
   std::vector<Rectangle> labels;
   for (auto &[x, id] : pts) {
     Mark &m = marks_[id];
-    if (bin > 0 && !findProp(m.props, "label")) continue; // a sample's name isn't drawn, so it takes no room
+    // a sample's name isn't drawn, and an empty name (label="", as every sample made by a python list has) is none:
+    // neither takes room. Empty ones used to lift each other, each with a leader line: white lines up through the title
+    if ((bin > 0 && !findProp(m.props, "label")) || displayName(m).empty()) { m.labelLift = 0; continue; }
     float w = measure(displayName(m), 17).x + 8, r = dotRadius(m);
     float base = m.tpos.y - r - 8 - 18;
     float lift = 0;

@@ -273,6 +273,7 @@ public:
 
   std::string readback(bool withComments = true);
   Color colorFor(const std::string &id) { Mark *m = mark(id); return m ? colorOf(*m) : BLANK; } // for tests
+  bool nameLifted(const std::string &id) { Mark *m = mark(id); return m && m->labelLift > 0; } // tests: its name stands off, on a leader
   // layout: everything drawn, as the placement checker sees it; and its verdict (placement.cpp)
   place::Picture picture();
   // a mark's outside text, positioned (placement.cpp). legacy: the fixed offsets, ignoring the placer
@@ -456,6 +457,8 @@ private:
   std::vector<std::string> boxNameLines(const Mark &m);
   std::vector<std::pair<std::string, std::string>> boxRows(const Mark &m);
   Rectangle bodyBounds(const Mark &m);
+  bool lineMarker(const Mark &m) const;   // a label placed by its value on a number line: a ▲ under the line
+  bool sample(const Mark &m) const;       // a dot in a histogram (a number line with bin=): one of a column
   Rectangle fullBounds(const Mark &m);   // incl. name labels
   Rectangle groupBounds(const Group &g, int depth = 0, bool arcs = true); // arcs: around its return links too
   double pathAt(const Mark &path, double x, int depth = 0);
@@ -588,6 +591,7 @@ private:
 
   // ranges for schemas, eased
   float binR_ = 10;         // number line with bin=: the dot size that lets its tallest column fit
+  float binStep_ = 28;      // and how far one sample stands above the one under it: less than a dot once a column closes up
   float nlMin_ = 0, nlMax_ = 10, axX0_ = -1, axX1_ = 5, axY0_ = -1, axY1_ = 10, tlMin_ = 0, tlMax_ = 10;
   bool rangesInit_ = false;
   float nlTarget_[2] = {0, 10}, axTarget_[4] = {-1, 5, -1, 10}, tlTarget_[2] = {0, 10}; // eased towards

@@ -33,8 +33,12 @@ export function course(id) {
   if (!safeId(id)) return null;
   return readJson(path.join(courseDir(id), 'course.json'), null);
 }
+// when a course was last saved: never the same moment twice, so "most recently touched first" is an order (two
+// saves within one millisecond used to tie, and the list then fell back to folder order)
+let lastSave = 0;
+const saveTime = () => (lastSave = Math.max(Date.now(), lastSave + 1));
 export function saveCourse(m) {
-  m.updated = Date.now();
+  m.updated = saveTime();
   writeJson(path.join(courseDir(m.id), 'course.json'), m);
   return m;
 }
