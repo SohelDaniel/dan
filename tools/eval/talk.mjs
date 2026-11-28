@@ -3,7 +3,7 @@
 //   node tools/eval/talk.mjs FILE...     a chat's messages.jsonl, or a scene (.dan / .txt): one row each
 //
 // The counts are crude on purpose (regular expressions over the spoken sentences), and the same crude count is
-// applied to everything compared. Measured 2026-11-28: a tutor lesson read symbols or equations aloud in 44% of its
+// applied to everything compared. Measured 2026-11-28: a tutor lesson read symbols or equations aloud in 36% of its
 // sentences, the first in sentence 2; the narration of 3Blue1Brown's Bayes lesson in 1%, the first in sentence 77.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';

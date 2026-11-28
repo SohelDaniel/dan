@@ -108,6 +108,10 @@ int main(int argc, char **argv) {
     else return usage();
   }
   if (argc == 1 && std::getenv("TUTOR_APP")) app = live = true; // opened as Tutor.app: its Info.plist says so
+  // Opened from the Dock or Spotlight the app gets macOS's bare PATH (/usr/bin:/bin:…), where there is no node and
+  // no claude; the PATH of the terminal it was installed from comes along as TUTOR_PATH (seen on 2026-11-28: a PATH
+  // written in the app's Info.plist reaches it only when it is opened with `open`)
+  if (const char *p = std::getenv("TUTOR_PATH"); app && p && *p) setenv("PATH", p, 1);
   if (path.empty() && !app) return usage();
   // the app is started by the Dock, from nowhere: its home (the key file, the caches, the server) is given to it
   if (const char *home = std::getenv("TUTOR_HOME"); app && home && *home && chdir(home) != 0) {

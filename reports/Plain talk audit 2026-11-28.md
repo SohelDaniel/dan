@@ -4,7 +4,8 @@ The user tried the app for a day. "It was better", and two things: the line to t
 though built as a puzzle, never said in simple words what the one question was; it was "extremely formal" and
 "didn't talk like a normal person". It should "always simplify things" and then "make layers of abstraction on
 that simple thing". They asked for research, an audit, and a view. The lag was a defect and is fixed (last
-section). Nothing about the teaching was changed: this is what was found and what to try.
+section). When this was written nothing about the teaching had been changed: it is what was found and what to
+try. The user said yes the same day; what was built and how the numbers moved is in section 6.
 
 Claims are marked **checked** (the abstract or text was read today), **secondary** (a summary of it), **memory**.
 
@@ -12,13 +13,14 @@ Claims are marked **checked** (the abstract or text was read today), **secondary
 
 A five-part plan, four parts played: 43 `Say` lines, 59 sentences, 1,160 words. Compared with the narration of
 3Blue1Brown's Bayes lesson (117 sentences, 2,650 words; the timed transcript from the author's captions repository),
-counted the same way:
+counted the same way (`tools/eval/talk.mjs`, added for this; a spoken value such as a number read off the stage is
+not counted as algebra):
 
 | | the tutor, least squares | the video, Bayes |
 |---|---|---|
-| sentences that read symbols or an equation aloud | 26 of 59 (**44%**) | 1 of 117 (**1%**) |
+| sentences that read symbols or an equation aloud | 21 of 59 (**36%**) | 1 of 117 (**1%**) |
 | the first one | sentence **2**, after 17 words | sentence **77**, after 1,797 words |
-| "you", "we", "I" per 100 words | 1.4 | 3.9 |
+| "you", "we", "I" per 100 words | 1.6 | 4.1 |
 | contractions per 100 words | 1.3 | 2.4 |
 | sentences that are questions | 2 (3%) | 9 (8%) |
 | technical words brought in | 16 in 1,160 words | 8 in 2,650 words |
@@ -115,6 +117,25 @@ The app's main thread slept between frames of the stage, and a web view needs th
 repaint. Measured with a self-test added for it: a round trip from the page to the window's code and back took
 62 ms (worst 96). The pause between frames is now spent serving the window; the same round trip takes 1 ms
 (worst 8 on the installed app). Typing in the real window is still the user's to confirm.
+
+## 6. Built the same day, and what moved
+
+Items 1 to 5 and 7 of section 4 went into the prompt as habits with reasons ("The map", "Talk like a person"),
+with one worked example (`chat/examples/lesson.dan`) and the frame shown in the app; item 6 (one picture) was
+already asked for and is unchanged. The same question, regenerated with the same learner profile, four parts,
+counted by the same tool:
+
+| | before | after | the video |
+|---|---|---|---|
+| sentences that read symbols or an equation aloud | 36% | **10%** (part one 0%, part four 22%) | 1% |
+| the first one | sentence 2 | sentence 29 | sentence 77 |
+| "you", "we", "I" per 100 words | 1.6 | 2.9 | 4.1 |
+| contractions per 100 words | 1.3 | 2.7 | 2.4 |
+
+One lesson and one run, so the direction is clear and the size is not. Against the bar proposed in section 4:
+under 15% overall and none in part one are met; three "you" or "we" per 100 words is just missed; the last
+part is still heavy, with several names arriving in one step. Not built on purpose: any rule that counts an
+answer and sends the count back to the tutor.
 
 ## Sources
 

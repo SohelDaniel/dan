@@ -6,9 +6,13 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-28 (the user's first day with the app: typing lagged, fixed, 62 ms to 1 ms a round trip; and the
-lesson "didn't talk like a normal person": audited and researched, nothing changed, `reports/Plain talk audit
-2026-11-28.md`). Before that, 2026-11-27 (the tutor as an app: one window with the stage in it, courses whose chats share files and a map,
+Last updated: 2026-11-28, evening (the app opened from the Dock or Spotlight showed a blank page: macOS gives it a
+bare `PATH`, so it now sets its own from `TUTOR_PATH`, and it says in its window why it cannot start; the lesson
+talks plainly, on trial: "Talk like a person" and the frame said out loud in the prompt, a worked example,
+`tools/eval/talk.mjs` to count it; a fresh chat starts clean: the profile holds who the learner is, never past
+lessons; the interface redone with real icons and a chat list that scrolls). Earlier the same day (the user's
+first day with the app: typing lagged, fixed, 62 ms to 1 ms a round trip; and the lesson "didn't talk like a
+normal person": audited and researched, `reports/Plain talk audit 2026-11-28.md`). Before that, 2026-11-27 (the tutor as an app: one window with the stage in it, courses whose chats share files and a map,
 the map given with every question, lessons planned whole and played in parts; branch `tutor-app`, plan and what is
 left in `docs/plan-app-courses.md`. The same day, before it: the research behind it, `reports/Teaching method audit
 2026-11-27.md`); before: 2026-11-23 (the HTTP tool server answers an unknown session with 404 and is kept running by launchd; before: 2026-11-17 (what the voice names arrives on its word, for every kind of thing: a formula is written
@@ -48,10 +52,12 @@ tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tail
   `chat/index.html`, served by the chat server) and the stage's own view placed over the page's `#canvas`
   element; it starts the chat server as its child (`node chat/server.mjs --app`, which talks to the stage over
   descriptors 3, 4 and 5 instead of starting one), starts it again if it dies, and stops it on quit. `Tutor.app`
-  is the engine copied into a bundle whose `Info.plist` carries `TUTOR_HOME` (this repo) and the `PATH` of the
-  terminal it was installed from (so `node` and `claude` are found from the Dock). `make`/`tutor` keep the app's
-  copy of the engine current (`app/install.sh refresh`); a running app gets a new engine at `tutor restart`.
-  In a plain browser the same page works with the stage in its own window, as before.
+  is the engine copied into a bundle whose `Info.plist` carries `TUTOR_HOME` (this repo) and `TUTOR_PATH`, the
+  `PATH` of the terminal it was installed from, which the app makes its own `PATH` as it starts (so `node` and
+  `claude` are found from the Dock). `make`/`tutor` keep the app's copy of the engine current (`app/install.sh
+  refresh`); a running app gets a new engine at `tutor restart`. The window is never blank: while the server
+  comes up it says "Starting…", and when it cannot start (no `node`, the port held by something else) or dies,
+  it says so with the reason and the end of the server's log (`.tutor_cache/server.log`, kept across starts). In a plain browser the same page works with the stage in its own window, as before.
 - **Courses** (the sidebar): a course holds its files (added once, there for every chat in it), its **map** and
   its chats; a chat outside any course has a small map of its own. A map is the one question, the parts and
   which are done, the picture each idea is drawn in, the notation. Both maps go to Claude with every question
@@ -105,7 +111,7 @@ make                                  # ./tutor
 Regressions, run after every engine change:
 
 ```
-make test       # unit tests: place, viz (incl. 3D maths), script parser, engine; python blocks; beats to the stage
+make test       # unit tests: place, viz (incl. 3D maths), script parser, engine; python blocks; beats; courses; talk
 make check      # --check over scripts/*.dan (prints ok/FAIL)
 make golden     # layout score per script vs tests/golden/*.json (--save re-baselines, only on purpose)
 make append     # streamed playback == whole playback
@@ -125,6 +131,7 @@ node tools/eval/run.mjs --variant full --prompts prompts-broad.json --out DIR   
 node tools/eval/judge.mjs --out DIR --variants full --rubric v2                  # a judge scores frames 1-5
 node tools/eval/sentences.mjs --out DIR                                          # is each spoken claim shown?
 node tools/eval/pacing.mjs --out DIR --variants full-opus-xhigh                  # the beat after a formula step (rests, gaps)
+node tools/eval/talk.mjs FILE…                                                   # does it talk like a person? a chat's messages.jsonl or a scene
 node tools/audit-sessions.mjs [--last 8] [--frames DIR]                          # replay the user's real chats
 ```
 
@@ -171,6 +178,8 @@ engine stays the only author of pixels.
 | `chat/beats.mjs` | what goes to the stage and when, as a scene is written: a sentence is announced (`#!voice`) the moment it is written, its beat (the sentence and the lines after it) is sent when the next sentence is written, and the opening picture goes with the first beat (`tests/beats.mjs`) |
 | `chat/courses.mjs`, `chat/course-prompt.md` | courses: the store (`chat/courses/<id>/`: `course.json`, `map.md`, `files/`, `files.json`), `parseMap` (the question and the parts with their state, for the interface), course files a question names, what a turn is given (`courseContext`), and planning a course from its files in one call |
 | `chat/theme.mjs` | the interface's colours: the desktop's theme when it has one (`~/.config/desktop-rice`), else the stage's own |
+| `chat/icons/` | the interface's icons: Lucide (ISC, its `LICENSE` beside them), one SVG each, put into the page by the server (`"__ICONS__"` in index.html; `ic(name)` draws one). A new icon is a new file there, never a drawn shape or an emoji |
+| `tools/eval/talk.mjs`, `tests/talk.mjs` | how a lesson talks, counted from its spoken sentences: the share that read symbols or an equation aloud and where the first one is, "you/we/I" and contractions per 100 words, questions |
 | `app/shell.mm`, `app/shell.h` | the app's window: the web view, the stage's view over the page's canvas element (the page says where through a script message), an Edit menu (a web view copies and pastes only through one), file and confirm panels, and the server started as a child with its pipes on the stage's stdin, stdout and stderr |
 | `app/install.sh`, `app/Info.plist`, `app/make-icon.swift` | `Tutor.app`: built around the engine, signed for this Mac, its icon drawn by a script; `refresh` after a rebuild, `uninstall` |
 | `chat/system-prompt.mjs` | builds the system prompt (shared with the eval): `chat/prompt.md` + README's language section + `chat/examples/` + `chat/toolbox.md` |
@@ -258,10 +267,20 @@ code, no stubs left behind.
   `TUTOR_APP_SHOT=DIR:SECONDS ./tutor --app --mute --port N` writes the interface (`web.png`), the stage's frame
   (`stage.png`) and where the stage sits (`place.txt`), then quits; composed, they are the window.
   `TUTOR_APP_PAGE="#course/<id>"` opens on a course's page. Clicks and typing in the real window are the user's
-  to try.
+  to try. Such a test run keeps its window hidden (it once landed on the desktop of the user at work, who closed
+  it); `TUTOR_APP_SIZE=WxH` gives it a size, `TUTOR_APP_JS` a line of JavaScript whose result is written to
+  `js.txt`. To look inside the app that is already running, write a folder's path (and a line of JavaScript on
+  the next line, if wanted) to `.tutor_cache/look`: within a few seconds it writes the same files there and
+  carries on.
 - **The app is told where things are when it is installed**: `LSEnvironment` in its `Info.plist` holds the repo's
-  path and the installing terminal's `PATH`. If `node` or `claude` move, or the repo does, `tutor app install`
-  again. `GLFW` is inside raylib with hidden symbols: `shell.mm` reaches the window through `GetWindowHandle()`
+  path and the installing terminal's `PATH`, the second under the name `TUTOR_PATH`. **A `PATH` written there
+  does not arrive**: an app opened from the Dock, Spotlight or Finder gets `/usr/bin:/bin:/usr/sbin:/sbin`
+  whatever the plist says (other variables do arrive), so `node` was not found and the page stayed blank; opened
+  with `open` from a terminal it worked, which is why the fault could not be reproduced from a shell. To start
+  the app the way the Dock does: `osascript -e 'tell application id "com.tutor.app" to activate'`; to test the
+  start-up in a copy: `env -i HOME=$HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin [TUTOR_PATH=…] TUTOR_APP_SHOT=… ./tutor
+  --app`. If `node` or `claude` move, or the repo does, `tutor app install` again. `GLFW` is inside raylib with
+  hidden symbols: `shell.mm` reaches the window through `GetWindowHandle()`
   and tells GLFW about a moved view by calling its delegate's `windowDidResize:`.
 - **The app's main thread must never sleep.** A web view needs it for every key and every repaint: sleeping
   between frames of the stage made typing lag (62 ms a round trip; 1 ms once the pause is spent in `shellWait`,
@@ -269,6 +288,14 @@ code, no stubs left behind.
   is `pump.txt` in a `TUTOR_APP_SHOT` folder: "median worst" in ms; a few ms is healthy.
 - **A sleeping display gives no window** (`IsWindowReady` false): the app says so and exits. `caffeinate -u -d`
   before any run that opens one.
+- **A fresh chat must not remember lessons.** The learner profile (`chat/memory/learner.md`) goes to Claude with
+  every question in every chat, so anything in it is "known" everywhere: when it held notes on past lessons, a
+  new chat said "we did this last time". The prompt's Memory section now keeps the profile to who the learner is
+  (how they learn, what they study, their level) and tells the tutor never to say "last time" or "as we saw"
+  outside this chat's own messages or a course's map; what was covered belongs in a map. The user's profile from
+  before is beside it (`learner.before-2026-11-28.md`).
+- **The app's server takes port 4747 back from an old tutor server** (it stops it and tries again); anything
+  else on the port is left alone, and the window says which process holds it.
 - **A word from the learner while the tutor talks is an interruption** (the model is told what was heard, and
   starts the part over). Continue is hidden until the stage is idle (`speaking` in `/api/info`).
 - **Make skips rebuilds after `git stash`/`pop`** (same-second mtimes). Use `make -B` or `touch` the sources.
@@ -419,26 +446,38 @@ Done and measured (details in `docs/history.md`):
   question as its title, the square as its one picture, a guess after part one, every part ending by placing
   its piece. The same question on the old prompt: one answer of ten sentences with five ideas in it, titled
   "Bayes' theorem". Both are recorded for the user to watch (`.tutor_cache/app/bayes-before.mp4`, `-after.mp4`).
+- Plain talk (2026-11-28, on trial): the prompt's "Talk like a person" (words first and the stage carries the
+  algebra; a symbol is a nickname for something already said; everyday words; what the learner owns is a bridge,
+  not the vocabulary), the frame said out loud in the first breath and the parts as a ladder from the simplest
+  whole case ("The map"), a plain register for `new` and `some`, and one worked example (`chat/examples/
+  lesson.dan`). The user's least-squares lesson regenerated with their real profile, four parts, counted by
+  `tools/eval/talk.mjs`: sentences that read algebra aloud 36% -> 10% (part one 0%, part four still 22%), the
+  first of them in sentence 2 -> 29, "you/we/I" 1.6 -> 2.9 per 100 words, contractions 1.3 -> 2.7. One lesson,
+  one run: the direction is clear, the size is not. `.tutor_cache/prompt.md.backup-2026-11-28` is the prompt
+  before it.
+- The app after a day of use (2026-11-28): typing no longer lags; the interface was redone (Lucide icons, the
+  lesson's question in full with its steps above the stage, chats grouped by day in a list that scrolls); a
+  fresh chat starts clean; the app opens from the Dock and Spotlight, and says why when it cannot start.
 
 The newest working session's notes are the last entry of `docs/history.md`.
 
 ## 9. Open
 
 Next candidates, roughly by value:
-- **The lesson does not talk like a person** (the user, after a day with the app, 2026-11-28; audited, nothing
-  changed; `reports/Plain talk audit 2026-11-28.md`). On their real lesson, against the 3Blue1Brown Bayes video
-  counted the same way: equations or symbols read aloud in 44% of sentences (the video: 1%), the first in
-  sentence 2 (the video: 77), "you/we/I" 1.4 per 100 words (3.9), 16 technical words in 1,160 (8 in 2,650),
-  4 pictures in 4 parts; the lesson's one question was never said as such, the plan never said, and the name
-  the learner asked about first said in sentence 58 of 59. Causes found in what we built: the prompt rewards
-  reading formulas aloud (so the voice writes them), the sample map is formal, the profile's symbols became the
-  lesson's vocabulary, `level: some` has no register, "names after use" has no exception for the name the
-  learner brought. What to try is in the report's section 4 (say the frame out loud; words first and the stage
-  carries the algebra; parts as a ladder from the simplest whole case; a register for every level; one picture;
-  the frame shown in the app), with a way to count it (a `talk:` report per answer). **Wait for the user's yes;
-  habits and an example, not strict rules.**
-- **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; the user has
-  not used it yet). `docs/plan-app-courses.md` has the phases; of phase 6, every past answer can be replayed by
+- **Plain talk: the later steps of a lesson are still heavy** (built 2026-11-28 on the user's yes, on trial;
+  `reports/Plain talk audit 2026-11-28.md` has the audit, the research and the seven things tried). On the one
+  lesson regenerated, step one reads no algebra aloud and steps three and four still do (22% of step four's
+  sentences) and bring several names in one step: the ladder gets steep at the top. The video it is measured
+  against reads algebra in 1% of sentences, so 10% is better, not there. Not built on purpose: a `talk:` line
+  fed back to the tutor after an answer that reads too much (it would be a rule, and the user asked for habits);
+  if the heavy last steps stay, try a second worked example that is a *last* step of a lesson before any rule.
+  Nobody has heard a plain-talk lesson at the voice's pace but the user: their ear decides whether it stays.
+- **Not pushed** (2026-11-28): everything is committed on `tutor-app` (which sits on `followable-lessons`),
+  nothing is on GitHub; the user asked whether a friend can clone it and has been asked whether to push. A
+  friend needs raylib 6, Node 22+, Claude Code signed in, and their own Inworld key for the voice (silent
+  without one); the app is macOS only. The README's "Getting started" has not been tried on a second machine.
+- **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; in daily use
+  by the user since 2026-11-28). `docs/plan-app-courses.md` has the phases; of phase 6, every past answer can be replayed by
   itself ("again" in the transcript, `/api/replay-turn` with `turn`), and what is open is a picture of each
   answer to browse by and videos per chat rendered in the background (Save video still writes one file for
   the whole chat to `~/Movies/Tutor`). The installed app was opened, restarted and stopped through `tutor`, and
@@ -449,8 +488,7 @@ Next candidates, roughly by value:
   tiling window manager at small sizes. "Pause and ask" and a lecture played from the page still open a second
   window. The lesson in parts was run once: whether five parts of a minute each follow better than one answer is
   the user's to say from the two videos, and by delayed questions, not by how clear it felt. Known from that
-  run: the learner profile still says "vary the angle each time" (the user's data: ask before editing it); a
-  `\textcolor{part}` used only for pointing is linted `tex:` and fails the check though it plays; the stage
+  run: a `\textcolor{part}` used only for pointing is linted `tex:` and fails the check though it plays; the stage
   keeps its own dark ground inside the themed window.
 - **The opening picture, what is left** (held for the voice since 2026-11-17; the user is trying it). Only the
   first sentence is looked at: what it does not name comes in as the voice starts, even if the second sentence

@@ -1028,8 +1028,8 @@ and back) gave 62 ms median, 96 worst. The pause is now spent serving the window
 1 ms median, 3 worst on the scratch build, 8 on the installed app. Not confirmed by typing in the real window.
 
 **The lesson: audited, nothing changed.** The user's real lesson (four parts, 59 sentences, 1,160 words) against
-the narration of 3Blue1Brown's Bayes video, counted the same way: symbols or equations read aloud in 44% of
-sentences against 1%, the first in sentence 2 against 77; "you/we/I" 1.4 per 100 words against 3.9; 16 technical
+the narration of 3Blue1Brown's Bayes video, counted the same way: symbols or equations read aloud in 36% of
+sentences against 1%, the first in sentence 2 against 77; "you/we/I" 1.6 per 100 words against 4.1; 16 technical
 words against 8 in more than twice the words; four pictures in four parts. The lesson's question was never said
 as the question of the whole lesson, the plan was never said, and the name the learner asked about came in
 sentence 58 of 59. Seven causes were found in our own prompt and features, the first being that we reward
@@ -1037,3 +1037,56 @@ reading formulas aloud. Research read: conversational style (d = 0.30 retention,
 symbols and the expert blind spot, formalisms first, the transient information effect, jargon that definitions
 do not repair, the simplifying conditions method. `reports/Plain talk audit 2026-11-28.md` has it with sources
 and seven things to try; they wait for the user.
+
+## 2026-11-28, later: the plain talk built, a new look, a fresh chat that starts clean, and the app that would not open
+
+**Asked.** "Yes, go ahead and build it" (the report's seven things), "do it correctly… always go for the simple,
+reliable solution"; the chat list did not scroll and the interface looked machine-made ("download the actual
+icons"); "why can't I just open the app and boom it just works?", then "it's a blank page when I do it normally";
+a fresh chat said "we did this last time"; the voice changed to Tyler.
+
+**Plain talk (prompt, on trial).** "The map" now asks for the question in a person's words and the frame said
+out loud in the first breath, and for the parts as a ladder from the simplest whole case. A new section, "Talk
+like a person": words first and the stage carries the algebra, a symbol is a nickname for something already
+said, everyday words, what the learner owns is a bridge and not the vocabulary. `new` and `some` both get a
+plain register; the formula bullet no longer rewards reading every formula aloud. One worked example,
+`chat/examples/lesson.dan` (step one of a least-squares lesson on a number line: no symbols, the frame said
+first). `tools/eval/talk.mjs` counts it, `tests/talk.mjs` (12 checks) holds the counter still.
+
+**Measured.** The user's least-squares question regenerated with their real profile (opus/high), four parts:
+sentences that read algebra aloud 36% -> 10% (part one 0%, part four 22%), the first of them in sentence 2 ->
+29, "you/we/I" 1.6 -> 2.9 per 100 words, contractions 1.3 -> 2.7. One lesson, one run. The counter's first
+version missed "You" and "We" at the start of a sentence; the report's numbers were redone with the fixed one
+(44% had been written where the tool says 36%).
+
+**The interface.** Rewritten again: Lucide icons (39 files in `chat/icons/`, ISC, inlined by the server) in
+place of drawn shapes and named pills; the lesson's question in full above the stage with its steps as dots and
+"step k of n"; chats grouped by day. The list did not scroll because a flex child without `min-height: 0`
+grows to its content: fixed with that and a grid row of the window's height.
+
+**A fresh chat.** The learner profile goes to every chat, and it had grown notes on lessons taught; so a new
+chat "remembered". The profile was cut to who the learner is (eight lines; the old one kept beside it, with the
+user's yes for the two lines changed the day before), and the prompt's Memory section now says no lesson goes
+into the profile and a chat starts clean. Checked on one fresh chat: no mention of an earlier lesson, and the
+profile unchanged after the turn.
+
+**The blank page.** Not reproducible from a shell for most of a day: every way of opening the app from a
+terminal (`open`, even `env -i open`) worked. What was built meanwhile is worth keeping whatever the cause: the
+window says "Starting…", then why it could not start or that the server stopped, with the end of its log; the
+log survives restarts; a busy port is taken back from an old tutor server and reported otherwise. That notice
+then showed the cause in the user's own window: `node could not be started`, `PATH=/usr/bin:/bin:/usr/sbin:/sbin`.
+An app opened from the Dock or Spotlight gets macOS's bare `PATH`; the one written in `LSEnvironment` is passed
+on only by `open`. The plist now carries `TUTOR_PATH` and the app sets `PATH` from it. Proven in a copy under
+that exact bare `PATH`: without the variable the same notice, with it 68 chats listed and the page answering in
+1 ms; and on the installed app opened by an Apple event, as the Dock opens it.
+
+**Found on the way.** Test runs of the app opened real windows on the desktop of the user at work, who closed
+some (the "flaky" runs): test runs are hidden now. A running app can be looked into without touching it
+(`.tutor_cache/look`).
+
+**Regressions.** 72 engine cases, check 125 of 125, golden 99.6 / 97.3 over 53 scripts, toolbox, compute, beats,
+courses, talk, lecture, mcp, mcp-http, notes pass; `make append` shows its 4 known artefacts.
+
+**Not done, not verified.** Steps three and four of the regenerated lesson are still heavy. Nothing is pushed.
+Videos per chat and a picture per answer are not built; "pause and ask" and lectures still open a second
+window. The start-up notices for a dead server were seen only in hidden test runs.

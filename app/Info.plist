@@ -30,14 +30,16 @@
         <true/>
     </dict>
     <!-- Started from the Dock an app knows nothing of the terminal it was installed from: where the tutor lives, and
-         where node and claude are found, are written in here by app/install.sh -->
+         where node and claude are found, are written in here by app/install.sh. The second is TUTOR_PATH, not PATH:
+         macOS gives an app opened from the Dock or Spotlight its own bare PATH whatever is written here, so the app
+         sets PATH from TUTOR_PATH itself (main.cpp) -->
     <key>LSEnvironment</key>
     <dict>
         <key>TUTOR_APP</key>
         <string>1</string>
         <key>TUTOR_HOME</key>
         <string>__HOME__</string>
-        <key>PATH</key>
+        <key>TUTOR_PATH</key>
         <string>__PATH__</string>
     </dict>
 </dict>
