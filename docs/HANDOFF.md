@@ -526,6 +526,25 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
+- **The pointer is off on a real lesson; a plan waits for the user's yes** (2026-11-28, the user after one use:
+  "completely off"). Their lesson (a shuffle of 1 to 8, the newest chat that night) replayed with the voice and
+  read in frames: the pointer was on the wrong thing or a stale one in about 7 of 15 sentences. Three faults, all
+  in the engine. (1) A grid: `[M]` and a cue that recolours cells both send it to the whole array, whose way is a
+  hand-sized loop in the middle (the label makes the box taller than 80 px), so while the voice says "the one"
+  and "the four" it circles cells 4 to 6. (2) A guess parks it: "X" said in passing ("so X changes every
+  shuffle") put it on the formula `X = 1` for 18 s while 200 dots piled up below. (3) It overstays: it leaves
+  only at the end of a whole Say line that pointed at nothing, and a Say line can hold three sentences and 15 s.
+  The plan, nothing built: a cue that recolours or refills cells points at the cells that changed, and a whole
+  grid, table or card is gone round by its outline, never looped in the middle; a guess takes the pointer only
+  when its thing is new with the sentence, is being read aloud, or already has the pointer in this sentence
+  (otherwise a brief quiet mark); it lets go a moment after the sentence it pointed in ends (by punctuation), and
+  at once when a crowd of new things arrives elsewhere; "X" goes to the X when what stands after "=" is a short
+  value. Each fault becomes a test from this lesson. This makes the pointer right and less often there; being
+  there more is the tutor's to do by pointing (`[id]`), the habit and example still to come. Research for it:
+  gestures go with what moves the talk forward and rarely with what is already given (McNeill's communicative
+  dynamism, via Debreslioska & Gullberg 2020); a hold ends about where its phrase does (aligned with intonation
+  units, loosely; "one gesture per clause" was not verified); listeners' eyes go to a named thing by themselves
+  (Cooper 1974; Tanenhaus et al. 1995), so a pointer earns its place where a name does not single the thing out.
 - **The pointer: built, for the user's eye to judge** (2026-11-28, on "Yes, start"; `markup/finger.cpp`; the
   report is `reports/Pointing audit 2026-11-28.md`, what was built is its section 8). Nobody has watched it at the
   voice's pace but through one recording (`.tutor_cache/app/pointer-expectation.mp4`); frames were read, motion

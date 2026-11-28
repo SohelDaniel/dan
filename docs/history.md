@@ -1238,3 +1238,12 @@ landed elsewhere: a cued arrival now takes it.
 the 12 looped, each dot gone to as it lands, the average ridden as it slides. The tutor was restarted on the new
 engine while idle. The user has not watched it yet; a long title on the empty stage is cut off at both sides
 (not from this work; in the handoff's Open).
+
+**The user's first use: "completely off".** They asked a question from a problem sheet (a shuffle of 1 to 8: how
+many land in their own spot) and the pointer was wrong. Nothing was fixed; they asked for research and a plan
+first. The lesson replayed with the voice (126 s) and read in frames: wrong or stale in about 7 of 15 sentences.
+The whole grid's way is a loop in its middle, so "the one" and "the four" were circled at cells 4 to 6; "X" said
+in passing parked the pointer on `X = 1` for 18 s while the dots piled up; it stayed under a formula through a
+15 s sentence about something else. What I got wrong: I let guesses carry "constant", and a guess is a word
+matching a thing, not the voice being on it; and I judged the build on lessons I had already tuned it against.
+The plan is in the handoff's Open and waits for a yes.
