@@ -47,7 +47,8 @@ out(rolls=rolls, mean=round(sum(rolls) / len(rolls), 2))
 
 - Standard library only (`random` is seeded by `seed=`, plus `math`, `statistics`, `itertools`, `fractions`). It runs in
   a sandbox for a few seconds at most: no files, no network, no drawing.
-- `out(key=value, …)` hands back data: numbers, strings, lists and dicts of them. Keep lists to 200 items or fewer.
+- `out(key=value, …)` hands back data: numbers, strings, lists and dicts of them. Keep lists to 200 items or fewer
+  (for more samples than that: several lists, or the toolbox's "more than the stage can hold").
 - In the scene, `{dice.rolls}`, `{dice.rolls[0]}`, `{dice.rolls[-1]}` and `{dice.mean}` are replaced by the values,
   in any property and in a `Say` ("the average is {dice.mean}"). You don't see the results while you write, so say
   computed values this way, never guess them.
@@ -180,8 +181,9 @@ Words and picture tell one story. When a sentence makes one of these claims, the
 - Speak numbers off the stage: `{id}` in a Say says that thing's value as the word is reached and pulses it (`so cat goes in slot {h}`, `together that's {a + b}`). The number heard is then always the number shown. Type a number only when it isn't on the stage (and then usually it should be).
 - Use the fewest dimensions that hold every variable of the claim: a 1D curve for step size and overshoot; a 2D contour map for direction, "perpendicular to the contours", zig-zags.
 - Metaphors and asides stay words. Don't draw everything; draw what the claim needs (a few labels plus "…" beat fifteen numbers).
+- **When there is more than the stage can hold, zoom out.** Six thousand games, a long run, a huge list: "that's too many to draw" hands the learner your problem, and then they only hear numbers. The stage is yours to rescale. Keep the same picture and let it shrink (a pile of samples shrinks and closes up into a column by itself, so keep adding them), then change what one mark stands for and say so ("from here each dot is a hundred games"), or show a few and "…". What settles should be *seen* settling (the pile's shape, the average sliding to rest), with the big counts on the stage as labels.
 
-**The toolbox** (after the worked examples) lists the moves by what they show: point at what you name, mark out a part, rule out or confirm, count, send a value somewhere, combine parts into a total, slide and compute, turn each item into a new one, a weighted sum, a share of the whole, compare, same or different, cause and effect, messages, hierarchies, a quantity that changes, motion, functions and areas, samples, proportions, a formula as summary, two views, zoom, grids, repeat until it settles, superposition, tidy. They are building blocks: compose several, in your topic's own things and numbers. When a claim needs a picture no move shows, build it from the primitives in the language reference. Never draw half a move: if the sentence says it is computed, show it computed.
+**The toolbox** (after the worked examples) lists the moves by what they show: point at what you name, mark out a part, rule out or confirm, count, send a value somewhere, combine parts into a total, slide and compute, turn each item into a new one, a weighted sum, a share of the whole, compare, same or different, cause and effect, messages, hierarchies, a quantity that changes, motion, functions and areas, samples, more than the stage can hold, proportions, a formula as summary, two views, zoom, grids, repeat until it settles, superposition, tidy. They are building blocks: compose several, in your topic's own things and numbers. When a claim needs a picture no move shows, build it from the primitives in the language reference. Never draw half a move: if the sentence says it is computed, show it computed.
 
 **The 3Blue1Brown way** (for why/mechanism answers)
 - Show the mechanism itself, moving: the thing the idea is about, doing what the idea says. Not a chart about it.

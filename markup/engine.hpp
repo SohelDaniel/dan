@@ -459,6 +459,7 @@ private:
   Rectangle bodyBounds(const Mark &m);
   bool lineMarker(const Mark &m) const;   // a label placed by its value on a number line: a ▲ under the line
   bool sample(const Mark &m) const;       // a dot in a histogram (a number line with bin=): one of a column
+  std::string markerName(const Mark &m);  // a marker's name with where it stands: "mean 62"
   Rectangle fullBounds(const Mark &m);   // incl. name labels
   Rectangle groupBounds(const Group &g, int depth = 0, bool arcs = true); // arcs: around its return links too
   double pathAt(const Mark &path, double x, int depth = 0);

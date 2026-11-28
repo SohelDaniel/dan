@@ -505,7 +505,7 @@ Each view has its own schema, so two plots can sit side by side with their own r
 
 **Conversations.** `schema sequence` puts its things (the parties) across the top, each with a lifeline, and draws every link as a message on its own row, in the order written: a handshake, a protocol, a request and its reply, who said what to whom.
 
-**Histograms.** `bin=` on a number line drops each value into its bin (centred on multiples of `bin`), and a bin's samples stack into a column of dots: mark samples one by one or a beat at a time and the histogram grows (the central limit theorem, a die rolled sixty times). Samples have no names unless given a `label=`.
+**Histograms.** `bin=` on a number line drops each value into its bin (centred on multiples of `bin`), and a bin's samples stack into a column of dots: mark samples one by one or a beat at a time and the histogram grows (the central limit theorem, a die rolled sixty times). A column always fits above the line: as it grows its dots shrink, and past about fifty in a bin they close up into a solid bar whose height is still the count. Samples have no names unless given a `label=`.
 
 If no schema is given, one is inferred. Paths, regions or `x=` give `axes`. `t=` gives `timeline`. Boxes, or links between things with no magnitudes, give `graph`. Anything else is `free`.
 

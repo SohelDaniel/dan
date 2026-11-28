@@ -315,6 +315,9 @@ code, no stubs left behind.
   line gets) takes no room: empty names used to lift each other, each with a white leader line up through the
   title. A python list is still capped at 200 marks (`LIMITS.eachMax`), and each sample is a mark of its own:
   thousands of samples cannot be drawn one by one.
+- **Markers under a number line keep their names apart**: a name that would run into an earlier marker's drops a
+  row (22 px, up to four), by declaration order so the rows do not swap as markers slide; it reuses `labelLift`,
+  which for a marker counts downward.
 - **Do not restart the tutor while it is speaking** (`speaking` or `busy` in `/api/info`): the user may be in the
   middle of a lesson. `tutor restart` stops the app, then builds, then opens it: it is away for the whole build.
 - **The app's server takes port 4747 back from an old tutor server** (it stops it and tries again); anything
@@ -431,7 +434,7 @@ code, no stubs left behind.
 
 Done and measured (details in `docs/history.md`):
 - 2D: graphs as layered flow; annotations, views side by side, derivations, grids, area diagrams, histograms, trees.
-- Teaching: a decide-first prompt, the toolbox of 27 checked moves, 4 annotated examples, `{expr}` in Say,
+- Teaching: a decide-first prompt, the toolbox of 32 checked moves, 4 annotated examples, `{expr}` in Say,
   pointing ahead, python blocks, pause and ask.
 - Voice: 48 kHz, sentence context, a picker in the browser.
 - Pacing: one formula step per sentence and a 1 s rest after it (engine); a digest sentence and `wait 2s`/`3s`
@@ -488,21 +491,24 @@ The newest working session's notes are the last entry of `docs/history.md`.
 ## 9. Open
 
 Next candidates, roughly by value:
-- **"Too many to draw" (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
-  different way").** In a lesson on expectation the tutor went from 12 games to 60, 600 and 6,000 by saying
-  "that's too many dots to draw, so each pile just shows its count" and writing numbers into labels. The
-  defects that made it far worse are fixed (the gotchas above: the counts never appeared, the labels were 8 px,
-  a real pile of 200 ran off the stage). What is left is the teaching and one limit: nothing in the prompt or
-  the toolbox says what to do when there is more than the stage can hold, and thousands of samples cannot be
-  drawn one by one. Proposed, **waiting for the user's yes**: (a) a habit and one checked toolbox move, "more
-  than the stage can hold: zoom out", i.e. never tell the learner the stage cannot show it; change what one mark
-  stands for and say so ("each dot is now a hundred games"), keep the shape, let the thing that settles be seen
-  settling; no engine change, on trial like the other habits. (b) only if (a) is not enough: a pile given by its
-  count (one line, morphable), which changes the language and bends "scales never jump" the way a camera does.
-  Seen on the way and not fixed: two markers close together under a number line write their names over each
-  other; a marker's name has its value appended even when the name already says it ("1 to 5: −1 −1"); a `bar`
-  placed on a number line draws as a small card (and the larger of two showed no bar at all) instead of a
-  column standing on the line; a closed-up column is 5 px wide.
+- **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
+  different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
+  the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say
+  so; what settles is seen settling) and the toolbox one more checked move, "More than the stage can hold: zoom
+  out"; `.tutor_cache/prompt.md.backup-2026-11-28-zoomout` is the prompt before it. One real run on the user's
+  question (opus/high, their profile): six dots, then 200 real games that close up into two columns while the
+  average slides, then "20000 games, each dot = 100" written on the stage, the average at rest; no "too many",
+  nothing dropped, layout 100 over both steps. One run: whether it holds on other topics (a huge matrix, a long
+  list) is unseen, and the user has not watched it. What is left: from 206 games to 20,000 nothing moves but the
+  marker (the unit is said and written, not drawn); a closed-up column is 5 px wide and reads as a line, not a
+  bar; a pile given by its count (one line, morphable) would let the columns themselves keep moving, but it
+  changes the language and bends "scales never jump" the way a camera does: propose it before building it. Also
+  seen and left: a marker's name has its value appended even when the name already says it ("5 in 6: 5000 games
+  -1"); a `bar` placed on a number line draws as a small card (the larger of two showed no bar at all) instead of
+  a column standing on the line.
+- **The tutor swore once** in that run ("it sounds like a shit game"): the learner profile's first line says the
+  learner types "casually with typos (and swearing)", and "talk like a person" took it as the register to use.
+  The profile is the user's: they have been asked whether to keep it.
 - **Plain talk: the later steps of a lesson are still heavy** (built 2026-11-28 on the user's yes, on trial;
   `reports/Plain talk audit 2026-11-28.md` has the audit, the research and the seven things tried). On the one
   lesson regenerated, step one reads no algebra aloud and steps three and four still do (22% of step four's

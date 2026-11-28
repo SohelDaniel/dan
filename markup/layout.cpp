@@ -111,6 +111,9 @@ bool Engine::lineMarker(const Mark &m) const {
   return effectiveKind(m) == "label" && schemaOf(m) == "numberline" && !nlProp_.empty() && findProp(m.props, nlProp_);
 }
 
+// what a marker under the number line is called: its name and where it stands ("mean 62")
+std::string Engine::markerName(const Mark &m) { return labelText(m) + " " + valueText(m, nlProp_); }
+
 bool Engine::sample(const Mark &m) const {
   return effectiveKind(m) == "dot" && schemaOf(m) == "numberline" && findProp(schemaProps_, "bin");
 }
@@ -1271,6 +1274,21 @@ void Engine::layoutNumberline(Rectangle area) {
     }
     m.labelLift = smoothApproach(m.labelLift, lift, 1.f / 60, 12);
     labels.push_back({x - w / 2, base - lift, w, 18});
+  }
+  // markers under the line: a name that would run into an earlier marker's drops a row under it, and comes back up
+  // when they part (two markers close together wrote their names over each other)
+  std::vector<Rectangle> names;
+  for (auto &id : order_) {
+    Mark *m = mark(id);
+    if (!m || !m->positioned || !lineMarker(*m)) continue;
+    float w = measure(markerName(*m), 18).x + 12, drop = 0;
+    auto at = [&] { return Rectangle{m->tpos.x - w / 2, lineY + 42 + drop, w, 20}; };
+    for (bool clash = true; clash && drop < 88;) {
+      clash = false;
+      for (auto &o : names) if (CheckCollisionRecs(at(), o)) { clash = true; drop += 22; break; }
+    }
+    names.push_back(at());
+    m->labelLift = opt_.instant ? drop : smoothApproach(m->labelLift, drop, 1.f / 60, 12);
   }
   if (!rest.empty()) layoutFree({area.x, area.y, area.width, area.height * 0.42f}, rest);
 }

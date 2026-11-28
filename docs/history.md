@@ -1126,3 +1126,26 @@ name that already says it, and bars on a number line drawn as cards were seen an
 
 **Also.** `tests/courses.mjs` failed once under load: two courses made in the same millisecond were listed in
 folder order. A save now never carries the same time as the one before it (`saveTime`). Sixty runs, no failure (it failed 4 in 25 with a tie-break by id, tried first).
+
+## 2026-11-28, late: the zoom-out habit, on the user's yes
+
+**Asked.** "Yes, add it": a habit so the tutor zooms out instead of saying a thing is too big to show.
+
+**Built.** One bullet in the prompt's "Show what you say" (when there is more than the stage can hold, zoom out:
+keep the picture and let it shrink, then change what one mark stands for and say so; what settles is seen
+settling; the big counts on the stage), one toolbox move with a checked scene ("More than the stage can hold:
+zoom out"), a line in the README's histogram paragraph (a column always fits), and the python section pointing
+at the move for more than 200 samples. Worded as a habit with its reason, as the user asks for prompt changes.
+
+**Measured: one real run.** The user's own question again (opus/high, their profile, two steps, in the scratch
+copy with a hidden window). Step one: six games as six dots, "play two hundred more, and watch the average
+slide" with 200 real dots that close up into two columns, then "now play twenty thousand games; from here, each
+dot stands for a hundred of them", written on the stage, the average at rest and renamed "expectation". No
+"too many", no line dropped, 2 `binding:` lints an answer, layout 100. Before: the counts never appeared and
+the stage ended on twelve ghosts. It is one run on the topic the example is about: nothing is known yet about
+other topics.
+
+**Found in that run.** Step two put two markers' names on top of each other ("5 in 6: 5000 games" and
+"expectation 0.01"), the defect left open an hour earlier: fixed, a name now drops a row beside a close
+neighbour; test fails on the old engine; the lesson's layout 96.7 -> 100. And the tutor said "a shit game": the
+profile's first line mentions that the learner swears, and the plain register took it up. Asked the user.

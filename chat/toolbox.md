@@ -255,6 +255,33 @@ Say: "Each roll lands in its |bin|bin, and the pile grows."
 @bin mark s4 dot score=6
 ```
 
+### More than the stage can hold: zoom out
+Use when the real thing is bigger than what fits one by one: thousands of trials, a long run, a huge list. The
+learner should never hear that it is too much to draw: keep the same picture, let it get smaller, and say what one
+mark now stands for.
+Tools: keep adding samples and the pile shrinks its dots by itself, then closes up into a solid column (a python
+list with `each` brings up to 200 a line); past that, put the new unit on the stage on its word (`tex`) and let what
+settles be seen settling (`morph` the average, the shares). Big counts go on the stage (`label="{sim.n} games"`).
+```
+schema numberline prop=won range=[-2,5] bin=1
+mark g1 dot game won=-1 label=""
+mark g2 dot game won=4 label=""
+mark g3 dot game won=-1 label=""
+mark avg label won=0.67 color=yellow label="average so far"
+Say: "Three games in, the [avg]average says you're winning."
+Say: "Now play |more|a lot more. The piles shrink to make room, and the [avg]average slides down."
+@more mark g4 dot game won=-1 label=""
+with mark g5 dot game won=-1 label=""
+with mark g6 dot game won=-1 label=""
+with mark g7 dot game won=-1 label=""
+with mark g8 dot game won=4 label=""
+with mark g9 dot game won=-1 label=""
+with morph avg.won -> -0.44 1.5s
+Say: "From here each dot stands for |unit|a hundred games: the piles keep their shape, and the [avg]average has stopped moving."
+@unit mark games tex tex="\text{each dot} = 100 \text{ games}"
+with morph avg.won -> -0.17 1.5s
+```
+
 ### Proportions and conditional probability
 Use for "a fraction of a fraction", base rates, mixtures: area is the quantity.
 Tools: `area parts=[…] labels=[…]`, `by=[[…],[…]]` to split each strip again; point at a piece with `d[i][j]`.

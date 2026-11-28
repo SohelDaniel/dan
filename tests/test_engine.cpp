@@ -1393,6 +1393,19 @@ TEST_CASE("a pile of samples keeps to the stage however many land in one bin, an
   for (const char *id : {"g1", "g100", "g199"}) CHECK(!e.nameLifted(id));
 }
 
+TEST_CASE("two markers close together under a number line keep their names apart") {
+  Engine e(instant());
+  played(e, "title \"Two markers\"\nschema numberline prop=won range=[-2,8]\n"
+            "mark n1 label won=-1 label=\"5 in 6: 5000 games\"\nmark avg label won=0.01 color=yellow label=\"expectation\"\n"
+            "mark far label won=7 label=\"1 in 6: 1000 games\"\nSay: \"Two markers side by side, and one far off.\"\n");
+  std::vector<std::string> msgs;
+  e.layoutCheck(&msgs);
+  for (auto &m : msgs) CHECK(m.find("overlaps label") == std::string::npos); // "5 in 6: 5000 gamesexpectation 0.01"
+  CHECK(!e.nameLifted("n1"));  // the first keeps its row
+  CHECK(e.nameLifted("avg"));  // the one that would run into it drops under it
+  CHECK(!e.nameLifted("far")); // and a marker with room stays where it was
+}
+
 // ---- the frame in a pane: the app shows the stage beside its interface, at whatever size the window leaves it
 
 TEST_CASE("the frame fits a pane of any size, and the pointer is read back through the same transform") {
