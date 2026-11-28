@@ -578,6 +578,19 @@ Next candidates, roughly by value:
   on a word does not take it; the first sentence's words may come before the voice's times are known; a bin of a
   number line ("the pile at zero") has no name to be pointed at by. Seen in recordings, not from this work: a
   long title on the empty stage is cut off at both sides until the first thing arrives.
+- **Writing ahead, offered, not started** (2026-11-29, the user asked whether sub-agents writing the rest of a
+  scene in the background would help). Measured from `meta` in the chats' `messages.jsonl`, 28 real answers: the
+  first text arrives a median 45 s after the question (12 to 219 s: thinking), the voice starts at 56 s, and the
+  whole answer is written a median 17 s after the voice starts, while it takes 75 s to speak. So the scene is
+  already streamed (a sentence and its lines go to the stage as the next sentence is written), writing runs three
+  to four times ahead of the voice, and parallel writers would speed up the one thing that is not slow; they
+  would also split one picture and one notation between writers who cannot know what the part before left on the
+  stage (lecture mode is that design, at 4 to 7 minutes of build a lecture minute). What the numbers do point at:
+  (a) the wait before the first word is thinking: the thinking level in Settings, and the warm Claude that is
+  thrown away at start-up (the code audit's open item); (b) each Continue waits 25 to 55 s: the next part could
+  be written while the current one is spoken, checked and repaired before it is shown, and played at once on
+  Continue, at the price of a discarded part when the learner says something else instead (the weekly limit) and
+  of a part that cannot answer the learner's guess. Propose (b) with its design before building.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say
