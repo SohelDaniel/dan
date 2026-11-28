@@ -155,6 +155,15 @@ int shellCanvas(double *ox, double *oy) {
   return m;
 }
 
+static std::string gEval;
+void shellEval(const char *js) {
+  gEval.clear();
+  [gWeb evaluateJavaScript:[NSString stringWithUTF8String:js] completionHandler:^(id value, NSError *err) {
+    gEval = err ? std::string("error: ") + err.localizedDescription.UTF8String : value ? [[value description] UTF8String] : "(nothing)";
+  }];
+}
+const char *shellEvalResult(void) { return gEval.c_str(); }
+
 void shellWait(double seconds) {
   NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
   for (;;) {

@@ -21,6 +21,11 @@ void shellSnapshot(const char *pngPath);
 int shellSnapshotDone(void);
 void shellPlace(char *out, int size);
 
+// Run a line of JavaScript in the page and keep what it returns as text (shellEvalResult, "" until it has run):
+// how the page is asked about itself, or clicked, when nobody can see or touch the window.
+void shellEval(const char *js);
+const char *shellEvalResult(void);
+
 // The pause between two frames of the stage, spent serving the window: keys, clicks and the page's repaints are
 // handled the moment they arrive. (Sleeping through it made the interface wait for the stage's next frame twice
 // per keystroke: 62 ms a round trip, measured, against about 1.)

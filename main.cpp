@@ -413,10 +413,12 @@ int main(int argc, char **argv) {
     if (std::sscanf(e, "%511[^:]:%f:%d", pre, &burstAt, &burstFrames) == 3) burstPrefix = pre;
   }
   // TUTOR_APP_SHOT=dir:seconds (the app): the interface (web.png), the stage's own frame (stage.png) and where the
-  // stage sits in the window (place.txt), then quit. Screen capture cannot see this window; this can
+  // stage sits in the window (place.txt), then quit. Screen capture cannot see this window; this can.
+  // TUTOR_APP_JS: a line of JavaScript run in the page two seconds before (scroll a list, click a button); what it
+  // returns is written to js.txt
   std::string appShot;
   float appShotAt = 0;
-  bool appShotAsked = false, pumpAsked = false;
+  bool appShotAsked = false, pumpAsked = false, jsAsked = false;
   if (const char *e = std::getenv("TUTOR_APP_SHOT"); app && e && std::strchr(e, ':')) {
     appShot.assign(e, std::strrchr(e, ':'));
     appShotAt = (float)std::atof(std::strrchr(e, ':') + 1);
@@ -564,8 +566,13 @@ int main(int argc, char **argv) {
     shotClock += dt;
     if (shotAt > 0 && shotClock >= shotAt) { TakeScreenshot(shotFile.c_str()); break; }
     if (!appShot.empty() && shotClock >= appShotAt - 6 && !pumpAsked) { pumpAsked = true; shellPumpTest(); } // how responsive the page is
+    if (!appShot.empty() && shotClock >= appShotAt - 2 && !jsAsked) {
+      jsAsked = true;
+      if (const char *js = std::getenv("TUTOR_APP_JS")) shellEval(js);
+    }
     if (!appShot.empty() && shotClock >= appShotAt && !appShotAsked) {
       appShotAsked = true;
+      std::ofstream(appShot + "/js.txt") << shellEvalResult() << "\n";
       std::ofstream(appShot + "/pump.txt") << shellPumpResult() << "\n";
       Image img = LoadImageFromScreen();
       ExportImage(img, (appShot + "/stage.png").c_str());

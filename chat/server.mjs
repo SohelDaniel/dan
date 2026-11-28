@@ -601,6 +601,10 @@ async function voiceList() {
 }
 
 // ------------------------------------------------------------ http
+// The interface's icons (chat/icons/*.svg, from the Lucide set): each one's shapes, written into the page so it
+// draws them in its own colours and needs nothing from the network.
+const icons = () => Object.fromEntries(fs.readdirSync(path.join(HERE, 'icons')).filter((f) => f.endsWith('.svg')).map((f) =>
+  [f.slice(0, -4), fs.readFileSync(path.join(HERE, 'icons', f), 'utf8').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/\s+/g, ' ').trim()]));
 const json = (res, obj, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 const body = (req) => new Promise((r) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -625,7 +629,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(path.join(HERE, 'index.html')));
+    return res.end(fs.readFileSync(path.join(HERE, 'index.html'), 'utf8').replace('"__ICONS__"', () => JSON.stringify(icons())));
   }
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
