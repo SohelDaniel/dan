@@ -32,6 +32,7 @@ import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { lectureRoute } from './lecture/routes.mjs';
 import { startError } from './lecture/claude.mjs';
+import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -595,13 +596,21 @@ function saveVideo(text) {
   return { ok: true, name };
 }
 
+// ------------------------------------------------------------ what this Mac still lacks (the voice key: voice-key.mjs)
+const KEY_FILE = path.join(ROOT, '.inworld_key');
+const voiceKey = () => readVoiceKey(KEY_FILE);
+const onPath = (name) => (process.env.PATH || '').split(':').some((dir) => { try { fs.accessSync(path.join(dir, name), fs.constants.X_OK); return true; } catch { return false; } });
+// what a new user has to see to: Settings shows a line for each thing that is missing
+const setup = () => ({ claude: onPath('claude'), voiceKey: !!voiceKey(), ffmpeg: onPath('ffmpeg') });
+
 // ------------------------------------------------------------ the voices Inworld offers (asked once per run)
 let voices = null;
 async function voiceList() {
   if (voices) return voices;
   try {
-    const key = fs.readFileSync(path.join(ROOT, '.inworld_key'), 'utf8').trim();
-    const r = await fetch('https://api.inworld.ai/tts/v1/voices?filter=language=en', { headers: { Authorization: 'Basic ' + key } });
+    const key = voiceKey();
+    if (!key) return [];
+    const r = await fetch(VOICES_URL, { headers: { Authorization: 'Basic ' + key } });
     const list = (await r.json()).voices || [];
     voices = list.map((v) => ({ id: v.voiceId, name: v.displayName || v.voiceId, about: v.description || '' }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -648,7 +657,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (url.pathname === '/api/info') {
-    return json(res, { session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
+    return json(res, { setup: setup(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
       busy: S.busy, speaking: speech.speaking, messages: messages(), sessions: listSessions(), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
@@ -731,6 +740,16 @@ const server = http.createServer(async (req, res) => {
     fs.writeFileSync(file('live.dan'), read('state.dan'));
     restartStage();
     return json(res, { mute, voice, speed });
+  }
+  if (url.pathname === '/api/key') { // the voice key pasted in Settings; only this page may send one
+    const origin = req.headers.origin;
+    if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return json(res, { error: 'not from this page' }, 403);
+    const saved = await saveVoiceKey(KEY_FILE, b.inworld);
+    if (saved.error) return json(res, saved, 400);
+    voices = null; // the list is asked for again, with the new key
+    fs.writeFileSync(file('live.dan'), read('state.dan'));
+    restartStage(); // the stage reads the key as its voice is set
+    return json(res, saved);
   }
   if (url.pathname === '/api/memory') { fs.writeFileSync(MEMORY, String(b.text ?? '')); return json(res, { ok: true }); }
   if (url.pathname === '/api/save') {

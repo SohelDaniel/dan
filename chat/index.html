@@ -50,6 +50,7 @@
   .row .t { min-width: 0; flex: 1; }
   .row .t span, .row .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .t small { color: var(--muted); font-size: 11.5px; }
+  #settings.todo::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--error); flex: none; } /* something a new user still has to set up */
   .row.sub { padding-left: 33px; }
   .label { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11.5px; padding: 16px 8px 4px 16px; min-height: 30px; }
   .label .ib { width: 24px; height: 24px; }
@@ -162,11 +163,14 @@
   dialog h2 { margin: 0 0 12px; font-size: 15px; }
   dialog h2.next { margin-top: 20px; }
   dialog label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; color: var(--soft); }
-  dialog select, dialog input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 9px; min-width: 230px; outline: none; }
+  dialog select, dialog input[type=text], dialog input[type=password] { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 9px; min-width: 230px; outline: none; }
   dialog input[type=text]:focus, dialog textarea:focus { border-color: var(--muted); }
   dialog textarea { width: 100%; height: 300px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 10px; font-size: 12.5px; outline: none; }
   dialog .actions { justify-content: flex-end; margin-top: 14px; }
   dialog p { color: var(--muted); margin: 0 0 10px; }
+  #setup p { color: var(--fg); border-left: 2px solid var(--error); padding-left: 10px; }
+  .keyRow { display: flex; gap: 8px; }
+  .keyRow input { min-width: 170px; flex: 1; }
 </style>
 </head>
 <body class="web">
@@ -228,13 +232,16 @@
 
 <dialog id="setDlg">
   <h2>Settings</h2>
+  <div id="setup"></div>
   <label>Model <select id="model"><option value="sonnet">Sonnet · fast</option><option value="opus">Opus · best</option><option value="haiku">Haiku · fastest</option><option value="fable">Fable · newest</option></select></label>
   <label>How long it thinks first <select id="effort"><option value="low">quick</option><option value="medium">medium</option><option value="high">long</option><option value="xhigh">longer</option><option value="max">longest</option></select></label>
   <label>Voice <input type="checkbox" id="voice"></label>
   <label>Which voice <select id="voiceId"></select></label>
   <label>Speed <select id="speed"><option value="0.85">slower</option><option value="0.95">a little slower</option><option value="1">normal</option><option value="1.1">a bit faster</option><option value="1.25">faster</option></select></label>
-  <h2 class="next">What the tutor knows about you</h2>
-  <p>Read with every question and updated as you go. Edit freely.</p>
+  <label>Voice key <span class="keyRow"><input type="password" id="keyIn" placeholder="paste your Inworld key" autocomplete="off" spellcheck="false"><button class="btn" id="keySave">Save</button></span></label>
+  <p id="keyNote"></p>
+  <h2 class="next">How the tutor teaches you</h2>
+  <p>Its own note on how you like to be taught. It goes with every question, and the tutor keeps it up to date. Edit freely.</p>
   <textarea id="memText" style="height:200px"></textarea>
   <div class="actions"><button class="btn" id="setClose">Close</button><button class="btn primary" id="memSave">Save</button></div>
 </dialog>
@@ -427,6 +434,7 @@ function emptyState() {
 }
 async function load() {
   info = await get('/api/info');
+  flagSetup();
   current = info.session;
   if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
   $('#model').value = info.model; $('#effort').value = info.effort || 'low'; $('#voice').checked = !info.mute;
@@ -450,7 +458,9 @@ async function load() {
   $('#hint').textContent = ''; $('#hint').classList.remove('turn');
   $('#side .row.on')?.scrollIntoView({ block: 'nearest' });
 }
-async function refresh() { const r = await get('/api/info'); info = { ...info, ...r, courseFiles: info.courseFiles }; sidebar(); header(); }
+// Settings carries a dot while something is still missing (no Claude Code, no voice key): a new user looks there
+const flagSetup = () => $('#settings').classList.toggle('todo', !!info.setup && !(info.setup.claude && info.setup.voiceKey));
+async function refresh() { const r = await get('/api/info'); info = { ...info, ...r, courseFiles: info.courseFiles }; sidebar(); header(); flagSetup(); }
 async function voicePicker(now, speed) {
   const pick = $('#voiceId'), option = (v) => `<option value="${esc(v.id)}" title="${esc(v.about)}">${esc(v.name)}</option>`;
   pick.innerHTML = option({ id: now, name: now, about: '' });
@@ -682,7 +692,29 @@ $('#side').onclick = async (e) => {
   else if (c) coursePage(c.dataset.course);
 };
 $('#where').onclick = (e) => { const c = e.target.closest('[data-course]'); if (c) coursePage(c.dataset.course); };
-$('#settings').onclick = async () => { $('#memText').value = (await get('/api/memory')).text; $('#setDlg').showModal(); };
+// What a new user still has to see to, said where they will look: a line for each thing that is missing.
+function setupNotes(setup) {
+  const missing = [];
+  if (!setup.claude) missing.push('Claude Code is not installed, so the tutor cannot answer yet. Install it from claude.com/claude-code, run <b>claude</b> once in Terminal and sign in, then run <b>./bin/tutor app install</b> again.');
+  if (!setup.ffmpeg) missing.push('Save video needs ffmpeg: <b>brew install ffmpeg</b>.');
+  $('#setup').innerHTML = missing.map((m) => `<p>${m}</p>`).join('');
+  $('#keyNote').textContent = setup.voiceKey ? 'A key is saved on this Mac. Paste another to replace it.'
+    : 'No key yet: the tutor teaches without a voice, subtitles only. Get a key at inworld.ai, paste it here, and it speaks.';
+}
+$('#settings').onclick = async () => {
+  $('#memText').value = (await get('/api/memory')).text;
+  setupNotes((await get('/api/info')).setup);
+  $('#keyIn').value = '';
+  $('#setDlg').showModal();
+};
+$('#keySave').onclick = async () => {
+  const r = await post('/api/key', { inworld: $('#keyIn').value });
+  if (r.error) { $('#keyNote').textContent = r.error; return; }
+  $('#keyIn').value = '';
+  $('#keyNote').textContent = r.checked ? 'Saved. The tutor speaks from its next sentence.' : 'Saved, but Inworld could not be reached to check it.';
+  await refresh();
+  voicePicker(info.voice || 'Tyler', info.speed || 1);
+};
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });

@@ -73,7 +73,7 @@ check() {
   if [[ -x "$REPO/tutor" ]]; then have "the engine is built"; else lack "the engine is not built" "make -C \"$REPO\""; fi
   if [[ -d "$REPO/tools/tex/node_modules" ]]; then have "MathJax, for formulas"; else lack "MathJax, for formulas" "make -C \"$REPO\" tex"; fi
   if [[ -s "$REPO/.inworld_key" || -n "$INWORLD_API_KEY" ]]; then have "an Inworld key: the tutor speaks"
-  else maybe "no Inworld key: the tutor plays without a voice, subtitles only" "put a key from https://inworld.ai in $REPO/.inworld_key"; fi
+  else maybe "no Inworld key: the tutor plays without a voice, subtitles only" "get a key at https://inworld.ai and paste it in the app: Settings, Voice key"; fi
   if command -v ffmpeg >/dev/null 2>&1; then have "ffmpeg, for Save video"; else maybe "no ffmpeg: Save video will not work" "brew install ffmpeg"; fi
   if has_app; then have "the app is installed"; else maybe "the app is not installed" "$REPO/bin/tutor app install"; fi
   if (( missing )); then print "\nSomething is missing. Run the line under each MISSING, then check again."; return 1; fi

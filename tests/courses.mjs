@@ -100,5 +100,26 @@ check('a theme that is not colours is not worn', readTheme(rice).name === 'stage
   check('with no Claude Code on the path, a call answers with how to install it, and does not crash', r.status === 0 && /Claude Code was not found/.test(r.stdout), r.stdout + r.stderr);
 }
 
+// ---- the voice key pasted in Settings (chat/voice-key.mjs), with Inworld's answer stubbed
+{
+  const { saveVoiceKey, readVoiceKey } = await import('../chat/voice-key.mjs');
+  const keyFile = path.join(scratch, 'voice.key'), yes = async () => true, no = async () => false, offline = async () => null;
+  const was = process.env.INWORLD_API_KEY;
+  delete process.env.INWORLD_API_KEY;
+  let r = await saveVoiceKey(keyFile, '   ', yes);
+  check('nothing pasted is not a key, and nothing is written', !!r.error && !fs.existsSync(keyFile), r);
+  r = await saveVoiceKey(keyFile, 'two words', yes);
+  check('nor is text with a space in it', !!r.error && !fs.existsSync(keyFile), r);
+  r = await saveVoiceKey(keyFile, 'dGVzdDp3cm9uZw==', no);
+  check('a key Inworld refuses is not kept, and the answer says so', /did not accept/.test(r.error || '') && !fs.existsSync(keyFile), r);
+  r = await saveVoiceKey(keyFile, '  Basic dGVzdDpvbmU=  ', yes);
+  check('a key it takes is saved, trimmed, without the word Basic', r.ok && r.checked && readVoiceKey(keyFile) === 'dGVzdDpvbmU=', [r, readVoiceKey(keyFile)]);
+  check('and only this user can read the file', (fs.statSync(keyFile).mode & 0o777) === 0o600, (fs.statSync(keyFile).mode & 0o777).toString(8));
+  r = await saveVoiceKey(keyFile, 'dGVzdDp0d28=', offline);
+  check('offline, a key is kept and said to be unchecked', r.ok && r.checked === false && readVoiceKey(keyFile) === 'dGVzdDp0d28=', r);
+  check('a missing file is no key, not an error', readVoiceKey(path.join(scratch, 'none')) === '');
+  if (was !== undefined) process.env.INWORLD_API_KEY = was;
+}
+
 fs.rmSync(scratch, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

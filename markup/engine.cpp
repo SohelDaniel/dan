@@ -2230,6 +2230,8 @@ void Engine::prepareVoice() {
 void Engine::setVoice(bool on, const std::string &voiceId, float rate) {
   stopVoice();
   tts_.reset(); // made again, with the new voice, by the next sentence
+  // a key pasted into Settings while the stage runs (the app has one stage for good): read it now
+  if (std::string key = Tts::loadKey(""); !key.empty()) opt_.tts.apiKey = key;
   opt_.voice = on && !opt_.tts.apiKey.empty();
   opt_.tts.voiceId = voiceId;
   opt_.tts.speakingRate = std::clamp(rate, 0.5f, 1.5f);

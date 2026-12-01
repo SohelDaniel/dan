@@ -1367,3 +1367,14 @@ A new install starts on Tyler at 0.95.
 appeared a sentence after the result was said: the wording was tightened and not run again. Tests: 89 -> 90
 engine cases; golden 99.6 / 97.3 over 53 scripts, no row changed; check 127; toolbox 33; the node suites pass;
 append the 4 known artefacts.
+
+**Later the same day: for a friend's first run.** The user asked for the repo's link, whether it is public (it
+is: checked without signing in), and for a place in the interface to put a key, since a friend is getting it.
+Settings now has a Voice key field: the key is checked with Inworld, kept in `.inworld_key` for this user only,
+and never sent back; the stage reads it when its voice is next set. Settings shows a line for each thing still
+missing (Claude Code, ffmpeg) and the Settings row carries a dot until Claude Code and a key are there; the note
+on the learner is titled "How the tutor teaches you". Tried in a scratch copy with made-up keys only: a refused
+key is not kept, a request from another site is turned away, the saved and offline cases are tested with
+Inworld's answer stubbed. A real key through the field, and a second Mac, are untried. No field for an
+Anthropic key: the tutor answers through Claude Code's sign-in, and a billing path that cannot be tried here
+was not shipped.

@@ -112,8 +112,10 @@ make && make tex            # the engine (a few minutes), and MathJax for formul
 Then open **Tutor** from Spotlight or Launchpad, type a question ("explain Bayes' theorem", or drop in a photo of
 a problem) and press return. The first answer takes up to a minute to start: Claude plans the lesson first.
 
-**The voice.** Put your Inworld key in a file called `.inworld_key` in the `dan` folder
-(`echo YOUR_KEY > .inworld_key`), then `./bin/tutor restart`. Pick the voice and its speed in Settings.
+**The voice.** Get a key at [inworld.ai](https://inworld.ai) (the long "Basic" key in its portal), open **Settings**
+in the tutor and paste it into **Voice key**. It is checked, saved on your Mac only (in `.inworld_key`, which git
+ignores), and the tutor speaks from its next sentence. Settings is also where you pick the voice and its speed,
+and where it says so if Claude Code is missing.
 
 **`tutor` from any folder** (optional): `mkdir -p ~/bin && ln -s "$PWD/bin/tutor" ~/bin/tutor`, with `~/bin` on
 your `PATH` (`echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc`, then open a new terminal).
@@ -136,7 +138,7 @@ tutor write           # the Dan playground: an editor beside the stage
 - An answer says "Claude Code was not found": install Claude Code, run `claude` once to sign in, then
   `./bin/tutor app install` again.
 - Formulas do not appear: `make tex`.
-- No sound: there is no key in `.inworld_key`, or voice is off in Settings.
+- No sound: there is no voice key yet (Settings says so), or voice is off in Settings.
 - Anything else: `./bin/tutor log` shows what the tutor is doing.
 
 **Your chats stay on your Mac.** Chats, courses, the tutor's note on how you like to be taught and your settings live in

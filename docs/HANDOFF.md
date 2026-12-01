@@ -6,7 +6,8 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-12-01 (after two days of the user's own use: the working of a calculation the voice skips is shown
+Last updated: 2026-12-01, later (for a friend's first run: Settings takes the voice key, says what is still missing
+and carries a dot until it is set up; pushed). Earlier that day (after two days of the user's own use: the working of a calculation the voice skips is shown
 small on the stage, on trial; a pointer at a cell of a grid, `[M[1][0]]`, was never parsed and stood in the subtitle
 as words: fixed; a new install starts on the user's voice, Tyler at 0.95; all of it pushed, `main` included).
 Before it, 2026-11-29, later (a fresh chat told the user "you've met this sum … your neurons": the profile held
@@ -83,6 +84,11 @@ tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tail
   (`chat/course-prompt.md`), and the learner can edit it. Data in `chat/courses/<id>/` (gitignored).
 - In Settings: model, thinking level, voice on/off, which voice (Inworld's 166 English voices) and speed.
   A new install starts on the voice the user teaches with: Tyler (`markup/tts.hpp`), at 0.95 (`chat/server.mjs`).
+  **Voice key**: pasted in Settings, checked with Inworld, kept in `.inworld_key` for this user only (mode 600),
+  never sent back to the page (`chat/voice-key.mjs`, `POST /api/key`, which answers only this page's own origin);
+  the stage reads the key again when its voice is set (`Engine::setVoice`), so the app speaks without a restart.
+  Settings also shows a line for each thing a new user still lacks (Claude Code, ffmpeg; `setup` in `/api/info`)
+  and the sidebar's Settings row carries a dot until Claude Code and a voice key are there.
 - **Save video** (browser header): the whole lesson as an mp4 with the narration, in `~/Movies/Tutor`, named after the
   chat. `tutor F --record out.mp4` renders in a hidden window as fast as it can (no key hints, no dictionary caption);
   the voice comes from the disk cache when the lesson was spoken before.
@@ -197,6 +203,7 @@ engine stays the only author of pixels.
 | `chat/server.mjs` | the chat: settings, fence parser (```plan / ```scene / ```python / ```memory), beats to the stage, SSE transcript, interrupts, background `--check` fed back next turn |
 | `chat/beats.mjs` | what goes to the stage and when, as a scene is written: a sentence is announced (`#!voice`) the moment it is written, its beat (the sentence and the lines after it) is sent when the next sentence is written, and the opening picture goes with the first beat (`tests/beats.mjs`) |
 | `chat/courses.mjs`, `chat/course-prompt.md` | courses: the store (`chat/courses/<id>/`: `course.json`, `map.md`, `files/`, `files.json`), `parseMap` (the question and the parts with their state, for the interface), course files a question names, what a turn is given (`courseContext`), and planning a course from its files in one call |
+| `chat/voice-key.mjs` | the voice key: read from `.inworld_key` or `$INWORLD_API_KEY`; saved from Settings after Inworld has taken it (a refused key is not kept; offline it is kept and said to be unchecked) |
 | `chat/theme.mjs` | the interface's colours: the desktop's theme when it has one (`~/.config/desktop-rice`), else the stage's own |
 | `chat/icons/` | the interface's icons: Lucide (ISC, its `LICENSE` beside them), one SVG each, put into the page by the server (`"__ICONS__"` in index.html; `ic(name)` draws one). A new icon is a new file there, never a drawn shape or an emoji |
 | `tools/eval/talk.mjs`, `tests/talk.mjs` | how a lesson talks, counted from its spoken sentences: the share that read symbols or an equation aloud and where the first one is, "you/we/I" and contractions per 100 words, questions; for a scene also how much it points as it talks (`pointStats`: sentences with a pointer the tutor wrote, pointers at a part, "this" and "here" said with no pointer) |
@@ -652,6 +659,12 @@ Next candidates, roughly by value:
   fed back to the tutor after an answer that reads too much (it would be a rule, and the user asked for habits);
   if the heavy last steps stay, try a second worked example that is a *last* step of a lesson before any rule.
   Nobody has heard a plain-talk lesson at the voice's pace but the user: their ear decides whether it stays.
+- **A friend's first run, what is not tried** (2026-12-01; the user is giving the repo to a friend). Not done by
+  anyone yet: a real key saved through Settings (only made-up keys were sent: refused by Inworld, and the stubbed
+  cases in tests/courses.mjs), and the app speaking right after it without a restart; the whole guide on a second
+  Mac. The tutor has no place for an Anthropic API key: it answers through Claude Code's own sign-in, and a
+  field that makes `claude -p` bill an API key was left out because it could not be tried here. Add it only
+  with a key to test it on.
 - **On GitHub, for anyone to clone** (2026-11-29, the user: "push everything to GitHub and update everything
   there, so any one of my friends … can clone and run it on their MacBook"). `origin/main` was fast-forwarded to
   `tutor-app` (the first public release was its ancestor), so a plain `git clone` gets the app; both branches are
