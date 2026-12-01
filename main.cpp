@@ -54,7 +54,7 @@ static void keepAwake() {
 
 static int usage() {
   std::fprintf(stderr,
-               "usage: tutor <script.dan> [--mute] [--voice-id Brian] [--speed 1.0] [--model inworld-tts-2]\n"
+               "usage: tutor <script.dan> [--mute] [--voice-id Tyler] [--speed 1.0] [--model inworld-tts-2]\n"
                "             [--inworld-key KEY] [--record out.mp4] [--readback] [--check] [--prepare-voice] [--font file.ttf]\n"
                "voice: Inworld TTS; key from --inworld-key, $INWORLD_API_KEY or ./.inworld_key\n");
   return 2;

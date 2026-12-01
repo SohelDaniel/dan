@@ -1343,3 +1343,27 @@ prompt before.
 **Checked.** The same question in a scratch copy, twice (opus/high): with the note as it is, and with its three
 personal lines taken out. Neither lesson mentions neurons, networks, code or anything the learner is said to
 know. One run each. The user's own note is untouched: whether to remove the three lines is asked.
+
+## 2026-12-01: the working, small; a pointer the parser never read; the user's voice as the default
+
+**Asked.** After two days of use: when the tutor calculates, it need not walk through every tedious step, but the
+working should be on the stage, small, so the mind can see the step is true and move on; "this is only an example,
+I don't want it to start spamming it left and right." Then: fix it, push to GitHub, and make the default voice
+there the one in use now.
+
+**Found.** In the user's hex lesson the stage showed the claims the voice made ("12 × 16 = 192") and not how they
+come about. The stage could already show working small (a labelled brace under a term, a label at a cell); the
+tutor had no habit of it. And, in a frame of the test lesson: `[M[0][2]]C` stood in the subtitle as written. The
+parser of a pointer read one bracket inside it, so every pointer at a cell of a grid since the pointing habit
+(which taught exactly that form) was left in the sentence as words, shown and spoken.
+
+**Built.** The habit ("A calculation you skip is still there to check, small", with its reason and its limits:
+once or twice an answer, often not at all) and the toolbox move "The working of a step you skip, small" (33
+moves). The parser takes any number of brackets inside a pointer, with a test that plays the form in a sentence.
+A new install starts on Tyler at 0.95.
+
+**Measured.** The hex question asked again in a scratch copy, three steps, one run: 0, 1 and 2 small workings
+("256 + 160 + 3", "120 + 72 = 192", "960 + 32 = 992"), none read aloud, 227, 184 and 253 words. Two of the three
+appeared a sentence after the result was said: the wording was tightened and not run again. Tests: 89 -> 90
+engine cases; golden 99.6 / 97.3 over 53 scripts, no row changed; check 127; toolbox 33; the node suites pass;
+append the 4 known artefacts.

@@ -202,13 +202,12 @@ static void parseSay(const std::string &body, Line &ln) {
     std::vector<std::string> hooks;
     size_t i = 0;
     while (i < w.size()) {
-      if (w[i] == '[') { // [id] or [a[3]]: point at that thing on this word
+      if (w[i] == '[') { // [id], [a[3]], [M[1][0]], [M[:][2]], [f[part]]: point at that thing on this word
         size_t j = i + 1;
         while (j < w.size() && (std::isalnum((unsigned char)w[j]) || w[j] == '_')) j++;
-        if (j < w.size() && w[j] == '[') { // a cell: a[3]
-          size_t k = w.find(']', j);
-          if (k != std::string::npos) j = k + 1;
-        }
+        // a cell, a span, a part; and a cell of a grid has two of them. With only one read, [M[1][0]]one was left
+        // in the sentence as words: shown in the subtitle, and spoken
+        for (size_t k; j < w.size() && w[j] == '[' && (k = w.find(']', j)) != std::string::npos;) j = k + 1;
         if (j > i + 1 && j < w.size() && w[j] == ']' && std::isalpha((unsigned char)w[i + 1])) {
           hooks.push_back("@pt:" + w.substr(i + 1, j - i - 1));
           i = j + 1;

@@ -26,6 +26,22 @@ Say: "And this part is the energy of |h|height."
 with mark e brace of=f[pe] label="height"
 ```
 
+### The working of a step you skip, small
+Use when you say the result of a calculation you don't walk through, and a careful learner would want to check it:
+a product that isn't instant, a carry, a borrow, a jump in the algebra. Not for sums anyone does in their head.
+Tools: a `brace` under the term with the working as its `label`, or a `label … at=` the cell; never read aloud,
+never pointed at; `hide` it when the step is behind you.
+```
+mark d array items=["C",8] label="two hundred, in hex"
+mark s tex tex="\textcolor{p}{12 \times 16} = 192"
+mark wk brace of=s[p] label="120 + 72 = 192"
+Say: "Twelve sixteens is 192, so the left digit is [d[0]]C."
+mark wk2 label text="200 − 192 = 8" at=d[1]
+Say: "And [d[1]]eight are left over."
+hide wk
+with hide wk2
+```
+
 ### Rule something out, or confirm it
 Use for a wrong guess, a misconception, a case that fails; and for the one that works.
 Tools: `cross of=`, `check of=`. Keep the crossed thing visible: the learner should see what was wrong.

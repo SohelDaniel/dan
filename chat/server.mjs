@@ -2,7 +2,7 @@
 // console); Claude answers by speaking and drawing on the stage. The browser shows a live transcript.
 // Separate from the engine: it drives `tutor --stdin` and listens to its "@ev" events.
 //
-//   node chat/server.mjs [--prompt F] [--examples DIR|none] [--toolbox F|none] [--port 4747] [--mute] [--voice Brian] [--speed 1] [--model sonnet] [--effort low] [--new] [--no-open]
+//   node chat/server.mjs [--prompt F] [--examples DIR|none] [--toolbox F|none] [--port 4747] [--mute] [--voice Tyler] [--speed 0.95] [--model sonnet] [--effort low] [--new] [--no-open]
 //
 // A turn:
 //   Claude (one persistent `claude -p` process per chat, no tools) answers with a hidden ```plan,
@@ -49,7 +49,7 @@ const PORT = Number(flag('--port', 4747));
 let mute = argv.includes('--mute');
 const APP = argv.includes('--app'); // started by the app (tutor --app): its window holds the stage, reached over descriptors 3, 4, 5
 let voice = flag('--voice', saved.voice || process.env.TUTOR_VOICE || ''); // an Inworld voice id; empty: the engine's default
-let speed = Number(flag('--speed', saved.speed || 1)); // the engine takes 0.5 .. 1.5
+let speed = Number(flag('--speed', saved.speed || 0.95)); // the engine takes 0.5 .. 1.5; a new install starts at the author's pace
 let defaultModel = flag('--model', saved.model || 'sonnet');
 // how long Claude thinks before it answers: low is quickest (the default); the console can raise it per turn
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];

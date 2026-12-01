@@ -1672,6 +1672,18 @@ TEST_CASE("when a crowd of new things arrives elsewhere, the pointer lets go of 
   CHECK(!e.sayingNow().empty()); // the sentence is not over: it was the crowd that took the voice away
 }
 
+TEST_CASE("a pointer at a cell of a grid, or at one of its columns, is a pointer: it is not left in the sentence as words") {
+  initFonts();
+  // the tutor was taught to write [M[1][0]]one; the parser read one bracket inside, and "[M[1][0]]one" stood in the
+  // subtitle and was spoken
+  Engine e(live());
+  REQUIRE(e.loadText("mark M array cols=2 items=[1,2,3,4] label=\"grid\"\n"
+                     "Say: \"Look at [M[0][1]]this one first, and then at [M[:][0]]this column, for a good while longer yet.\"\n"));
+  for (auto &line : e.spokenLines()) CHECK(line.find('[') == std::string::npos);
+  REQUIRE(untilPointerOn(e, "M[0][1]"));
+  REQUIRE(untilPointerOn(e, "M[:][0]"));
+}
+
 TEST_CASE("a pile is pointed at by the name its things share, and a group by its own: the pointer goes round them all") {
   initFonts();
   Engine e(live());

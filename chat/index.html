@@ -430,7 +430,7 @@ async function load() {
   current = info.session;
   if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
   $('#model').value = info.model; $('#effort').value = info.effort || 'low'; $('#voice').checked = !info.mute;
-  voicePicker(info.voice || 'Brian', info.speed || 1);
+  voicePicker(info.voice || 'Tyler', info.speed || 1);
   sidebar(); header();
   log.innerHTML = ''; block = null;
   if (!info.messages.length) emptyState();

@@ -6,7 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-11-29, later (a fresh chat told the user "you've met this sum … your neurons": the profile held
+Last updated: 2026-12-01 (after two days of the user's own use: the working of a calculation the voice skips is shown
+small on the stage, on trial; a pointer at a cell of a grid, `[M[1][0]]`, was never parsed and stood in the subtitle
+as words: fixed; a new install starts on the user's voice, Tyler at 0.95; all of it pushed, `main` included).
+Before it, 2026-11-29, later (a fresh chat told the user "you've met this sum … your neurons": the profile held
 that they are building a neural network, and the prompt said to go by their background; the profile is now only
 how to teach them, and the tutor is told it knows nothing of what they have studied or built). Before it (everything is on GitHub and `main` there is the current tutor: a friend clones, builds and
 runs it from the README's "Getting started"; `tutor check` says what a Mac still needs; a Mac without Claude Code is
@@ -79,6 +82,7 @@ tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tail
   and come back through ```map and ```course blocks. A course page builds the map from the files in one call
   (`chat/course-prompt.md`), and the learner can edit it. Data in `chat/courses/<id>/` (gitignored).
 - In Settings: model, thinking level, voice on/off, which voice (Inworld's 166 English voices) and speed.
+  A new install starts on the voice the user teaches with: Tyler (`markup/tts.hpp`), at 0.95 (`chat/server.mjs`).
 - **Save video** (browser header): the whole lesson as an mp4 with the narration, in `~/Movies/Tutor`, named after the
   chat. `tutor F --record out.mp4` renders in a hidden window as fast as it can (no key hints, no dictionary caption);
   the voice comes from the disk cache when the lesson was spoken before.
@@ -397,6 +401,11 @@ code, no stubs left behind.
   spawned on a lesson's first formula; when that came after the first frame it held the writing end of ffmpeg's
   input, ffmpeg never saw it close, and `Recorder::stop()` waited forever (Save video never finished: one hung
   2.5 hours on 2026-11-16). The pipe is close-on-exec now; any new `popen`/spawn near a recording needs the same.
+- **A way of writing taught to the tutor is tested as the tutor writes it.** The pointing habit told it to write
+  `[M[1][0]]one` and `[M[:][3]]`; the parser of a Say read one bracket inside a pointer (`[a[3]]`), so for two days
+  a pointer at a cell of a grid stood in the subtitle as words and was spoken (found 2026-12-01 in a frame, not by
+  a test: the tests of that habit used one-row arrays). Any form put into the prompt, the README or the toolbox
+  gets a test that plays it in a sentence.
 - **The pointer goes only where the voice plainly is; "constant" is not the engine's to give.** The first build
   let every guess take it and held it for a whole Say line: on the user's first lesson it was wrong or stale in
   about half the sentences ("completely off": the middle of a grid circled while two of its cells were named; a
@@ -570,6 +579,14 @@ Done and measured (details in `docs/history.md`):
   one run each (opus/high, the user's profile): the shuffle question 13% -> 38% of sentences, 38% of those at a
   part, 296 words against 305; expectation 19% -> 47%, 183 words against 172. One run each: the direction is
   clear, the size is not. `.tutor_cache/prompt.md.backup-2026-11-29-finger` is the prompt before it.
+- The working, small (2026-12-01, on trial; the user: "he doesn't need to stop and tell me how every tedious
+  calculation happens but he should add it on screen visually, in small … I don't want it to start spamming"). A
+  habit under "Take nothing for granted" and one toolbox move: the working of a step the voice skips goes on the
+  stage small, attached (a brace under the term with the working as its label, or a label at the cell), unspoken
+  and unpointed, hidden when the step is behind. The user's hex lesson asked again, three steps, one run: 0, 1
+  and 2 such workings (0 in the lessons they got), the words about the same. Two of the three came a sentence
+  after the result was said; the wording now asks for the line before that sentence, not run again.
+  `.tutor_cache/prompt.md.backup-2026-12-01-working` is the prompt before.
 
 The newest working session's notes are the last entry of `docs/history.md`.
 
@@ -611,7 +628,7 @@ Next candidates, roughly by value:
   file is the user's: asked whether to take them out, not done. With the new prompt the same question, asked
   twice in a scratch copy (once with the note as it is, once without those lines), mentioned nothing of the
   learner's past either time; the tutor is also told to drop such lines when it next rewrites the note. One run
-  each. Not pushed: this change is one commit ahead of GitHub.
+  each. Pushed with the rest on 2026-12-01.
 - **"Zoom out" is on trial** (2026-11-28, the user: "kinda lazy… 3Blue1Brown would zoom out or represent it in a
   different way"; then "yes, add it"). The prompt's "Show what you say" has one more habit ("when there is more than
   the stage can hold, zoom out": keep the picture and let it shrink, then change what one mark stands for and say

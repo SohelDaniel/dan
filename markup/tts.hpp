@@ -22,7 +22,7 @@ namespace mk {
 
 struct TtsConfig {
   std::string apiKey;                 // Inworld Basic credential (base64), as given by the portal
-  std::string voiceId = "Brian";     // friendly, encouraging tutor voice ($TUTOR_VOICE or --voice-id to change)
+  std::string voiceId = "Tyler";     // the voice the tutor's author teaches with ($TUTOR_VOICE or --voice-id to change)
   std::string modelId = "inworld-tts-2";
   float speakingRate = 1.0f;          // 0.5 .. 1.5
   // quality (Inworld TTS docs, 2026): numbers, symbols and units read as words; the model's denoising; and the
