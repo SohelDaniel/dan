@@ -3,7 +3,8 @@
 #   app/install.sh install     build the engine, make Tutor.app around it, sign it for this Mac
 #   app/install.sh refresh     the app's engine brought up to date after a rebuild (nothing else changes)
 #   app/install.sh uninstall   take the app away (your chats, courses and settings stay in the repo)
-# Needs only what Xcode provides (swift, sips, iconutil, codesign). Nothing is downloaded.
+# Needs only what a Mac has (sips, iconutil, codesign) besides the compiler the engine is built with. Nothing is
+# downloaded.
 set -e
 REPO=${0:A:h:h}
 APP="$HOME/Applications/Tutor.app"
@@ -18,6 +19,17 @@ engine() {
   cp "$REPO/tutor" "$APP/Contents/MacOS/Tutor.new" && mv -f "$APP/Contents/MacOS/Tutor.new" "$APP/Contents/MacOS/Tutor"
   stamp > "$APP/Contents/Resources/engine.sha"
 }
+# The icon is the picture kept in app/icon.png, cut to the sizes a bundle wants. It used to be drawn here by
+# app/make-icon.swift: on a Mac whose Swift compiler does not match its SDK that failed, and the install with it.
+icon() {
+  local dir=$(mktemp -d)/AppIcon.iconset s
+  mkdir -p "$dir" || return 1
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$REPO/app/icon.png" --out "$dir/icon_${s}x${s}.png" >/dev/null 2>&1 || return 1
+    sips -z $((s * 2)) $((s * 2)) "$REPO/app/icon.png" --out "$dir/icon_${s}x${s}@2x.png" >/dev/null 2>&1 || return 1
+  done
+  iconutil -c icns "$dir" -o "$APP/Contents/Resources/AppIcon.icns" 2>/dev/null
+}
 
 case "$1" in
   install)
@@ -28,15 +40,7 @@ case "$1" in
     mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
     engine
     sed -e "s|__HOME__|$(xml "$REPO" | sed 's/[|&]/\\&/g')|" -e "s|__PATH__|$(xml "$PATH" | sed 's/[|&]/\\&/g')|" "$REPO/app/Info.plist" > "$APP/Contents/Info.plist"
-    icons=$(mktemp -d)/AppIcon.iconset
-    mkdir -p "$icons"
-    swift "$REPO/app/make-icon.swift" "$icons/1024.png" >/dev/null
-    for s in 16 32 128 256 512; do
-      sips -z $s $s "$icons/1024.png" --out "$icons/icon_${s}x${s}.png" >/dev/null
-      sips -z $((s * 2)) $((s * 2)) "$icons/1024.png" --out "$icons/icon_${s}x${s}@2x.png" >/dev/null
-    done
-    rm "$icons/1024.png"
-    iconutil -c icns "$icons" -o "$APP/Contents/Resources/AppIcon.icns"
+    icon || echo "the app's icon could not be made: it has a plain one and works the same"
     sign
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null || true
     echo "installed $APP"

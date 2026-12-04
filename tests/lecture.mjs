@@ -51,5 +51,18 @@ threw = '';
 try { packageLecture(m); } catch (e) { threw = e.message; }
 check('packaging refuses a lecture with a part missing', threw.includes('2'), threw);
 
+// ---- a clone without the notes printer's packages (tools/notes: an extra): lecture mode still loads, and only
+// writing notes says what to fetch. Every lecture command used to end in "Cannot find package 'marked'".
+{
+  const bare = path.join(process.env.TUTOR_LECTURES, 'bare');
+  for (const dir of ['chat', 'chat/lecture', 'tools/notes']) {
+    fs.mkdirSync(path.join(bare, dir), { recursive: true });
+    for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((f) => f.endsWith('.mjs'))) fs.copyFileSync(path.join(ROOT, dir, f), path.join(bare, dir, f));
+  }
+  const call = "import('./chat/lecture/package.mjs').then(async (m) => { try { await m.writeNotes({ id: 'none' }); } catch (e) { console.log('notes: ' + e.message); } })";
+  const r = spawnSync(process.execPath, ['-e', call], { cwd: bare, encoding: 'utf8' });
+  check('without the printer\'s packages lecture mode loads, and writing notes says what to fetch', r.status === 0 && /^notes: .*make notes/m.test(r.stdout), r.stdout + r.stderr);
+}
+
 fs.rmSync(process.env.TUTOR_LECTURES, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

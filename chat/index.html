@@ -717,6 +717,8 @@ $('#keySave').onclick = async () => {
 };
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
+// every choice here is sent when it is made: the model and the thinking level used to wait for the next question
+$('#model').onchange = $('#effort').onchange = () => post('/api/settings', { model: $('#model').value, effort: $('#effort').value });
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
 $('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value) });

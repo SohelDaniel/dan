@@ -165,7 +165,9 @@ server.registerTool('notes', {
   description: 'Turn markdown into a printed PDF to follow on paper: LaTeX math ($...$, $$...$$), mermaid diagrams (```mermaid), tables, code. Saved in ~/Documents/Tutor notes/ and opened. Write the notes yourself (summary, definitions, worked examples, exercises with answers), then call this.',
   inputSchema: { markdown: z.string(), title: z.string().optional().describe('file name; else the first heading') },
 }, async ({ markdown, title }) => {
-  const { notesPdf } = await import(path.join(ROOT, 'tools', 'notes', 'notes-pdf.mjs'));
+  let notesPdf; // the printer's packages are an extra: without them, say what to fetch
+  try { ({ notesPdf } = await import(path.join(ROOT, 'tools', 'notes', 'notes-pdf.mjs'))); }
+  catch { return text(`The notes printer's packages are not installed yet. Once, in a terminal: make -C "${ROOT}" notes`); }
   fs.mkdirSync(NOTES_DIR, { recursive: true });
   const name = (title || (markdown.match(/^#\s+(.+)$/m) || [])[1] || 'notes').replace(/[^\w .-]+/g, '_').slice(0, 80);
   const md = path.join(NOTES_DIR, name + '.md'), pdf = path.join(NOTES_DIR, name + '.pdf');

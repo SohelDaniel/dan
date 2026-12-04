@@ -33,6 +33,7 @@ import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { lectureRoute } from './lecture/routes.mjs';
 import { startError, savedSession, lostSession, failure } from './lecture/claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
+import { EFFORTS, readSettings, writeSettings, choices } from './settings.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -45,19 +46,27 @@ const SETTINGS = path.join(HERE, 'settings.json');
 
 const argv = process.argv.slice(2);
 const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
-const saved = (() => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch { return {}; } })();
+const saved = readSettings(SETTINGS);
 const PORT = Number(flag('--port', 4747));
-let mute = argv.includes('--mute');
+let voiceOff = saved.mute === true; // the voice turned off in Settings; --mute silences one run and is not kept
+let mute = voiceOff || argv.includes('--mute');
 const APP = argv.includes('--app'); // started by the app (tutor --app): its window holds the stage, reached over descriptors 3, 4, 5
 let voice = flag('--voice', saved.voice || process.env.TUTOR_VOICE || ''); // an Inworld voice id; empty: the engine's default
 let speed = Number(flag('--speed', saved.speed || 0.95)); // the engine takes 0.5 .. 1.5; a new install starts at the author's pace
 let defaultModel = flag('--model', saved.model || 'sonnet');
 // how long Claude thinks before it answers: low is quickest (the default); the console can raise it per turn
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const effortFlag = flag('--effort', saved.effort || 'low');
 let defaultEffort = EFFORTS.includes(effortFlag) ? effortFlag : 'low';
-const saveSettings = () =>
-  fs.writeFileSync(SETTINGS, JSON.stringify({ model: defaultModel, effort: defaultEffort, voice, speed }, null, 2) + '\n');
+// A choice made in Settings, or carried by a question, takes effect and is kept at once (chat/settings.mjs).
+function choose(b) {
+  const c = choices(b);
+  if (c.model) defaultModel = c.model;
+  if (c.effort) defaultEffort = c.effort;
+  if ('mute' in c) mute = voiceOff = c.mute;
+  if ('voice' in c) voice = c.voice;
+  if (c.speed) speed = c.speed;
+  writeSettings(SETTINGS, { model: defaultModel, effort: defaultEffort, voice, speed, mute: voiceOff });
+}
 // what the stage (and a side explanation's window) is told about the voice
 const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
 
@@ -686,9 +695,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/page-error') { console.error('page:', String(b.error || '').slice(0, 500)); return json(res, { ok: true }); } // (tutor log shows it)
   if (url.pathname === '/api/send') {
-    if (b.model) defaultModel = b.model;
-    if (EFFORTS.includes(b.effort)) defaultEffort = b.effort;
-    saveSettings();
+    choose({ model: b.model, effort: b.effort });
     submit(b.text, b.handoff ? 'handoff' : 'browser', b.files, !!b.handoff, b.courseFiles);
     return json(res, { ok: true });
   }
@@ -746,11 +753,12 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
+  if (url.pathname === '/api/settings') { // the model and how long it thinks, when they are chosen: the next question uses them
+    choose({ model: b.model, effort: b.effort });
+    return json(res, { model: defaultModel, effort: defaultEffort });
+  }
   if (url.pathname === '/api/voice') { // on/off, which voice, how fast: the stage restarts on the current scene
-    if (typeof b.on === 'boolean') mute = !b.on;
-    if (typeof b.voice === 'string') voice = b.voice;
-    if (Number(b.speed) >= 0.5 && Number(b.speed) <= 1.5) speed = Number(b.speed);
-    saveSettings();
+    choose({ on: b.on, voice: b.voice, speed: b.speed });
     fs.writeFileSync(file('live.dan'), read('state.dan'));
     restartStage();
     return json(res, { mute, voice, speed });

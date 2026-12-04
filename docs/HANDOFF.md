@@ -6,7 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-12-04 (a friend's first run failed on every question: their Claude Code has a start-up hook, and
+Last updated: 2026-12-04, later (a second friend's run, on macOS 14: a model chosen in Settings was gone at the
+next chat, because it was only kept when a question was sent: every choice is now kept as it is made; the app's
+icon is a picture in the repo, so installing needs no Swift compiler; lecture mode loads without the notes
+printer's packages; `tutor check` and the README name the extras). Before it, the same day (a friend's first run failed on every question: their Claude Code has a start-up hook, and
 the chat kept a session id nothing was saved under; only saved ids are kept now, a chat whose session is gone
 starts a new one and asks again, and the warm Claude is started with its thinking level, so it is used). Before
 it, 2026-12-01, later (for a friend's first run: Settings takes the voice key, says what is still missing
@@ -59,7 +62,7 @@ tutor                 # build if needed, open the tutor on the last chat (bin/tu
 tutor new             # a fresh chat
 tutor claude          # the tutor in the background + Claude Code in the repo (--dangerously-skip-permissions)
 tutor restart | stop | log
-tutor check           # what this Mac still needs (compiler, raylib 6, Node 22+, Claude Code, MathJax; key, ffmpeg, the app)
+tutor check           # what this Mac still needs (compiler, raylib 6, Node 22+, Claude Code, MathJax; optional: key, ffmpeg, poppler, the notes printer, the app)
 tutor app install     # the tutor as an app in ~/Applications (Tutor.app): one window, the stage inside it
 tutor app             # open it. Once installed, tutor, tutor new, restart, stop and the MCP tools all mean the app
 tutor write [f.dan]   # a playground: an editor in the browser, the stage beside it; what you type plays as you type
@@ -86,6 +89,9 @@ tutor mcp web on|off|status       # the tools for claude.ai in the browser: Tail
   and come back through ```map and ```course blocks. A course page builds the map from the files in one call
   (`chat/course-prompt.md`), and the learner can edit it. Data in `chat/courses/<id>/` (gitignored).
 - In Settings: model, thinking level, voice on/off, which voice (Inworld's 166 English voices) and speed.
+  Each is sent and written to `chat/settings.json` the moment it is chosen (`chat/settings.mjs`; the model and
+  thinking level through `POST /api/settings`, the voice through `/api/voice`). The voice turned off stays off
+  at the next start; `--mute` silences one run and is not written.
   A new install starts on the voice the user teaches with: Tyler (`markup/tts.hpp`), at 0.95 (`chat/server.mjs`).
   **Voice key**: pasted in Settings, checked with Inworld, kept in `.inworld_key` for this user only (mode 600),
   never sent back to the page (`chat/voice-key.mjs`, `POST /api/key`, which answers only this page's own origin);
@@ -129,6 +135,7 @@ The engine by hand:
 
 ```
 make                                  # ./tutor
+make tex | notes | mcp                # npm packages, each once: MathJax (needed); the notes printer and the MCP SDK (extras)
 ./tutor scripts/zoom.dan [--mute]      # play a script
 ./tutor F --check                     # decodable? lints (layout:, binding:, zero:, tex:, hook:, pointing:) + score
 ./tutor F --readback                  # the scene as markup
@@ -207,12 +214,13 @@ engine stays the only author of pixels.
 | `chat/server.mjs` | the chat: settings, fence parser (```plan / ```scene / ```python / ```memory), beats to the stage, SSE transcript, interrupts, background `--check` fed back next turn |
 | `chat/beats.mjs` | what goes to the stage and when, as a scene is written: a sentence is announced (`#!voice`) the moment it is written, its beat (the sentence and the lines after it) is sent when the next sentence is written, and the opening picture goes with the first beat (`tests/beats.mjs`) |
 | `chat/courses.mjs`, `chat/course-prompt.md` | courses: the store (`chat/courses/<id>/`: `course.json`, `map.md`, `files/`, `files.json`), `parseMap` (the question and the parts with their state, for the interface), course files a question names, what a turn is given (`courseContext`), and planning a course from its files in one call |
+| `chat/settings.mjs` | what is chosen in Settings: read at start, which fields a request may change (`choices`), written when one does |
 | `chat/voice-key.mjs` | the voice key: read from `.inworld_key` or `$INWORLD_API_KEY`; saved from Settings after Inworld has taken it (a refused key is not kept; offline it is kept and said to be unchecked) |
 | `chat/theme.mjs` | the interface's colours: the desktop's theme when it has one (`~/.config/desktop-rice`), else the stage's own |
 | `chat/icons/` | the interface's icons: Lucide (ISC, its `LICENSE` beside them), one SVG each, put into the page by the server (`"__ICONS__"` in index.html; `ic(name)` draws one). A new icon is a new file there, never a drawn shape or an emoji |
 | `tools/eval/talk.mjs`, `tests/talk.mjs` | how a lesson talks, counted from its spoken sentences: the share that read symbols or an equation aloud and where the first one is, "you/we/I" and contractions per 100 words, questions; for a scene also how much it points as it talks (`pointStats`: sentences with a pointer the tutor wrote, pointers at a part, "this" and "here" said with no pointer) |
 | `app/shell.mm`, `app/shell.h` | the app's window: the web view, the stage's view over the page's canvas element (the page says where through a script message), an Edit menu (a web view copies and pastes only through one), file and confirm panels, and the server started as a child with its pipes on the stage's stdin, stdout and stderr |
-| `app/install.sh`, `app/Info.plist`, `app/make-icon.swift` | `Tutor.app`: built around the engine, signed for this Mac, its icon drawn by a script; `refresh` after a rebuild, `uninstall` |
+| `app/install.sh`, `app/Info.plist`, `app/icon.png`, `app/make-icon.swift` | `Tutor.app`: built around the engine, signed for this Mac, its icon cut from the picture in the repo (the script draws that picture: run it and commit the result when the drawing changes); `refresh` after a rebuild, `uninstall` |
 | `chat/system-prompt.mjs` | builds the system prompt (shared with the eval): `chat/prompt.md` + README's language section + `chat/examples/` + `chat/toolbox.md` |
 | `chat/compute.mjs` | sandboxed python blocks (`sandbox-exec`), output written into scene lines |
 | `chat/explain.mjs` | pause and ask: `?...` answers about the paused frame in a second window |
@@ -413,6 +421,24 @@ code, no stubs left behind.
   the map and the stage, not the earlier talk. The text of a failed result is in `errors`; `result` is empty.
   To try it without such a hook: `tests/fake-claude.mjs` first on the `PATH` under the name `claude`, with
   `FAKE_SESSIONS` naming a file.
+- **A choice in Settings is kept when it is made, and each control needs its own line for that.** The model and
+  the thinking level had no `onchange`: they went to the server only with the next question, and any `load()`
+  (another chat, a new chat, a restart) put the old ones back (a friend, 2026-12-04; the user never met it
+  because a question always followed). `tests/courses.mjs` reads the Settings dialog and fails if a select or
+  checkbox in it has no `onchange` that posts, or posts to a route the server lacks. A new control there gets one.
+- **Installing must need nothing a bare Mac lacks.** The icon was drawn at install time by `swift`: on a Mac
+  whose Command Line Tools' compiler did not match its SDK that failed, and `set -e` ended the install half-way
+  (the app there, unsigned, unregistered). It is now `sips` and `iconutil` on `app/icon.png`, and a failure
+  there leaves a plain icon and says so. Never run `app/install.sh install` to test it: it quits the running
+  app. Try a piece of it against a scratch bundle instead.
+- **What only one feature needs is loaded by that feature.** `chat/lecture/package.mjs` imported the notes
+  printer (and through it `marked`, `puppeteer-core`: `tools/notes`, 100 MB, not in the guide) as it loaded, so
+  on a fresh clone every `tutor lecture` command and every job from the Lectures page ended in "Cannot find
+  package 'marked'". The printer is imported when notes are written, before Claude is asked, and a missing
+  package is answered with `make notes`. `tutor mcp install` has always fetched its own packages.
+- **Homebrew drops old macOS versions.** On macOS 14 (2026-12) it had no ready-made Node and building one failed;
+  the installer from nodejs.org worked. `pdfinfo` and `pdftotext` are poppler's, which the guide did not name:
+  without them a PDF's page count is 0, so one over 100 pages is sent whole instead of as its text.
 - **Every place that starts `claude` needs an `'error'` handler** (`startError` in chat/lecture/claude.mjs): a
   spawn that fails raises 'error', and unhandled it ends the server. A new Mac without Claude Code, or an app
   installed before it, is the first thing a friend meets. The chat turn then ends with the message as the
@@ -679,10 +705,20 @@ Next candidates, roughly by value:
   fault above on every question, and sent a diagnosis and a patch; the patch file was not at hand, so the fix
   was written here from the diagnosis and checked against a stand-in for their Claude Code and against the real
   one on this Mac. Not confirmed on the friend's Mac. Pushed on 2026-12-04, on the user's yes.
+- **A second friend's run, on macOS 14** (2026-12-04, later; what their Claude reported, not seen here). The
+  guide got them a working tutor with two workarounds (Node from nodejs.org; the icon step skipped), and on a
+  copy every suite passed there: the unit tests, 127 of 127 scripts, golden 97.3 over 53, toolbox, lectures and
+  MCP; `make append` with its four known differences; the notes test failing only for want of `pdfinfo`. They
+  fixed two things locally, the session fault above (already pushed here) and "Settings not saving"; their patch
+  was not at hand, so both fixes here were written from the description. Not confirmed on either friend's Mac,
+  and a friend who patched locally will meet a conflict on `git pull` (their change and this one do the same:
+  `git stash`, pull, drop the stash).
 - **A friend's first run, what is not tried** (2026-12-01; the user is giving the repo to a friend). Not done by
-  anyone yet: a real key saved through Settings (only made-up keys were sent: refused by Inworld, and the stubbed
-  cases in tests/courses.mjs), and the app speaking right after it without a restart; the whole guide on a second
-  Mac. The tutor has no place for an Anthropic API key: it answers through Claude Code's own sign-in, and a
+  anyone here: a real key saved through Settings (only made-up keys were sent: refused by Inworld, and the stubbed
+  cases in tests/courses.mjs), and the app speaking right after it without a restart; `app/install.sh install`
+  itself since the icon change (only its icon step was run, against a scratch bundle: the same 398,978-byte
+  file as the installed app's); an Intel Mac. The tutor has no place for an Anthropic API key: it answers
+  through Claude Code's own sign-in, and a
   field that makes `claude -p` bill an API key was left out because it could not be tried here. Add it only
   with a key to test it on.
 - **On GitHub, for anyone to clone** (2026-11-29, the user: "push everything to GitHub and update everything
@@ -693,8 +729,8 @@ Next candidates, roughly by value:
   "Getting started" is written for a friend's Mac and was followed in a fresh clone on this one: `make` builds,
   a script with formulas checks clean, the app opens on an empty chat, and a question with no Claude Code on the
   path now answers "Claude Code was not found … install it …" (it used to end the server, which the app then
-  started again, for ever). Not tried: a second machine, a fresh `npm install` of MathJax (`make tex`; the test
-  linked this repo's copy), an Intel Mac, an older macOS. Linux no longer builds (the Makefile links Cocoa and
+  started again, for ever). Two friends have since set it up on their own Macs, one on macOS 14 (the entries
+  above); not tried by anyone: an Intel Mac. Linux no longer builds (the Makefile links Cocoa and
   WebKit for the app) and the README says so. What a friend trips over is the next thing to fix here.
 - **The app, courses and the map: what is left** (built 2026-11-27, branch `tutor-app`, not merged; in daily use
   by the user since 2026-11-28). `docs/plan-app-courses.md` has the phases; of phase 6, every past answer can be replayed by

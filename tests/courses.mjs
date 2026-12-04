@@ -121,5 +121,29 @@ check('a theme that is not colours is not worn', readTheme(rice).name === 'stage
   if (was !== undefined) process.env.INWORLD_API_KEY = was;
 }
 
+// ---- what is chosen in Settings is kept when it is chosen (chat/settings.mjs; a friend chose a model, opened
+// another chat, and it was gone: it was only kept when a question was sent)
+{
+  const { choices, readSettings, writeSettings } = await import('../chat/settings.mjs');
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check('a model and a thinking level are taken as chosen', same(choices({ model: ' opus ', effort: 'high' }), { model: 'opus', effort: 'high' }), choices({ model: ' opus ', effort: 'high' }));
+  check('what means nothing changes nothing', same(choices({ model: '', effort: 'forever', on: 'yes', voice: 7, speed: 9 }), {}) && same(choices(undefined), {}), choices({ model: '', effort: 'forever', on: 'yes', voice: 7, speed: 9 }));
+  check('the voice turned off is a choice, and so is its speed', same(choices({ on: false, speed: '0.95' }), { mute: true, speed: 0.95 }) && choices({ on: true }).mute === false, choices({ on: false, speed: '0.95' }));
+  const kept = path.join(scratch, 'settings.json');
+  check('no settings file is no choices yet, not an error', same(readSettings(kept), {}));
+  writeSettings(kept, { model: 'opus', effort: 'high', voice: 'Tyler', speed: 0.95, mute: true });
+  check('and what was written is what the next start reads', same(readSettings(kept), { model: 'opus', effort: 'high', voice: 'Tyler', speed: 0.95, mute: true }), readSettings(kept));
+  // the page: each thing to choose in the Settings dialog has a line that sends it as it changes
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8');
+  const dialog = (/<dialog id="setDlg">([\s\S]*?)<\/dialog>/.exec(page) || [])[1] || '';
+  const toChoose = [...dialog.matchAll(/<(?:select|input type="checkbox") id="(\w+)"/g)].map((m) => m[1]);
+  const unsent = toChoose.filter((id) => !page.includes(`$('#${id}').onchange =`));
+  check('every choice in Settings is sent when it is made, not with the next question', toChoose.length >= 5 && !unsent.length, { toChoose, unsent });
+  const server = fs.readFileSync(path.join(root, 'chat', 'server.mjs'), 'utf8');
+  const routes = [...page.matchAll(/onchange = [^\n]*?post\('(\/api\/\w+)'/g)].map((m) => m[1]);
+  check('and the server has the place each is sent to', routes.length >= 4 && routes.every((r) => server.includes(`url.pathname === '${r}'`)), routes);
+}
+
 fs.rmSync(scratch, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

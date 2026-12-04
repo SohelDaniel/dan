@@ -95,8 +95,9 @@ It runs on a Mac. You need about ten minutes and four things:
   with subtitles and the same timing.
 
 ```sh
-# 1. the libraries (ffmpeg is only for "Save video")
-brew install raylib pkg-config node ffmpeg
+# 1. the libraries
+brew install raylib pkg-config node
+brew install ffmpeg poppler    # optional: ffmpeg for "Save video", poppler for long PDFs in a course or lecture
 
 # 2. Claude Code: install it from its page, then run it once and sign in
 claude
@@ -109,13 +110,17 @@ make && make tex            # the engine (a few minutes), and MathJax for formul
 ./bin/tutor app install     # puts Tutor.app in ~/Applications
 ```
 
+**On an older macOS** (tried on macOS 14): Homebrew may have no ready-made Node for it, and building one can
+fail. The installer from [nodejs.org](https://nodejs.org) works as well.
+
 Then open **Tutor** from Spotlight or Launchpad, type a question ("explain Bayes' theorem", or drop in a photo of
 a problem) and press return. The first answer takes up to a minute to start: Claude plans the lesson first.
 
 **The voice.** Get a key at [inworld.ai](https://inworld.ai) (the long "Basic" key in its portal), open **Settings**
 in the tutor and paste it into **Voice key**. It is checked, saved on your Mac only (in `.inworld_key`, which git
-ignores), and the tutor speaks from its next sentence. Settings is also where you pick the voice and its speed,
-and where it says so if Claude Code is missing.
+ignores), and the tutor speaks from its next sentence. Settings is also where you pick the model, how long it thinks
+before it answers, the voice and its speed (each is kept as you choose it), and where it says so if Claude Code
+is missing.
 
 **`tutor` from any folder** (optional): `mkdir -p ~/bin && ln -s "$PWD/bin/tutor" ~/bin/tutor`, with `~/bin` on
 your `PATH` (`echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc`, then open a new terminal).
@@ -138,6 +143,7 @@ tutor write           # the Dan playground: an editor beside the stage
 - An answer says "Claude Code was not found": install Claude Code, run `claude` once to sign in, then
   `./bin/tutor app install` again.
 - Formulas do not appear: `make tex`.
+- A lecture's notes say their printer's packages are missing: `make notes`.
 - No sound: there is no voice key yet (Settings says so), or voice is off in Settings.
 - Anything else: `./bin/tutor log` shows what the tutor is doing.
 
@@ -145,7 +151,8 @@ tutor write           # the Dan playground: an editor beside the stage
 the `chat/` folder, are ignored by git, and go nowhere except to Claude (your questions) and Inworld (the
 sentences to speak).
 
-Built and used on Apple silicon with macOS 26; older Macs are untried. The engine's build links macOS frameworks,
+Built and used on Apple silicon with macOS 26. A friend runs it on macOS 14, where every test passes; Intel Macs
+are untried. The engine's build links macOS frameworks,
 so Linux does not work at the moment. Without the app, `tutor` opens the same interface in a browser with the
 stage in a window of its own.
 
@@ -188,7 +195,9 @@ tutor lecture notes       # notes.md and notes.pdf (LaTeX + mermaid)
 tutor lecture play        # on the stage; type to ask, answer the check at the end of each part
 ```
 
-The same from the browser at `/lectures`. A build takes about four minutes per lecture minute at the default
+The same from the browser at `/lectures`. Planning, building and playing need nothing more than the tutor does;
+the notes as a PDF need their printer once: `make notes` (about 100 MB of packages) and Google Chrome, which
+prints them. A build takes about four minutes per lecture minute at the default
 thinking level. The first lecture made this way, from the Transformer paper, was 8 parts and 35 minutes with
 33 pages of notes.
 
@@ -201,9 +210,12 @@ tutor mcp web on          # claude.ai in the browser: a Tailscale Funnel URL to 
 tutor mcp web off
 ```
 
+`tutor mcp install` fetches the tools' packages itself (`make mcp` fetches them and registers nothing).
+
 ### Notes to PDF
 
 ```sh
+make notes                                          # once: the printer's packages (it prints with Google Chrome)
 node tools/notes/notes-pdf.mjs notes.md out.pdf     # Markdown with $LaTeX$ and ```mermaid blocks, A4
 ```
 
@@ -224,7 +236,7 @@ node tools/notes/notes-pdf.mjs notes.md out.pdf     # Markdown with $LaTeX$ and 
 | `chat/server.mjs`, `chat/index.html` | the chat: one persistent `claude -p` per chat, fences to beats, SSE transcript, interrupts, background `--check`; the interface (courses, chats, the stage's pane, a lesson's parts) |
 | `chat/courses.mjs`, `chat/course-prompt.md`, `chat/theme.mjs` | courses (files, the map, planning a course from its files) and the interface's colours |
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
-| `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 27 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
+| `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 33 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/lecture/` | lecture mode: store, plan, build, package, player, routes, CLI, and the prompts |
 | `chat/mcp/` | the MCP server (stdio and HTTP), the desktop app registration, Funnel on and off |
 | `chat/explain.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | pause and ask; sandboxed python blocks; files the learner uploads |
@@ -237,12 +249,16 @@ node tools/notes/notes-pdf.mjs notes.md out.pdf     # Markdown with $LaTeX$ and 
 ## Testing
 
 ```sh
-make test        # unit tests: place, viz, parser, engine (97 cases)
+make test        # unit tests: place, viz, parser, engine; then the Node tests of the chat's own pieces
 make check       # --check over every script in scripts/
 make golden      # layout score per script against tests/golden/*.json
 make append      # streamed playback == whole playback
+make notes mcp   # once: the packages the next line's last two tests need (and Google Chrome, for the notes)
 node tests/toolbox.mjs && node tests/lecture.mjs && node tests/notes.mjs && node tests/mcp.mjs
 ```
+
+`make append` reports four differences on two 3D scripts (`space-saddle`, `space-downhill`): a known artefact of
+one stale comment in the streamed readback, listed in `docs/HANDOFF.md`.
 
 Measuring with Claude in the loop (`tools/eval/`): Claude writes scenes for a question set, a judge scores
 frames 1 to 5 on picture and teaching, and `sentences.mjs` asks whether each spoken claim is shown. The judge's

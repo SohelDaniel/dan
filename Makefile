@@ -68,12 +68,16 @@ golden: tutor
 append: tutor
 	./tests/append.sh
 
+# packages from npm, each fetched once: MathJax for formulas (needed); the printer of notes as a PDF (an extra,
+# about 100 MB); the tools for other Claude chats (an extra: `tutor mcp install` fetches them too)
 tex: tools/tex/node_modules
+notes: tools/notes/node_modules
+mcp: chat/mcp/node_modules
 
-tools/tex/node_modules: tools/tex/package.json
-	cd tools/tex && npm install --no-audit --no-fund
+%/node_modules: %/package.json
+	cd $* && npm install --no-audit --no-fund
 
 clean:
 	rm -f tutor manim_demo tests/test_place tests/test_viz tests/test_script tests/test_engine tests/test_fonts tests/bench_place
 
-.PHONY: all check clean tex test test-fonts golden bench append
+.PHONY: all check clean tex notes mcp test test-fonts golden bench append

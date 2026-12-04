@@ -1,9 +1,8 @@
 // Notes to PDF (tools/notes/notes-pdf.mjs): math is lifted past markdown, diagrams render, a bad diagram is reported.
-//   node tests/notes.mjs        (needs Google Chrome and `cd tools/notes && npm install`)
+//   node tests/notes.mjs        (needs Google Chrome and `make notes`)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { notesHtml, notesPdf } from '../tools/notes/notes-pdf.mjs';
 
@@ -22,7 +21,8 @@ check('a mermaid fence becomes a diagram', h.includes('<pre class="mermaid">flow
 
 const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'notes-test-')), 'sample.pdf');
 const { problems } = await notesPdf(path.join(HERE, 'notes', 'sample.md'), out);
-const pages = Number((/Pages:\s+(\d+)/.exec(spawnSync('pdfinfo', [out], { encoding: 'utf8' }).stdout) || [])[1]);
+// counted in the file itself: pdfinfo is poppler's, and a Mac without poppler failed here on a PDF that was right
+const pages = (fs.readFileSync(out, 'latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
 check('the sample prints, two pages (the answers start a page)', pages === 2, pages);
 check('exactly the one broken diagram is reported', problems.length === 1 && problems[0].startsWith('mermaid:'), problems);
 

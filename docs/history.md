@@ -1408,3 +1408,50 @@ text after 7 s on a two-sentence question), and a follow-up that says what was a
 
 **On the way.** The scratch folder's build helper had been cleaned away by the system and a run tested a stale
 copy of the server: the helper is now `tools/scratch-copy.sh`, in the repo.
+
+## 2026-12-04, later: a second friend's run, on macOS 14
+
+**Reported** (the summary their Claude wrote; the patches were not at hand). The guide got them a working tutor on
+macOS 14 with two workarounds: Homebrew had no ready-made Node for that macOS and building one failed, so Node
+came from nodejs.org; and the app's icon step failed, because the Swift compiler in their Command Line Tools did
+not match its SDK. Two faults in the tutor's own code: questions failing (their Claude Code has a plugin that
+runs at start-up: the session fault of the entry above, pushed the same day), and "Settings not saving, unless a
+question is sent right after". On a copy every suite passed there; the notes test failed only because `pdfinfo`
+was missing; and the README did not name the `npm install` in `tools/notes` and `chat/mcp`.
+
+**Checked.** All of it holds.
+- Settings: the model and the thinking level had no line that sent them. They went to the server with the next
+  question (`/api/send`), and every `load()` of the page (another chat, a new chat, a restart) put the server's
+  old ones back. In a scratch copy, a fresh install: choose Opus and "long" in Settings, ask the server: Sonnet
+  and "quick", and no `settings.json`. The voice turned off was never written at all, so it was back on at the
+  next start.
+- The icon: `swift app/make-icon.swift` ran inside the install under `set -e`, so a failure there ended the
+  install with the app in place but unsigned and unregistered.
+- Lectures: `chat/lecture/package.mjs` imported the notes printer as it loaded, and through it `marked` and
+  `puppeteer-core`; on a clone without `tools/notes/node_modules` every `tutor lecture` command, and every job
+  the Lectures page starts, ended in "Cannot find package 'marked'". `tutor mcp install` already fetched its own.
+- `pdfinfo` and `pdftotext` (poppler) are also what a course or lecture reads a PDF with: without them the page
+  count is 0, and a PDF over 100 pages is sent whole instead of as its text.
+
+**Fixed.**
+- `chat/settings.mjs`: what a request may change (`choices`), read and written in one place. `POST
+  /api/settings` takes the model and thinking level as they are chosen; `/api/voice` and `/api/send` go through
+  the same `choose`. The voice turned off is kept (`mute`); `--mute` silences one run and is not written.
+- The icon's picture is in the repo (`app/icon.png`, what the script draws) and the install only cuts it to
+  size with `sips` and `iconutil`; if that fails the app gets a plain icon and the install goes on.
+- The printer is imported when notes are written, before Claude is asked; a missing package is answered with
+  "make notes", in the lecture command and in the MCP `notes` tool. `make notes` and `make mcp` fetch the extras.
+- `tutor check` lists poppler and the notes printer as optional and names nodejs.org beside Homebrew; the README
+  says what an older macOS needs, which installs are extras, and that settings are kept as chosen; the notes
+  test counts pages in the PDF itself.
+
+**Measured.** The same run of the hidden app in the scratch copy, before and after: "the server has sonnet/low"
+and no file, against "opus/high" and a file; a second start opens on Opus and "long"; the voice turned off is
+off at the third start; a run with `--mute` writes `mute: false`. The icon step alone against a scratch bundle
+gives the same 398,978-byte file as the installed app's. New checks fail on the old code: the Settings dialog's
+controls without a sending line (model, effort), and lecture mode loaded without the printer's packages. All
+suites pass in the copy (90 engine cases, 127 scripts, golden 97.3 over 53, toolbox, lecture 14, courses 41,
+notes 6, MCP 11 and 6, session 10, talk 18; `make append` with its four known differences).
+
+**Not done.** `app/install.sh install` was not run here (it quits the running app, and the user was in a
+lesson); nothing is confirmed on either friend's Mac. A friend who patched locally meets a conflict on pull.

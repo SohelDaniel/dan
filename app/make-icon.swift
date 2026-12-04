@@ -1,5 +1,7 @@
 // Draws the app's icon (a curve on axes, with the point the lesson is at) and writes a 1024 px PNG.
-//   swift app/make-icon.swift OUT.png
+//   swift app/make-icon.swift app/icon.png
+// The picture is kept in the repo (app/icon.png) and the installer only cuts it to size: run this after
+// changing the drawing, and commit the picture with it.
 import AppKit
 
 let size = 1024

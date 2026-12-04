@@ -67,7 +67,7 @@ check() {
   if command -v pkg-config >/dev/null 2>&1 && [[ "$(pkg-config --modversion raylib 2>/dev/null)" == 6* ]]; then have "raylib $(pkg-config --modversion raylib)"
   else lack "raylib 6 and pkg-config" "brew install raylib pkg-config"; fi
   if command -v node >/dev/null 2>&1 && (( $(node -p 'process.versions.node.split(".")[0]') >= 22 )); then have "Node $(node --version)"
-  else lack "Node 22 or newer" "brew install node"; fi
+  else lack "Node 22 or newer" "brew install node   (no Homebrew package for your macOS? the installer from https://nodejs.org)"; fi
   if command -v claude >/dev/null 2>&1; then have "Claude Code (run claude once, to be sure you are signed in)"
   else lack "Claude Code" "install it from https://claude.com/claude-code, then run: claude   (and sign in)"; fi
   if [[ -x "$REPO/tutor" ]]; then have "the engine is built"; else lack "the engine is not built" "make -C \"$REPO\""; fi
@@ -75,6 +75,10 @@ check() {
   if [[ -s "$REPO/.inworld_key" || -n "$INWORLD_API_KEY" ]]; then have "an Inworld key: the tutor speaks"
   else maybe "no Inworld key: the tutor plays without a voice, subtitles only" "get a key at https://inworld.ai and paste it in the app: Settings, Voice key"; fi
   if command -v ffmpeg >/dev/null 2>&1; then have "ffmpeg, for Save video"; else maybe "no ffmpeg: Save video will not work" "brew install ffmpeg"; fi
+  if command -v pdftotext >/dev/null 2>&1; then have "poppler, for long PDFs"
+  else maybe "no poppler: a PDF of more than 100 pages given to a course or lecture may not be read" "brew install poppler"; fi
+  if [[ -d "$REPO/tools/notes/node_modules" ]]; then have "the printer of notes as a PDF"
+  else maybe "notes cannot be printed as a PDF yet (a lecture's notes, the notes tool)" "make -C \"$REPO\" notes   (about 100 MB; printing also needs Google Chrome)"; fi
   if has_app; then have "the app is installed"; else maybe "the app is not installed" "$REPO/bin/tutor app install"; fi
   if (( missing )); then print "\nSomething is missing. Run the line under each MISSING, then check again."; return 1; fi
   print "\nEverything the tutor needs is here."

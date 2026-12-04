@@ -9,9 +9,16 @@ import { ask } from './claude.mjs';
 import { dirOf, readJson, writeJson, saveMeta } from './store.mjs';
 import { sourceBlocks } from './plan.mjs';
 import { partFile } from './build.mjs';
-import { notesPdf } from '../../tools/notes/notes-pdf.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+// The printer is fetched when notes are written, not when this file loads: its packages (tools/notes, about
+// 100 MB) are an extra, and without them every lecture command used to end in "Cannot find package 'marked'".
+export const NO_PRINTER = "Notes need their printer's packages once. In the tutor's folder: make notes";
+async function printer() {
+  try { return (await import('../../tools/notes/notes-pdf.mjs')).notesPdf; }
+  catch (e) { throw new Error(e.code === 'ERR_MODULE_NOT_FOUND' ? NO_PRINTER : e.message); }
+}
 
 // preview: join the parts built so far (from part 1 on, up to the first missing one), to watch while the rest builds
 export function packageLecture(m, { preview = false } = {}) {
@@ -40,6 +47,7 @@ const notesOf = (reply) => (reply.match(/<notes>\s*([\s\S]*?)\s*<\/notes>/) || [
 // Notes from the sources, the plan and what each part says; a diagram or formula that fails to print goes back
 // for one fix.
 export async function writeNotes(m, { log = console.log } = {}) {
+  const notesPdf = await printer(); // first: Claude is not asked for notes that could not be printed
   const dir = dirOf(m.id);
   const outline = readJson(path.join(dir, 'outline.json'), null);
   const bible = fs.readFileSync(path.join(dir, 'bible.md'), 'utf8');
