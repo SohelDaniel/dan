@@ -710,7 +710,8 @@ Next candidates, roughly by value:
   copy every suite passed there: the unit tests, 127 of 127 scripts, golden 97.3 over 53, toolbox, lectures and
   MCP; `make append` with its four known differences; the notes test failing only for want of `pdfinfo`. They
   fixed two things locally, the session fault above (already pushed here) and "Settings not saving"; their patch
-  was not at hand, so both fixes here were written from the description. Not confirmed on either friend's Mac,
+  was not at hand, so both fixes here were written from the description. Pushed on 2026-12-05, on the user's
+  yes. Not confirmed on either friend's Mac,
   and a friend who patched locally will meet a conflict on `git pull` (their change and this one do the same:
   `git stash`, pull, drop the stash).
 - **A friend's first run, what is not tried** (2026-12-01; the user is giving the repo to a friend). Not done by
