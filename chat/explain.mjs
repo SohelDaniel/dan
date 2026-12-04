@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { expandReply } from './compute.mjs';
+import { lostSession } from './lecture/claude.mjs';
 
 const ASK = ({ question, heard, stage }) => `<pause>
 The learner paused the lesson here and asks about this moment: "${question || 'explain what is on screen right now'}"
@@ -30,7 +31,7 @@ function askFork({ sid, system, model, effort, cwd, env, frame, text }) {
       '--tools', '', '--strict-mcp-config', '--model', model, '--effort', effort, '--append-system-prompt', system];
     if (sid) args.push('--resume', sid, '--fork-session'); // the lesson so far, without touching the lesson
     const p = spawn('claude', args, { cwd, env });
-    let buf = '', reply = '';
+    let buf = '', reply = '', lost = false;
     p.stdout.on('data', (d) => {
       buf += d;
       let i;
@@ -38,11 +39,13 @@ function askFork({ sid, system, model, effort, cwd, env, frame, text }) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         let e; try { e = JSON.parse(line); } catch { continue; }
         if (e.type === 'result' && !e.is_error) reply = e.result || reply;
+        if (lostSession(e)) lost = true;
       }
     });
     p.stdin.on('error', () => {});
     p.on('error', () => resolve(reply)); // Claude Code is not there: no answer, and the server stays up
-    p.on('close', () => resolve(reply));
+    // the lesson's session is not there any more: answer from the frame and the question alone
+    p.on('close', () => resolve(lost && sid ? askFork({ system, model, effort, cwd, env, frame, text }) : reply));
     const content = [];
     try { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(frame).toString('base64') } }); } catch {}
     content.push({ type: 'text', text });

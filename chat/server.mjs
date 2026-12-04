@@ -31,7 +31,7 @@ import { readTheme } from './theme.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { lectureRoute } from './lecture/routes.mjs';
-import { startError } from './lecture/claude.mjs';
+import { startError, savedSession, lostSession, failure } from './lecture/claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -128,7 +128,9 @@ function openSession(id) {
 function switchTo(next) {
   stopClaude();
   S = next;
-  claude = startClaude(defaultModel); // warm: the first message doesn't wait for start-up
+  // warm: the first message doesn't wait for start-up. With the thinking level: started without it, the warm one
+  // never matched the first turn's and was thrown away every time
+  claude = startClaude(defaultModel, defaultEffort);
 }
 
 function listSessions() {
@@ -295,9 +297,10 @@ function startClaude(model, effort) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--include-partial-messages', '--tools', '', '--strict-mcp-config', '--model', model, '--effort', effort,
     '--append-system-prompt', SYSTEM];
-  if (S.sid) args.push('--resume', S.sid);
-  const p = spawn('claude', args, { cwd: S.dir, env: CLEAN_ENV });
-  const c = { p, model, effort, onEvent: null, err: '' };
+  const chat = S; // the chat this process belongs to: a late event must not write into a chat opened since
+  if (chat.sid) args.push('--resume', chat.sid);
+  const p = spawn('claude', args, { cwd: chat.dir, env: CLEAN_ENV });
+  const c = { p, model, effort, resumed: chat.sid || '', onEvent: null, err: '' };
   let buf = '';
   p.stdout.on('data', (d) => {
     buf += d;
@@ -305,7 +308,7 @@ function startClaude(model, effort) {
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let e; try { e = JSON.parse(line); } catch { continue; }
-      if (e.session_id) S.sid = e.session_id;
+      chat.sid = savedSession(e) || chat.sid; // only an id a conversation has been saved under (claude.mjs)
       c.onEvent?.(e);
     }
   });
@@ -323,7 +326,7 @@ function startClaude(model, effort) {
     if (claude === c) claude = null;
     c.onEvent?.({ type: 'closed', err: c.err });
   });
-  S.memSent = null; // a new process has not seen the memory yet
+  chat.memSent = null; // a new process has not seen the memory yet
   return c;
 }
 function stopClaude() { if (claude) { claude.onEvent = null; claude.p.kill(); claude = null; } }
@@ -548,26 +551,37 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (S.pending) { const p = S.pending; S.pending = null; runTurn(p.text, p.source, undefined, p.attached); }
   };
 
-  // the model and the thinking level are fixed per process: a change starts a new one (the session carries on)
+  // What is asked is put together once: a new Claude process starts first, so that the message carries the memory
   if (!claude || claude.model !== model || claude.effort !== defaultEffort) { stopClaude(); claude = startClaude(model, defaultEffort); }
-  claude.onEvent = (e) => {
-    if (e.type === 'stream_event') {
-      const ev = e.event;
-      if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') onText(ev.delta.text);
-    } else if (e.type === 'result') {
-      claude.onEvent = null;
-      finish(e.is_error ? String(e.result || e.subtype) : null);
-    } else if (e.type === 'closed') {
-      finish(e.start ? e.err : 'Claude stopped: ' + (e.err.trim().split('\n').pop() || 'process exited'));
-    }
-  };
   const content = [{ type: 'text', text: contextFor(text, attached) }];
   for (const a of attached) try { content.push(...blocksFor(a)); } catch {}
   if (S.frame) { // what the learner last saw, as an image
     try { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(S.frame).toString('base64') } }); } catch {}
     S.frame = null;
   }
-  claude.p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
+  const memSent = S.memSent;
+  const ask = (again) => {
+    // the model and the thinking level are fixed per process: a change starts a new one (the session carries on)
+    if (!claude || claude.model !== model || claude.effort !== defaultEffort) { stopClaude(); claude = startClaude(model, defaultEffort); }
+    const mine = claude;
+    S.memSent = memSent; // (a process started just now forgot the memory was sent; this message carries it)
+    mine.onEvent = (e) => {
+      if (e.type === 'stream_event') {
+        const ev = e.event;
+        if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') onText(ev.delta.text);
+      } else if (e.type === 'result') {
+        mine.onEvent = null;
+        // The conversation this chat was to carry on is not there (its id was never saved, or Claude Code has
+        // cleaned it away): the chat lets go of the id and asks the same thing once more, as a new conversation
+        if (!again && mine.resumed && lostSession(e)) { S.sid = null; saveMeta(); stopClaude(); return ask(true); }
+        finish(e.is_error ? failure(e) : null);
+      } else if (e.type === 'closed') {
+        finish(e.start ? e.err : 'Claude stopped: ' + (e.err.trim().split('\n').pop() || 'process exited'));
+      }
+    };
+    mine.p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
+  };
+  ask(false);
 }
 
 // ------------------------------------------------------------ videos: a lesson recorded for later

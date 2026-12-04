@@ -6,7 +6,10 @@ what is open. The dated story of how it got here (what was tried, measured, kept
 **Keep this file current.** Each session ends by updating it (see `CLAUDE.md`): change the map where the code
 changed, add gotchas, move finished items out of "Open", and add a dated entry to `docs/history.md`.
 
-Last updated: 2026-12-01, later (for a friend's first run: Settings takes the voice key, says what is still missing
+Last updated: 2026-12-04 (a friend's first run failed on every question: their Claude Code has a start-up hook, and
+the chat kept a session id nothing was saved under; only saved ids are kept now, a chat whose session is gone
+starts a new one and asks again, and the warm Claude is started with its thinking level, so it is used). Before
+it, 2026-12-01, later (for a friend's first run: Settings takes the voice key, says what is still missing
 and carries a dot until it is set up; pushed). Earlier that day (after two days of the user's own use: the working of a calculation the voice skips is shown
 small on the stage, on trial; a pointer at a cell of a grid, `[M[1][0]]`, was never parsed and stood in the subtitle
 as words: fixed; a new install starts on the user's voice, Tyler at 0.95; all of it pushed, `main` included).
@@ -143,6 +146,7 @@ make append     # streamed playback == whole playback
 node tests/toolbox.mjs   # every toolbox move in chat/toolbox.md still plays clean
 node tests/compute.mjs   # python blocks
 node tests/courses.mjs   # courses, the map as the interface reads it, course files, planning over a stub, the theme
+node tests/claude-session.mjs   # which session ids are kept, a session that is gone (over tests/fake-claude.mjs)
 node tests/lecture.mjs   # lecture mode without Claude: outline checks, packaging, the joined lecture plays
 node tests/notes.mjs     # notes to PDF
 node tests/mcp.mjs       # the MCP tools over a stub of the tutor's API
@@ -373,9 +377,10 @@ code, no stubs left behind.
   starts the part over). Continue is hidden until the stage is idle (`speaking` in `/api/info`).
 - **Make skips rebuilds after `git stash`/`pop`** (same-second mtimes). Use `make -B` or `touch` the sources.
 - **Never rebuild `./tutor` while an eval is running**: the eval runs the binary, and a half-written one fails.
-- **Nor while the live tutor runs it.** Build and run the regressions in a copy: `git ls-files -co
-  --exclude-standard` rsynced to a scratch folder, `node_modules` linked in, `make` there (every test finds the
-  binary beside itself). `tools/audit-sessions.mjs --tutor BIN` replays the real chats with any build.
+- **Nor while the live tutor runs it.** Build and run the regressions in a copy: `tools/scratch-copy.sh DIR`
+  (what git tracks and does not ignore, rsynced; `node_modules` and the key linked in; `make` there; every test
+  finds the binary beside itself). A scratch folder under the system's temp is cleaned after a few days, file by
+  file: a helper kept only there was gone on 2026-12-04 and a "synced" copy was stale; check the copy has the change. `tools/audit-sessions.mjs --tutor BIN` replays the real chats with any build.
 - **Snapshots fail when the display sleeps.** `caffeinate -u -d -t 900 &` first.
 - **Never take full-screen screenshots** (one once caught a private window). Use `--snapshot`.
 - **`--snapshot` renders offscreen without high-DPI.** Anything about the drawing transform must also be checked in
@@ -397,6 +402,17 @@ code, no stubs left behind.
   that has it, a later file scaled and shifted to the first one's capital H. Arial Unicode has no ᵀ (it drew as
   "?": "x?Kx"); Arial does. A character no file has still draws as "?": add its Unicode block to `fontCodepoints`
   only if some candidate file has it.
+- **Only a session id a conversation was saved under is kept** (`savedSession`, `lostSession`, `failure` in
+  chat/lecture/claude.mjs). Claude Code puts a `session_id` on every event. With a SessionStart hook (a plugin's,
+  say) events arrive as it starts, before any message is saved, and a failed result carries the id of a session
+  that never was. The chat kept any id it saw; the next process was then started with `--resume` on it and failed
+  in a fifth of a second with "No conversation found with session ID …", for every later message too (a
+  friend's first run, 2026-12-04; this Mac has no such hook, so it never showed here). An id is kept from an
+  assistant's message or a result that did not fail. A resume that finds nothing (also a chat older than Claude
+  Code keeps sessions) drops the id and asks the same thing once more as a new conversation: the tutor then has
+  the map and the stage, not the earlier talk. The text of a failed result is in `errors`; `result` is empty.
+  To try it without such a hook: `tests/fake-claude.mjs` first on the `PATH` under the name `claude`, with
+  `FAKE_SESSIONS` naming a file.
 - **Every place that starts `claude` needs an `'error'` handler** (`startError` in chat/lecture/claude.mjs): a
   spawn that fails raises 'error', and unhandled it ends the server. A new Mac without Claude Code, or an app
   installed before it, is the first thing a friend meets. The chat turn then ends with the message as the
@@ -625,8 +641,8 @@ Next candidates, roughly by value:
   to four times ahead of the voice, and parallel writers would speed up the one thing that is not slow; they
   would also split one picture and one notation between writers who cannot know what the part before left on the
   stage (lecture mode is that design, at 4 to 7 minutes of build a lecture minute). What the numbers do point at:
-  (a) the wait before the first word is thinking: the thinking level in Settings, and the warm Claude that is
-  thrown away at start-up (the code audit's open item); (b) each Continue waits 25 to 55 s: the next part could
+  (a) the wait before the first word is thinking: the thinking level in Settings (the warm Claude that was
+  thrown away at start-up is used since 2026-12-04); (b) each Continue waits 25 to 55 s: the next part could
   be written while the current one is spoken, checked and repaired before it is shown, and played at once on
   Continue, at the price of a discarded part when the learner says something else instead (the weekly limit) and
   of a part that cannot answer the learner's guess. Propose (b) with its design before building.
@@ -659,6 +675,10 @@ Next candidates, roughly by value:
   fed back to the tutor after an answer that reads too much (it would be a rule, and the user asked for habits);
   if the heavy last steps stay, try a second worked example that is a *last* step of a lesson before any rule.
   Nobody has heard a plain-talk lesson at the voice's pace but the user: their ear decides whether it stays.
+- **A friend's first run, what came back** (2026-12-04). A friend got it running on their Mac, hit the session
+  fault above on every question, and sent a diagnosis and a patch; the patch file was not at hand, so the fix
+  was written here from the diagnosis and checked against a stand-in for their Claude Code and against the real
+  one on this Mac. Not confirmed on the friend's Mac. Committed, not pushed: ask.
 - **A friend's first run, what is not tried** (2026-12-01; the user is giving the repo to a friend). Not done by
   anyone yet: a real key saved through Settings (only made-up keys were sent: refused by Inworld, and the stubbed
   cases in tests/courses.mjs), and the app speaking right after it without a restart; the whole guide on a second
@@ -731,7 +751,7 @@ Next candidates, roughly by value:
   `after.mp4` are the same lesson on both engines).
 - **From the code audit, not done:** no watchdog on a voice stream that stalls mid-sentence (the stage waits up to
   curl's 120 s; read in tts.cpp, not reproduced); an interrupted answer is generated to its end before the next
-  question is sent, and the warm Claude is always discarded (`--effort undefined` at start-up, server.mjs); the
+  question is sent (the warm Claude being thrown away at start-up was fixed on 2026-12-04); the
   python sandbox is a deny-list (reads outside the home folder, memory and forked children are not limited);
   `--record` paths and the chat title reach a shell string; model output could write `#!` control lines to the
   stage's stdin; `chat/server.mjs` has no tests; commits b89c781 and ca4ffe6 still contain a home-folder path

@@ -1378,3 +1378,33 @@ key is not kept, a request from another site is turned away, the saved and offli
 Inworld's answer stubbed. A real key through the field, and a second Mac, are untried. No field for an
 Anthropic key: the tutor answers through Claude Code's sign-in, and a billing path that cannot be tried here
 was not shipped.
+
+## 2026-12-04: a friend's first run: every question failed at once
+
+**Reported.** A friend had the tutor running on their Mac, and every question failed instantly with
+"error_during_execution", with a full diagnosis: their Claude Code has a plugin with a SessionStart hook, so it
+sends events carrying a session id as it starts; the chat keeps any id it sees; the warm Claude is started
+without the thinking level, never matches the first turn's, and is replaced by one started with `--resume` on
+that id, under which nothing was saved; the failed result's id is kept too, so the chat stays broken.
+
+**Checked.** All of it holds. The real Claude Code, asked to resume an id that does not exist, answers in a
+moment with a failed result whose `errors` say "No conversation found with session ID …" and whose `result` is
+empty, and which carries a session id. On this Mac nothing is sent before the first message (no such hook), which
+is why it never showed here. With a stand-in for Claude Code that behaves as the friend's does
+(`tests/fake-claude.mjs`), the tutor before the fix failed three questions of three on a first run.
+
+**Fixed** (written from the diagnosis; the friend's patch file was not at hand). An id is kept only from an
+assistant's message or a result that did not fail (`savedSession`); a resume that finds no conversation
+(`lostSession`) drops the id and asks the same thing once more as a new conversation, in the chat, in the
+lecture calls and in "pause and ask"; a failed result is reported in Claude Code's own words (`failure`); a
+process's events write to the chat it was started for. The warm Claude is started with the thinking level, so it
+is the one that answers.
+
+**Measured.** With the stand-in: a first run answers three questions of three on one process, and the third
+remembers the first two; a chat holding an id that is gone answers on its next message from one new process.
+With the real Claude Code on this Mac, in a scratch copy: a first question answered by the warm process (first
+text after 7 s on a two-sentence question), and a follow-up that says what was asked. `tests/claude-session.mjs`
+(10 checks) is in `make test`; the other suites pass.
+
+**On the way.** The scratch folder's build helper had been cleaned away by the system and a run tested a stale
+copy of the server: the helper is now `tools/scratch-copy.sh`, in the repo.
