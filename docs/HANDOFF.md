@@ -678,7 +678,7 @@ Next candidates, roughly by value:
 - **A friend's first run, what came back** (2026-12-04). A friend got it running on their Mac, hit the session
   fault above on every question, and sent a diagnosis and a patch; the patch file was not at hand, so the fix
   was written here from the diagnosis and checked against a stand-in for their Claude Code and against the real
-  one on this Mac. Not confirmed on the friend's Mac. Committed, not pushed: ask.
+  one on this Mac. Not confirmed on the friend's Mac. Pushed on 2026-12-04, on the user's yes.
 - **A friend's first run, what is not tried** (2026-12-01; the user is giving the repo to a friend). Not done by
   anyone yet: a real key saved through Settings (only made-up keys were sent: refused by Inworld, and the stubbed
   cases in tests/courses.mjs), and the app speaking right after it without a restart; the whole guide on a second
