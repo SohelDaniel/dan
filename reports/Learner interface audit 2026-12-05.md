@@ -1,6 +1,6 @@
 # Learner interface audit, 2026-12-05
 
-The first people outside the project used the tutor and said six things. This is the audit of each: what the
+The first people outside the project used the tutor and said seven things. This is the audit of each: what the
 app does today (read in the code and seen in frames), what was measured, what the research says, and what I
 would do. **Nothing was built.** Every proposal waits for a yes.
 
@@ -13,8 +13,14 @@ What they said:
 4. It was hard to interact with.
 5. One asked for a "teaching style" setting with presets.
 6. One started on Sonnet with medium thinking, and the lessons were poor.
+7. "Why can't I talk to it, not just type?" (added the same day, after the first write-up)
 
-And the author's own idea: an "Explain again" button, the equivalent of telling a teacher "I didn't get that".
+And the author's own ideas: an "Explain again" button, the equivalent of telling a teacher "I didn't get that";
+and, added later the same day, a library tab where every lesson is there with its title, "think YouTube's For
+You page, or something like that".
+
+The two later additions are sections 2.5, 2.6, 3.4, 3.5, 4.9, 4.10, 5.7 and 5.8; their research notes are
+`research_notes/learner-interface/talking-and-library.md`, all of it read as search summaries.
 
 The raw research notes, with every source marked "opened" or "search snippet only", are in
 `research_notes/learner-interface/` (four files). Claims below say which kind they rest on. Reddit could not be
@@ -32,6 +38,8 @@ academic study of Reddit posts.
 | teaching styles | Settings already holds an editable note on how to teach the learner. | No picker. The evidence is on the side of a closed system. |
 | Sonnet was poor | A new install starts on Sonnet with the shortest thinking: nobody chose it. | Opus with long thinking as the built-in default; the two pickers leave Settings. |
 | "Explain again" | It half exists: typing `?` on the stage asks about the paused moment. Nobody can find it. A quarter of the author's own messages are this request, typed out. | Build it as a button that carries the moment with it, answered fast. |
+| "why can't I talk to it?" | The app has no microphone code. The question box is an ordinary text field, so macOS's own dictation should already write into it, but the app's Edit menu lacks the "Start Dictation" item every other Mac app has, and nothing in the window says it is possible. | A microphone button that starts the Mac's dictation and pauses the lesson while it listens. No open microphone, no talking over the tutor: its first word comes after 46 s, which is not a conversation. |
+| a library of lessons | The sidebar is the library: a list of chats named by the first 60 characters the learner typed (half are cut off mid-sentence). The tutor's own title and a picture of the finished stage already exist for most chats and are shown nowhere. The author went back to 3 of 70 chats. | A "Lessons" page of pictures with real titles, built on the player bar and the part titles. Its first row is what to come back to, decided for the learner, not a feed. |
 
 ## 2. What the app does today
 
@@ -84,6 +92,36 @@ understand.
 - "Pause and ask" (`chat/explain.mjs`) is close to "Explain again": the lesson pauses, a fork of the tutor's
   session is given what was heard and the stage as it stands, and answers with a short scene. It is reached only
   by typing `?` on the stage, and the answer plays in a second window.
+
+### 2.5 Talking to it
+
+- There is no microphone or speech-to-text code anywhere in the repo. `app/Info.plist` has no microphone or
+  speech-recognition usage line, which macOS requires before an app may ask for either.
+- The question box is an ordinary text area in the web view (`#in`, "Ask anything"). macOS Dictation writes into
+  whatever text field has the insertion point, so its shortcut should already work there. Not tried: it needs a
+  voice and eyes on the window.
+- The Edit menu is built by hand (`addEditMenu`, app/shell.mm): Undo, Redo, Cut, Copy, Paste, Select All. The
+  "Start Dictation…" item that macOS adds to an ordinary app's Edit menu is not there (3.5), so the one place a
+  Mac user would look for it shows nothing.
+- The app is signed ad hoc, anew at every build. A microphone permission is tied to the signature, so an app
+  that recorded for itself would likely ask again after each update (forum reports, not tested).
+- The stage already pauses the voice while the learner types on it. The page's box does not: the tutor keeps
+  talking while a question is typed, and would keep talking into an open microphone.
+
+### 2.6 A library
+
+- `chat/library/` is something else: scenes saved with the header's save icon for the tutor to reuse. It holds
+  one file and nobody browses it.
+- The library a learner has is the sidebar: chats grouped by day, each named by the first 60 characters of the
+  first thing they typed (`S.title`, chat/server.mjs). A course lists up to twelve of its chats the same way.
+- A better title exists and is not used: every lesson's stage carries a `title` the tutor wrote (the lesson's
+  question), and a lesson in parts has its one question and its parts in `map.md`.
+- A picture exists too: after each answer the server renders the finished stage to `frame_end.png` so the tutor
+  can see its own picture next turn. It is overwritten at every answer: one per chat, none per part.
+- The "videos" exist as scenes, not files: any past answer plays again on the stage ("again" in the transcript,
+  `/api/replay-turn`), with the voice from the disk cache. Save video writes an mp4 of a whole chat to
+  `~/Movies/Tutor`; it has been used once.
+- `docs/plan-app-courses.md`, phase 6, already lists "a picture of each answer to browse by" as open.
 
 ## 3. Measured
 
@@ -154,6 +192,46 @@ So: **on first answers I could not reproduce "Sonnet is bad".** It is thinner an
 it is three times as fast. What was not tested is where I would expect the gap: the fifth answer of a chat, the
 repair after "I don't get it", harder mathematics. One run each: differences of a few points mean nothing.
 The useful surprise is the third row: Opus with quick thinking wrote whole, clean answers in 12 to 14 s.
+
+### 3.4 The chats, as a library would list them
+
+Counted over the author's own chats (76 folders, 67 with at least one answer, 139 answers).
+
+| | |
+|---|---|
+| titles in the list that are cut off at 60 characters | 35 of 67 (52%) |
+| titles that begin like a typed message ("explain…", "what…", "so…") | 48 of 67 |
+| titles that share their first 25 characters with another chat | 13 of 67 |
+| chats whose stage carries a title the tutor wrote | 67 of 67, median 29 characters |
+| chats with a map (one question, parts) | 14 |
+| chat folders with a picture of the finished stage | 51 of 76 |
+| answers in a chat | median 1; 15 chats have three or more; the most is 13 |
+| chats the learner wrote in on a second day | 3 of 70, each one day later |
+| time to render one answer's end picture | 0.2 to 0.6 s (2.5 s for one of 224 lines), 134 KB each |
+
+Nine of those pictures were put side by side at 400 x 225 with the tutor's titles under them: each is plainly its
+own lesson (a grid, a fitted line, code beside registers, an area diagram, two planes, a number line), and the
+title drawn inside the stage is unreadable at that size, so a card needs its title as text. Replays are not
+logged, so "went back to" counts only chats written in again: the author may have replayed more than this shows.
+The pictures and titles are the author's chats and are not in the repo.
+
+### 3.5 Is the Mac's dictation within reach of the app
+
+A scratch copy of the app was made to write down its menus five seconds after starting, in a hidden window
+(`research_notes/learner-interface/measure/menu-dump.patch`).
+
+- The Edit menu holds exactly the seven items the code adds. There is no "Start Dictation…".
+- AppKit itself answers the `startDictation:` action (the application object is its target), so a button can
+  start dictation without the menu item. It was not sent: it would have opened the microphone on the author's
+  screen.
+- In the page, `webkitSpeechRecognition` exists and `navigator.mediaDevices` does not: the web view offers a
+  speech recogniser of its own but no microphone to a page. Whether that recogniser works was not tried (it
+  would ask for permissions the app has no usage lines for).
+- On this Mac, Dictation is turned on in System Settings. Whether it is on a friend's Mac is not known; macOS
+  offers to turn it on at the first use.
+
+Not measured: how well any recogniser hears a maths question from a real voice at a laptop. A test with
+synthetic speech was left out on purpose: it flatters every recogniser.
 
 ## 4. What the research says
 
@@ -266,11 +344,62 @@ of the learner's current mental model"; and those who most need help do not know
 Reddit posts on best and worst teachers found the same traits praised and blamed, by what the learner valued
 (through Education Week).
 
+### 4.9 Talking instead of typing
+
+All from search summaries (the notes say which).
+
+- **Speech does not by itself teach better with a computer tutor.** With human tutors, moving from typed to
+  spoken dialogue changed learning and time a great deal; with a computer tutor it made less difference (Litman
+  et al. 2006). On AutoTutor, spoken and typed answers gave learning on par; recognition errors were unrelated
+  to learning but lowered how the tutor was rated; highly motivated learners learned more typing (D'Mello,
+  Dowell and Graesser 2011, and a related study of 24). So this is about ease and about feeling in front of a
+  teacher, not about test scores.
+- **Where it could matter: people say more than they type.** Spontaneous self-explanation is far more frequent
+  spoken than typed (Hausmann and Chi 2002, through papers that cite it; a 2009 study found typing could match
+  it). The tutor asks for a guess after part one, and a quarter of the author's messages are "I didn't get
+  that": both are cheaper said than typed. Whether more of them would be said was not measured.
+- **Speed.** Speech was 2.9 times as fast as a phone's on-screen keyboard (Ruan et al. 2016: 153 against 52
+  words a minute). On a laptop keyboard the gap is smaller; the figure was not obtained.
+- **A conversation needs an answer within a second.** People leave about 200 ms between turns (Stivers et al.
+  2009, through secondary sources); voice assistants wait 700 to 1,000 ms of silence before answering (Stanford
+  HAI, 2022). The tutor's first word comes a median 46 s after the question (2.2). A microphone that listens all
+  the time promises a conversation the tutor cannot hold.
+- **People do not talk to machines in front of others.** In a 2016 survey 98% of iPhone owners had tried Siri
+  and about 3% used it in public (reports disagree on the exact figures). Nothing was found on students and
+  tutors, but a library or a lecture hall is where much studying happens: typing has to stay the equal way in.
+- **What others do.** Khanmigo has a microphone icon: it listens, shows the text of what it heard, and carries on
+  from that message. OpenMAIC added microphone input. Both are speech-to-text into the same box, not a
+  conversation. No figure was found for how many people use a voice mode where there is one.
+- **The engines.** macOS Dictation: no code in the app, no permission for the app, nothing to install. Apple's
+  Speech framework on-device: no limits on length, two usage lines and two permissions; its newest recogniser
+  (macOS 26 only) scored 14.0 word errors in a hundred on earnings calls against 12.8 for Whisper small, and 2.1
+  on clean read speech against 3.7. Inworld, whose key the friends already give for the voice, sells
+  speech-to-text at $0.10 to $0.15 an hour of audio. A local Whisper needs a model of 150 MB to 1.5 GB on each
+  friend's Mac.
+
+### 4.10 A library
+
+- **YouTube's home is other people's videos.** More than 70% of time watched there comes from its
+  recommendations (YouTube's product chief, 2018). One learner's tutor has no catalogue to recommend from: the
+  equivalent of "For You" over one's own lessons is "what to come back to".
+- **Coming back works; watching again does not.** Of ten study techniques, practice testing and distributed
+  practice are rated high utility and rereading low (Dunlosky et al. 2013). Spacing has 317 experiments behind
+  it, and the best gap grows with how long the thing must be remembered (Cepeda et al. 2006). A library that
+  only offers "watch again" invites the weak technique; one that brings a lesson back after some days and opens
+  it with its own question uses the two strong ones.
+- **People return to moments, not to whole videos** (Kim et al. 2014, section 4.1): a library should open onto
+  parts, which is what the chapters of 5.2 and 5.3 give.
+- **A picture is found faster than a title** (recognition memory for pictures; from memory, not checked against
+  a source). The tutor's lessons are each built round one picture, so the cover is the lesson.
+- **An empty box is hard.** Those who most need help do not know what to ask (4.8). A new install opens on "Ask
+  anything" and nothing else.
+
 ## 5. What I would do
 
 Order: 5.1 is an hour and changes what every new person meets. 5.2 and 5.3 are one piece of work and answer the
 loudest complaint. 5.4 needs their eyes, so it should be in their hands early. 5.5 lives in the bar that 5.2
-builds.
+builds. Of the two later additions: the first step of 5.7 is small and can go with 5.1; 5.8 comes last, because
+a library is only worth opening once a lesson has a title, parts and a player.
 
 ### 5.1 The model: one tutor, the author's
 
@@ -369,6 +498,61 @@ edited by anyone who wants to. What a learner means by a style, when they can sa
 example", "I know this": those are moves in the moment, and they are "Explain again", back a sentence and
 forward a sentence.
 
+### 5.7 Talking: say the question, do not hold a conversation
+
+What the friend asked for is real, and the honest form of it here is "say it instead of typing it". Three steps,
+and I would stop after the first until it has been used.
+
+1. **Make the Mac's dictation reachable.** A microphone button in the question box that starts macOS Dictation
+   (the `startDictation:` action AppKit already answers), and the "Start Dictation…" item in the Edit menu where
+   Mac users look for it. While it listens the lesson pauses, so the microphone does not hear the tutor and the
+   learner misses nothing. The words appear in the box; Enter sends them, as now. Nothing to install, no
+   permission asked by the app, no setting. It needs one thing first: the author pressing the dictation key in
+   the "Ask anything" box, to see that the words land there at all.
+2. **Only if step 1 hears maths badly, or the friends' Macs do not have Dictation on:** the app records while a
+   key or the button is held and sends the sound to Inworld's speech-to-text with the key they have already
+   given. That costs a microphone permission, a usage line in the app's plist, and a signature that does not
+   change at every build, or the Mac asks again after each update. The text is still shown before it is sent,
+   as Khanmigo does: a wrong word in a formula can be seen and fixed, and the tutor copes with a garbled
+   sentence anyway.
+3. **Not now: an open microphone, interrupting the tutor by voice, talking back and forth.** The first word of
+   an answer is 46 s away; the tutor's own voice would be in the microphone; and with computer tutors speech
+   has not been shown to teach better than typing.
+
+What is said goes where typing goes. Said in the middle of a part, it is "Explain again" with words (5.5).
+Typing stays the equal way in: nobody dictates in a library.
+
+Axioms: none.
+
+### 5.8 A library: "Lessons", by picture, with what to come back to on top
+
+The friend's instinct is right that a list of cut-off first messages is not a library. The pieces for a real one
+are already on disk.
+
+- **A "Lessons" page** in the sidebar, beside courses and chats: cards in rows. Each card is the lesson's picture
+  (the finished stage), its title as text, how many parts and how long, and when. The title is the lesson's
+  question from its map, or the title the tutor wrote on the stage; never the first words the learner typed. The
+  sidebar's chat list takes the same titles.
+- **Opening a card** opens the lesson in the player (5.2) with its parts as chapters (5.3), each with its own
+  picture: the server keeps one end picture per answer instead of overwriting one per chat. Old chats get theirs
+  in the background, about a minute for everything on the author's Mac.
+- **The top row is decided for the learner**, which is the closed-system form of "For You". First "Continue":
+  lessons whose map still has parts left. Then "Come back to": finished lessons some days old, a few at a time,
+  and opening one asks the lesson's own question before anything plays. One fixed rule to start with (say two
+  days, then a week), no settings and no ranking to tune.
+- **For a new install, "Start here":** three to five finished lessons shipped with the app, so the first thing a
+  friend sees is the tutor at its best, playing at once, before any 46 s wait. A scene is a few kilobytes. The
+  voice would be made on first play with the friend's key; shipping the sound instead is 0.6 MB a clip on disk
+  as it is cached now, and Inworld's terms for passing its audio on were not read.
+- **Not:** video files rendered in the background (the stage plays any lesson at once and can be paused and
+  jumped in; an mp4 is for sharing, and Save video stays for that); suggestions of new topics (inside a course
+  that is the map's job); other people's lessons (the chats are private and the repo is public).
+
+It finishes phase 6 of the app plan. It should come after 5.2 and 5.3: without a player and part titles a card
+would open onto the same chat as now.
+
+Axioms: none. The lessons stay where they are; the page reads them.
+
 ## 6. What is not known
 
 - Nothing was shown to the friends. Every proposal is a guess until they use it.
@@ -378,3 +562,9 @@ forward a sentence.
   pointer designs proposed here: 5.4 is an argument from near evidence, and the recordings are the test.
 - Degrees of visual angle are estimated for one screen and one distance.
 - Whether keys reach the stage after a click, and the second typing bar, are read in the code and were not tried.
+- Talking: nobody has spoken into the app. Whether macOS Dictation lands in the question box, how it hears a
+  maths question, and whether the friends have it turned on are all untried; the research on speech and
+  learning is from tutors that asked the questions, not ones that drew and spoke the answer.
+- The library: nobody is known to go back to a lesson (the author went back to 3 of 70 chats, by a count that
+  cannot see replays). The friends asking for it is the only sign that they would. "Come back to" rests on
+  research about spaced practice and testing, not on anyone having used such a row in a tutor like this.

@@ -1,0 +1,28 @@
+--- a/app/shell.mm
++++ b/app/shell.mm
+@@ -143,6 +143,25 @@
+   [root addSubview:gStage]; // above the page
+   addEditMenu();
+   [gWin makeFirstResponder:gWeb];
++  // measuring only (scratch build): what the menus hold once the app is up, and who would answer "start dictation"
++  if (const char *dump = getenv("TUTOR_MENU_DUMP")) {
++    NSString *path = [NSString stringWithUTF8String:dump];
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
++      NSMutableString *out = [NSMutableString string];
++      for (NSMenuItem *top in NSApp.mainMenu.itemArray) {
++        [out appendFormat:@"[%@]\n", top.submenu.title];
++        for (NSMenuItem *it in top.submenu.itemArray)
++          [out appendFormat:@"  %@ -> %@\n", it.isSeparatorItem ? @"---" : it.title, it.action ? NSStringFromSelector(it.action) : @"-"];
++      }
++      SEL sd = NSSelectorFromString(@"startDictation:");
++      id t = [NSApp targetForAction:sd];
++      [out appendFormat:@"target of startDictation: %@\n", t ? NSStringFromClass([t class]) : @"none"];
++      [out appendFormat:@"NSApp answers startDictation: %d\n", (int)[NSApp respondsToSelector:sd]];
++      [out appendFormat:@"web view answers startDictation: %d\n", (int)[gWeb respondsToSelector:sd]];
++      [out appendFormat:@"first responder: %@\n", NSStringFromClass([gWin.firstResponder class])];
++      [out writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
++    });
++  }
+ }
+ 
+ void shellNotice(const char *title, const char *detail) {
