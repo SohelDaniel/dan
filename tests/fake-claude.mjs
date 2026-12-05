@@ -6,6 +6,8 @@
 // $FAKE_REPLY, when set, names a file whose text is the answer to every message ("{n}" in it is the turn's number);
 // a message that begins with a tag (<again>…) is answered from the file $FAKE_REPLY_<TAG> names, when that is set.
 // --fork-session with --resume answers in a conversation of its own and leaves the one it read as it was.
+// $FAKE_SLOW, when set, is how many milliseconds an answer takes: half is written at once, the rest after that long.
+// $FAKE_USED, when set, is the share of the week's limit the meter reports (0 to 1).
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -43,13 +45,19 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   fs.writeFileSync(store, JSON.stringify(sessions));
   const text = reply(sessions[id], textOf(m));
   out({ type: 'system', subtype: 'init', session_id: id });
-  out({ type: 'stream_event', session_id: id, event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
-  out({ type: 'assistant', session_id: id, message: { role: 'assistant', content: [{ type: 'text', text }] } });
-  // what a call took, as Claude Code 2.1 reports it: the meter first, then the counts with the result (made-up numbers)
-  out({ type: 'rate_limit_event', session_id: id, rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: 2000000000,
-    isUsingOverage: false, unifiedWindows: { seven_day: { utilization: 0.25, resetsAt: 2000000000, status: 'allowed' } } } });
-  out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: id, total_cost_usd: 0.31, duration_ms: 4200,
-    duration_api_ms: 4000, ttft_ms: 900, num_turns: 1, modelUsage: { 'claude-opus-5-5': { costUSD: 0.31 } },
-    usage: { input_tokens: 12, cache_read_input_tokens: 30000, cache_creation_input_tokens: 8000, output_tokens: 2500,
-      output_tokens_details: { thinking_tokens: 1800 } } });
+  const delta = (t) => out({ type: 'stream_event', session_id: id, event: { type: 'content_block_delta', delta: { type: 'text_delta', text: t } } });
+  const slow = Number(process.env.FAKE_SLOW) || 0, half = slow ? text.length >> 1 : text.length;
+  delta(text.slice(0, half));
+  setTimeout(() => {
+    if (slow) delta(text.slice(half));
+    out({ type: 'assistant', session_id: id, message: { role: 'assistant', content: [{ type: 'text', text }] } });
+    // what a call took, as Claude Code 2.1 reports it: the meter first, then the counts with the result (made-up numbers)
+    const used = Number(process.env.FAKE_USED) || 0.25;
+    out({ type: 'rate_limit_event', session_id: id, rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: 2000000000,
+      isUsingOverage: false, unifiedWindows: { seven_day: { utilization: used, resetsAt: 2000000000, status: 'allowed' } } } });
+    out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: id, total_cost_usd: 0.31, duration_ms: 4200,
+      duration_api_ms: 4000, ttft_ms: 900, num_turns: 1, modelUsage: { 'claude-opus-5-5': { costUSD: 0.31 } },
+      usage: { input_tokens: 12, cache_read_input_tokens: 30000, cache_creation_input_tokens: 8000, output_tokens: 2500,
+        output_tokens_details: { thinking_tokens: 1800 } } });
+  }, slow);
 });

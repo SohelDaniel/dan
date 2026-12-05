@@ -22,6 +22,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { systemFromArgs } from './system-prompt.mjs';
@@ -31,8 +32,10 @@ import * as courses from './courses.mjs';
 import { pageTheme, stageSpec, lookOf } from './theme.mjs';
 import { cutAt, askText, writeAside, asidePress, asideNote } from './aside.mjs';
 import { cardOf, cardLesson, cardAsk, cardNote, backNote } from './cards.mjs';
+import { GO_ON, METER_HIGH, nextWanted, aheadNote, fits, playedNote, guard } from './ahead.mjs';
+import { turnsOf, lessonOf, page as lessonsPage } from './lessons.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
-import { CLEAN_ENV, claudeArgs, chatHome, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
+import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
 import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from './player.mjs';
@@ -178,6 +181,7 @@ function chatMenu(b) {
   }
   if (b.do === 'delete') {
     if (open && (S.busy || speech.speaking)) return { error: 'busy' };
+    dropAhead(id);
     if (open) { const next = chats.list(SESSIONS).find((s) => s.id !== id); if (next) openSession(next.id); else newSession(); }
     return { ok: chats.trash(SESSIONS, id) };
   }
@@ -528,10 +532,22 @@ function submit(text, source, files, handoff = false, picked = []) {
   runTurn(text, source, undefined, attached);
 }
 
-function contextFor(text, attached = []) {
+// What a message carries of the chat that is to be said once: the learner's note as it now is, a note for the
+// tutor, what the stage reported while playing, the sliders the learner moved, the stage's picture.
+const carried = () => ({ mem: fs.readFileSync(MEMORY, 'utf8'), note: S.note, lints: [...stageLints], sets: { ...S.learnerSet }, frame: S.frame });
+// It has been sent: that much is said. What has come since stays for the next message.
+function spend(c) {
+  S.memSent = c.mem;
+  if (S.note.startsWith(c.note)) S.note = S.note.slice(c.note.length).trim();
+  stageLints = stageLints.filter((l) => !c.lints.includes(l));
+  for (const [id, v] of Object.entries(c.sets)) if (S.learnerSet[id] === v) delete S.learnerSet[id];
+  if (S.frame === c.frame) S.frame = null;
+}
+// What goes to Claude with a message: the chat as it stands, what the message carries (c), and anything more
+// this one message is told.
+function contextFor(text, attached, c, more = '') {
   const parts = [];
-  const mem = fs.readFileSync(MEMORY, 'utf8');
-  if (mem !== S.memSent) { parts.push(`<memory>\n${mem.trim()}\n</memory>`); S.memSent = mem; }
+  if (c.mem !== S.memSent) parts.push(`<memory>\n${c.mem.trim()}\n</memory>`);
   // the map goes with every question, whole: a frame that lives only in the conversation is lost in a long one
   if (S.course) parts.push(courses.courseContext(S.course));
   parts.push(`<map>\n${read('map.md').trim() || '(none yet)'}\n</map>`);
@@ -543,22 +559,66 @@ function contextFor(text, attached = []) {
   for (const n of lib)
     if (said.includes(n) || said.includes(n.replace(/-/g, ' ')))
       parts.push(`<library_scene name="${n}">\n${fs.readFileSync(libraryFile(n), 'utf8').trim()}\n</library_scene>`);
-  const issues = [...S.lints, ...stageLints.filter((l) => !S.lints.includes(l))];
-  stageLints = [];
+  const issues = [...S.lints, ...c.lints.filter((l) => !S.lints.includes(l))];
   if (issues.length) parts.push(`<last_scene_issues>\n${issues.join('\n')}\n</last_scene_issues>`);
-  if (S.note) { parts.push(S.note); S.note = ''; }
-  const sets = Object.entries(S.learnerSet);
+  if (c.note) parts.push(c.note);
+  if (more) parts.push(more);
+  const sets = Object.entries(c.sets);
   if (sets.length) parts.push(`<learner_set>\n${sets.map(([id, v]) => `${id} = ${v}`).join('\n')}\n(the learner dragged these sliders before writing; react to what that showed)\n</learner_set>`);
-  S.learnerSet = {};
   if (/\b(show me (what|everything)|what (you|u) can do|display|tour|demo|showcase|longer|bigger|more (aesthetic|beautiful|visual|detail)|full (display|show))\b/i.test(text))
     parts.push('<request_note>The learner explicitly asked for more: a showcase, longer, bigger or more beautiful. Give exactly that, at showcase scale (several full scenes), not the default length.</request_note>');
-  if (S.frame) parts.push('<last_frame> (attached image): the stage as the learner saw it at the end of your last turn. If it is crowded, cut off or hard to read, keep that in mind as you build on it.');
+  if (c.frame) parts.push('<last_frame> (attached image): the stage as the learner saw it at the end of your last turn. If it is crowded, cut off or hard to read, keep that in mind as you build on it.');
   if (attached.length) parts.push(`<attachments> (attached before the stage frame): ${attached.map((a) => `${a.name} (${label(a)})`).join(', ')}. The learner sent these with the question: read them, teach from them, and show on the stage what they are about (draw it; never paste their text on stage).</attachments>`);
   parts.push(`<stage>\n${read('state.dan').trim() || '(empty)'}\n</stage>`);
   return parts.join('\n') + `\n\nLearner: ${text}`;
 }
 
+// the message as Claude gets it: the context and the words, the files sent with it, the stage as the learner last saw it
+function turnContent(text, attached, c, more) {
+  const content = [{ type: 'text', text: contextFor(text, attached, c, more) }];
+  for (const a of attached) try { content.push(...blocksFor(a)); } catch {}
+  if (c.frame) try { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(c.frame).toString('base64') } }); } catch {}
+  return content;
+}
+
+// ------------------------------------------------------------ the next part, made ahead (chat/ahead.mjs)
+// While a part plays, a fork of the chat's conversation is asked for the next. One for a chat (a lesson left for
+// a card's side lesson keeps its own):
+//   took: what its message carried    text: what it has written so far    hear: who is given what it writes next
+//   done: resolves with the call's result (the id of the conversation it wrote in is its `sid`)
+const aheads = new Map(); // chat id -> the part made for its next turn
+const AHEAD = saved.developer?.ahead !== false; // (whoever works on the tutor turns it off with "developer": { "ahead": false } in chat/settings.json)
+const aheadMark = (a, mark) => usage.write({ why: 'ahead', chat: a.chat, turn: a.turn, mark }); // what became of it, for the guard and `tutor usage`
+function dropAhead(id) {
+  const made = aheads.get(id);
+  if (!made) return;
+  aheads.delete(id);
+  made.stop.abort();
+  aheadMark(made, 'dropped');
+}
+async function makeAhead() {
+  const chat = S;
+  if (!AHEAD || !chat.sid || !nextWanted(mapInfo().map.parts) || guard(usage.read())) return;
+  for (let i = 0; i < 12 && !S.frame && S === chat; i++) await sleep(250); // the picture the next message would carry is being drawn
+  if (S !== chat || S.busy || aheads.has(chat.id)) return;
+  const parts = lessonParts(turnFiles()), answers = parts[parts.length - 1]?.answers || [];
+  const mine = { chat: chat.id, turn: chat.turn + 1, sid: chat.sid, answers, took: carried(), text: '', hear: null, stop: new AbortController() };
+  aheads.set(chat.id, mine);
+  mine.done = askOnce({ system: SYSTEM, content: turnContent(GO_ON, [], mine.took, aheadNote(answers)), model: defaultModel, effort: defaultEffort,
+    cwd: chatHome(chat), resume: chat.sid, fork: true, afresh: false, why: 'ahead', chat: chat.id, turn: mine.turn, signal: mine.stop.signal,
+    onText: (v) => { mine.text += v; mine.hear?.(v); } });
+}
+// The part made ahead for this chat's next turn, when what the learner said is what it answers. Anything else
+// they say throws it away, and so does a conversation that has moved on since.
+function takeAhead(text, attached) {
+  const made = aheads.get(S.id);
+  if (made && made.turn === S.turn + 1 && made.sid === S.sid && !attached.length && fits(text, made)) { aheads.delete(S.id); return made; }
+  dropAhead(S.id);
+  return null;
+}
+
 function runTurn(text, source, model = defaultModel, attached = []) {
+  const made = takeAhead(text, attached);
   S.busy = true;
   S.cut = false;
   speech.lines = []; speech.current = null;
@@ -654,6 +714,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
       S.lints = [...c.lints, ...computeIssues];
       fs.writeFileSync(file('state.dan'), state);
       snapshotFrame(live);
+      cover(S.id); // the Lessons page's picture of this lesson, drawn now so that it is there when the page is opened
       msg.stage = { ok: c.ok, lints: c.lints, turn, state: read('state.dan') };
       broadcast({ t: 'stage', ...msg.stage });
     } else S.lints = computeIssues;
@@ -678,24 +739,24 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     S.busy = false;
     S.turnTimes = null;
     if (S.pending) { const p = S.pending; S.pending = null; runTurn(p.text, p.source, undefined, p.attached); }
+    else if (turn.trim() && !msg.error && !msg.cut) makeAhead(); // while this part plays, the next is written
   };
 
   // What is asked is put together once: a new Claude process starts first, so that the message carries the memory
-  if (!claude || claude.model !== model || claude.effort !== defaultEffort) { stopClaude(); claude = startClaude(model, defaultEffort); }
-  const content = [{ type: 'text', text: contextFor(text, attached) }];
-  for (const a of attached) try { content.push(...blocksFor(a)); } catch {}
-  if (S.frame) { // what the learner last saw, as an image
-    try { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(S.frame).toString('base64') } }); } catch {}
-    S.frame = null;
-  }
-  const memSent = S.memSent;
+  let content, took;
+  const prepare = () => {
+    if (!claude || claude.model !== model || claude.effort !== defaultEffort) { stopClaude(); claude = startClaude(model, defaultEffort); }
+    took = carried();
+    content = turnContent(text, attached, took);
+    spend(took);
+  };
   const ask = (again) => {
     // the model and the thinking level are fixed per process: a change starts a new one (the session carries on)
     if (!claude || claude.model !== model || claude.effort !== defaultEffort) { stopClaude(); claude = startClaude(model, defaultEffort); }
     const mine = claude;
     const turn = S.turn + 1;
     mine.call = () => ({ turn, source, first: times.first, cut: msg.cut || S.cut }); // cut: made, and not heard to its end
-    S.memSent = memSent; // (a process started just now forgot the memory was sent; this message carries it)
+    S.memSent = took.mem; // (a process started just now forgot the memory was sent; this message carries it)
     mine.onEvent = (e) => {
       if (e.type === 'stream_event') {
         const ev = e.event;
@@ -712,7 +773,21 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     };
     mine.p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
   };
-  ask(false);
+  if (!made) { prepare(); return ask(false); }
+  // This part was made ahead: what is written of it plays at once, the rest as it is written, and the chat goes
+  // on in the conversation it was written in. If nothing of it came, the question is asked now, as before.
+  stopClaude();
+  if (made.text) onText(made.text);
+  made.hear = onText;
+  made.done.then((r) => {
+    if (!made.text && !r.text) { aheadMark(made, 'dropped'); prepare(); return ask(false); }
+    aheadMark(made, 'played');
+    if (!made.text) onText(r.text); // (a Claude Code that does not send an answer as it is written)
+    if (r.sid) S.sid = r.sid;
+    spend(made.took);
+    S.note = playedNote(S.note, text);
+    return finish(r.error ? modelHelp(r.error, model) : null).then(() => { if (!claude) claude = startClaude(model, defaultEffort); }); // warm, where the part was written
+  });
 }
 
 // ------------------------------------------------------------ videos: a lesson recorded for later
@@ -772,7 +847,7 @@ const json = (res, obj, code = 200) => { res.writeHead(code, { 'content-type': '
 const body = (req) => new Promise((r) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const messages = () => read('messages.jsonl').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-const turnFiles = () => fs.readdirSync(path.join(S.dir, 'turns')).sort().map((f) => fs.readFileSync(path.join(S.dir, 'turns', f), 'utf8'));
+const turnFiles = () => turnsOf(S.dir);
 
 // ------------------------------------------------------------ the player: the bar under the stage
 // The lesson's parts are its answers, each kept as the scene that was shown (and the one being written, as far as
@@ -834,11 +909,41 @@ async function leaveCard() {
   await showPart(from.turn, from.say);
   return { ok: true, session: S.id };
 }
+// What the learner is shown of what the tutor takes: the meter as Claude Code last reported it, and what became of
+// the parts made ahead (`held`: why none is being made now, or '').
+function usageInfo() {
+  const lines = usage.read(), windows = usage.shown(lines.findLast((l) => l.meter)?.meter);
+  return { windows: windows.map((w) => ({ ...w, high: w.used >= METER_HIGH })), ahead: { ...usage.outcomes(lines), held: AHEAD ? guard(lines) : 'it is turned off' } };
+}
 // where a side lesson came from, for its way back (null: an ordinary chat, or the lesson is gone)
 const cameFrom = () => {
   const m = S.from && chats.readMeta(SESSIONS, S.from.chat);
   return m ? { ...S.from, title: m.title || '' } : null;
 };
+
+// ------------------------------------------------------------ the Lessons page (chat/lessons.mjs)
+const lessons = () => lessonsPage(listSessions().flatMap((c) => lessonOf(SESSIONS, c) || []), courses.listCourses());
+// A lesson's cover: the stage at the end of one of its parts (the last, when none is named), drawn by the engine
+// in the look the learner wears. A picture is kept under what it is a picture of (the script and the look), so a
+// lesson that has grown, or a change of look, draws another. One is drawn at a time. null: no such part, or no
+// picture could be drawn (the display is asleep).
+const COVERS = path.join(ROOT, '.tutor_cache', 'covers');
+let drawing = Promise.resolve();
+function cover(id, turn) {
+  const turns = chats.readMeta(SESSIONS, id) ? turnsOf(path.join(SESSIONS, id)) : [];
+  if (!turns.length) return null;
+  const text = turns.slice(0, Math.min(Math.max(1, turn || turns.length), turns.length)).join('\n'), spec = stageSpec(look, scheme);
+  const key = crypto.createHash('sha1').update([spec, path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : '', text].join('\n')).digest('hex').slice(0, 16);
+  const png = path.join(COVERS, key + '_end.png'), drawn = () => (fs.existsSync(png) ? png : null);
+  return drawn() || (drawing = drawing.then(() => drawn() || new Promise((resolve) => {
+    fs.mkdirSync(COVERS, { recursive: true });
+    const script = path.join(COVERS, key + '.dan');
+    fs.writeFileSync(script, text);
+    spawn(TUTOR, [script, '--snapshot', path.join(COVERS, key), '--cover', '--mute', '--theme', spec], { cwd: ROOT, stdio: 'ignore' })
+      .on('error', () => resolve(null))
+      .on('close', () => { fs.rmSync(script, { force: true }); resolve(drawn()); });
+  })));
+}
 
 // the maps as the page shows them: this chat's lesson, and its course
 const mapInfo = () => {
@@ -870,7 +975,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/info') {
     return json(res, { setup: setup(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
-      busy: S.busy, speaking: speech.speaking, player: playerInfo(), from: cameFrom(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
+      busy: S.busy, speaking: speech.speaking, player: playerInfo(), from: cameFrom(), usage: usageInfo(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
   if (req.method === 'GET' && url.pathname === '/api/theme') { // the page asks what to wear, and says whether the Mac is in its dark appearance
@@ -879,6 +984,13 @@ const server = http.createServer(async (req, res) => {
   }
   const cm = /^\/api\/courses\/([a-z0-9-]+)(?:\/(\w+))?$/.exec(url.pathname);
   if (req.method === 'GET' && cm && !cm[2]) { const v = courseView(cm[1]); return v ? json(res, v) : json(res, { error: 'no such course' }, 404); }
+  if (req.method === 'GET' && url.pathname === '/api/lessons') return json(res, lessons());
+  if (req.method === 'GET' && url.pathname === '/api/cover') {
+    const png = await cover(url.searchParams.get('chat') || '', Number(url.searchParams.get('turn')) || 0);
+    if (!png) return json(res, { error: 'no picture' }, 404);
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-cache' });
+    return res.end(fs.readFileSync(png));
+  }
   if (req.method === 'GET' && url.pathname === '/api/voices') return json(res, { voices: await voiceList() });
   if (req.method === 'GET' && url.pathname === '/api/memory') return json(res, { text: fs.readFileSync(MEMORY, 'utf8'), path: MEMORY });
   if (req.method !== 'POST') return json(res, { error: 'not found' }, 404);
@@ -993,7 +1105,7 @@ server.listen(PORT, '127.0.0.1', () => {
   if (!argv.includes('--no-open')) spawn('open', [`http://localhost:${PORT}`], { stdio: 'ignore' });
   if (APP) stageSend('#!ready'); // the app shows the page now
 });
-function quit() { stopClaude(); if (stageAlive()) stage.kill(); process.exit(0); }
+function quit() { stopClaude(); for (const id of [...aheads.keys()]) dropAhead(id); if (stageAlive()) stage.kill(); process.exit(0); }
 // a slip in one turn or one request is logged, and the chat goes on: Node would otherwise exit, stage and all
 process.on('unhandledRejection', (e) => console.error('tutor: unhandled error (the server keeps running):', e));
 process.on('SIGINT', quit);

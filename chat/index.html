@@ -186,7 +186,18 @@
   /* ---- the transcript (a pane beside the stage in the app; the page itself in a browser) */
   #talk { width: 348px; border-left: 1px solid var(--line); background: var(--dark); display: none; flex-direction: column; min-height: 0; padding-top: var(--strip); }
   body.talk #talk { display: flex; }
-  .panehead { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 16px; color: var(--soft); }
+  .panehead { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 10px; color: var(--soft); }
+  .tabs button { padding: 3px 8px; border-radius: var(--r); color: var(--muted); }
+  .tabs button.on { color: var(--fg); background: var(--raised); }
+  /* the lesson's parts, each with the stage as it left it; the ones to come are named by the map */
+  #partsList { flex: 1; overflow-y: auto; padding: 4px 12px 16px; min-height: 0; }
+  .part { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: center; width: 100%; padding: 6px; border-radius: 8px; text-align: left; }
+  button.part:hover, .part.now { background: var(--raised); }
+  .part .cover { border-radius: 5px; }
+  .part b { color: var(--muted); font-weight: 600; margin-right: 6px; }
+  .part.now b { color: var(--accent); }
+  .part small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .part.todo { color: var(--muted); grid-template-columns: 1fr; padding-left: 12px; }
   #log { flex: 1; overflow-y: auto; padding: 4px 16px 16px; min-height: 0; }
   body.web #log { max-width: 760px; width: 100%; margin: 0 auto; padding-top: 14px; }
   .msg { margin: 14px 0; }
@@ -207,9 +218,31 @@
   .empty { color: var(--muted); padding: 30px 0; }
 
   /* ---- a course's page */
-  #courseView { display: block; overflow-y: auto; }
-  #courseView .titlestrip { position: sticky; top: 0; background: var(--bg); z-index: 1; }
+  #courseView, #lessonsView { display: block; overflow-y: auto; }
+  #courseView .titlestrip, #lessonsView .titlestrip { position: sticky; top: 0; background: var(--bg); z-index: 1; }
   .page { max-width: 920px; width: 100%; margin: 0 auto; padding: 14px 32px 70px; }
+  .page.wide { max-width: 1240px; }
+  /* ---- the Lessons page: a lesson is a cover (the stage as the lesson left it), its question, and what hangs on it */
+  .shelf { margin-top: 30px; }
+  .shelf:first-child { margin-top: 12px; }
+  .shelf h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font-size: 15px; }
+  .shelf h2 small { color: var(--muted); font-weight: 400; font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shelf h2 button:hover { color: var(--accent); }
+  .shelf h2 .name::first-letter { text-transform: uppercase; }
+  .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; }
+  .lesson { min-width: 0; }
+  .cover { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--raised); border: 1px solid var(--line); position: relative; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover:hover { border-color: var(--muted); }
+  .cover .left { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--dark); font-size: 11.5px; font-weight: 600; }
+  .lesson .name { margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .lesson .about { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .lesson .sides { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px 2px 7px; border-radius: 11px; border: 1px solid var(--line); color: var(--soft); font-size: 12px; }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip .ic { width: 13px; height: 13px; flex: none; }
+  .chip:hover { border-color: var(--muted); color: var(--fg); }
+  .chip.not { border-style: dashed; color: var(--muted); }
   .crumb { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); margin-left: -6px; padding: 4px 8px 4px 4px; border-radius: var(--r); }
   .crumb:hover { color: var(--fg); background: var(--raised); }
   .page h1 { font-size: 22px; margin: 12px 0 0; cursor: text; }
@@ -250,6 +283,10 @@
   dialog .actions { justify-content: flex-end; margin-top: 14px; }
   dialog p { color: var(--muted); margin: 0 0 10px; }
   #setup p { color: var(--fg); border-left: 2px solid var(--error); padding-left: 10px; }
+  .meter { display: grid; grid-template-columns: 9em 1fr auto; align-items: center; gap: 12px; padding: 6px 0; color: var(--soft); }
+  .meter span:first-child::first-letter { text-transform: uppercase; }
+  .meter .track { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .meter .track i { display: block; height: 100%; background: var(--accent); }
   .keyRow { display: flex; gap: 8px; }
   .keyRow input { min-width: 170px; flex: 1; }
 </style>
@@ -257,14 +294,15 @@
 <body class="web">
 <aside id="side">
   <div class="sidehead"><span class="brand">Tutor</span><button class="ib" id="hide" title="Hide the sidebar"><i data-ic="panel-left"></i></button></div>
-  <nav><button class="row" id="new"><i data-ic="square-pen"></i><span class="t"><span>New chat</span></span></button></nav>
+  <nav><button class="row" id="new"><i data-ic="square-pen"></i><span class="t"><span>New chat</span></span></button>
+    <button class="row" id="lessonsRow" title="Every lesson, to go on with or to come back to"><i data-ic="library"></i><span class="t"><span>Lessons</span></span></button></nav>
   <div class="scroll">
     <div class="label"><span>courses</span><button class="ib" id="newCourse" title="A new course: its files, its map and its chats in one place"><i data-ic="plus"></i></button></div>
     <nav id="courses"></nav>
     <nav id="sessions"></nav>
   </div>
   <nav class="foot">
-    <button class="row" id="settings"><i data-ic="settings"></i><span class="t"><span>Settings</span></span></button>
+    <button class="row" id="settings"><i data-ic="settings"></i><span class="t"><span>Settings</span><small id="high"></small></span></button>
   </nav>
 </aside>
 
@@ -316,9 +354,15 @@
   <div class="page" id="coursePage"></div>
 </main>
 
+<main id="lessonsView" hidden>
+  <div class="titlestrip"></div>
+  <div class="page wide" id="lessonsPage"></div>
+</main>
+
 <aside id="talk">
-  <div class="panehead"><span>Transcript</span><button id="talkClose" class="ib" title="Close"><i data-ic="x"></i></button></div>
+  <div class="panehead"><span class="tabs"><button type="button" id="tabTalk" class="on">Transcript</button><button type="button" id="tabParts">Parts</button></span><button id="talkClose" class="ib" title="Close"><i data-ic="x"></i></button></div>
   <div id="log"></div>
+  <div id="partsList" hidden></div>
 </aside>
 
 <dialog id="setDlg">
@@ -330,6 +374,8 @@
   <label>Speed <select id="speed"><option value="0.85">slower</option><option value="0.95">a little slower</option><option value="1">normal</option><option value="1.1">a bit faster</option><option value="1.25">faster</option></select></label>
   <label>Voice key <span class="keyRow"><input type="password" id="keyIn" placeholder="paste your Inworld key" autocomplete="off" spellcheck="false"><button class="btn" id="keySave">Save</button></span></label>
   <p id="keyNote"></p>
+  <h2 class="next">What the tutor takes</h2>
+  <div id="meter"></div>
   <h2 class="next">How the tutor teaches you</h2>
   <p>Its own note on how you like to be taught. It goes with every question, and the tutor keeps it up to date. Edit freely.</p>
   <textarea id="memText" style="height:200px"></textarea>
@@ -517,17 +563,21 @@ let trashOpen = false; // the deleted chats, listed under the others when asked 
 function sidebar() {
   if (renaming) return; // a name is being typed into one of these rows
   closeMenu();
-  const mine = (id) => info.sessions.filter((s) => s.course === id);
+  // a card's side lesson is listed under the lesson it was opened from, while that lesson is there
+  const side = (s) => s.from && info.sessions.some((x) => x.id === s.from.chat);
+  const withSides = (s, cls) => chatRow(s, '', '', cls + (view === 'chat' && s.id === current ? ' on' : '')) +
+    info.sessions.filter((x) => x.from?.chat === s.id).map((x) => chatRow(x, 'graduation-cap', '', 'sub' + (view === 'chat' && x.id === current ? ' on' : ''))).join('');
+  const mine = (id) => info.sessions.filter((s) => s.course === id && !side(s));
   $('#courses').innerHTML = info.courses.length ? info.courses.map((c) => {
     const here = view === 'course' && courseOpen === c.id, open = here || (view === 'chat' && info.course?.id === c.id);
     return row(`data-course="${esc(c.id)}"`, 'book-open', c.name, c.status === 'planning' ? 'writing its map…' : '', here ? 'on' : '') +
-      (open ? mine(c.id).slice(0, 12).map((s) => chatRow(s, '', '', 'sub' + (view === 'chat' && s.id === current ? ' on' : ''))).join('') : '');
+      (open ? mine(c.id).slice(0, 12).map((s) => withSides(s, 'sub')).join('') : '');
   }).join('') : '<div class="none">A course keeps its files, its map and its chats together.</div>';
   let last = '', html = '';
-  for (const s of info.sessions.filter((s) => !s.course)) {
+  for (const s of info.sessions.filter((s) => !s.course && !side(s))) {
     const d = day(s.updated);
     if (d !== last) { html += `<div class="label day"><span>${last ? d : 'chats · ' + d}</span></div>`; last = d; }
-    html += chatRow(s, '', '', view === 'chat' && s.id === current ? 'on' : '');
+    html += withSides(s, '');
   }
   const gone = info.trash || [];
   $('#sessions').innerHTML = (html || '<div class="label"><span>chats</span></div><div class="none">None yet.</div>') + (!gone.length ? '' :
@@ -652,6 +702,7 @@ function header() {
 // that way), a taller one where a part starts. The stage holds one part at a time and says where it is in it.
 const press = (what, to) => post('/api/player', { do: what, ...to }).then(() => input.focus());
 function playerBar() {
+  partsList();
   const p = info.player || { parts: [] }, parts = p.parts.filter((x) => x.says), here = p.here;
   const was = $('#player').hidden;
   $('#player').hidden = !parts.length;
@@ -765,7 +816,13 @@ async function load() {
   $('#side .row.on')?.scrollIntoView({ block: 'nearest' });
 }
 // Settings carries a dot while something is still missing (no Claude Code, no voice key): a new user looks there
-const flagSetup = () => $('#settings').classList.toggle('todo', !!info.setup && !(info.setup.claude && info.setup.voiceKey));
+const pct = (x) => Math.round(x * 100) + '%';
+function flagSetup() {
+  $('#settings').classList.toggle('todo', !!info.setup && !(info.setup.claude && info.setup.voiceKey));
+  // and, once most of a limit of the plan's is used, says so under its name: Continue will wait again
+  const high = info.usage?.windows.find((w) => w.high);
+  $('#high').textContent = high ? `${pct(high.used)} used ${high.name}` : '';
+}
 async function refresh() { const r = await get('/api/info'); info = { ...info, ...r, courseFiles: info.courseFiles }; sidebar(); header(); flagSetup(); }
 async function voicePicker(now, speed) {
   const pick = $('#voiceId'), option = (v) => `<option value="${esc(v.id)}" title="${esc(v.about)}">${esc(v.name)}</option>`;
@@ -781,12 +838,49 @@ async function voicePicker(now, speed) {
 let talkOn = false;
 function show(v, id) {
   view = v; courseOpen = v === 'course' ? id : null;
-  history.replaceState(null, '', v === 'course' ? '#course/' + id : '#'); // a reload comes back to the same page
-  $('#chatView').hidden = v !== 'chat'; $('#courseView').hidden = v !== 'course';
+  history.replaceState(null, '', v === 'course' ? '#course/' + id : v === 'lessons' ? '#lessons' : '#'); // a reload comes back to the same page
+  $('#chatView').hidden = v !== 'chat'; $('#courseView').hidden = v !== 'course'; $('#lessonsView').hidden = v !== 'lessons';
+  $('#lessonsRow').classList.toggle('on', v === 'lessons');
   document.body.classList.toggle('talk', v === 'chat' && (talkOn || !isApp));
   sidebar();
   place();
 }
+
+// ---- the Lessons page: every lesson as a cover. What to go on with comes first, then what to come back to, then
+// a shelf for each course and each subject. A lesson is its script: a click opens it, and it plays on the stage.
+const openChat = async (id) => { await post('/api/open', { id }); show('chat'); await load(); };
+const coverOf = (id, turn, v) => `<img loading="lazy" alt="" src="/api/cover?chat=${esc(id)}${turn ? '&turn=' + turn : ''}&v=${esc(v)}.${esc(theme?.look)}.${esc(theme?.scheme)}" onerror="this.remove()">`;
+function lessonTile(l) {
+  const sides = l.sides.slice(0, 4).map((x) => (x.id
+    ? `<button class="chip" data-id="${esc(x.id)}" title="A deeper lesson on this tool">${ic('graduation-cap')}<span>${esc(x.name)}</span></button>`
+    : `<button class="chip not" data-make="${esc(x.name)}" data-turn="${x.turn}" data-in="${esc(l.id)}" title="A deeper lesson on this tool: not made yet. A click makes it."><span>${esc(x.name)}</span></button>`));
+  if (l.sides.length > 4) sides.push(`<span class="chip not"><span>+${l.sides.length - 4}</span></span>`);
+  return `<div class="lesson"><button class="cover" data-id="${esc(l.id)}">${coverOf(l.id, 0, l.updated)}${l.toCome ? `<span class="left">${l.toCome} to come</span>` : ''}</button>
+    <div class="name">${esc(l.title)}</div><div class="about">${l.parts} part${l.parts > 1 ? 's' : ''} · ${day(l.updated)}</div>
+    ${sides.length ? `<div class="sides">${sides.join('')}</div>` : ''}</div>`;
+}
+async function lessonsPage() {
+  show('lessons');
+  const { top, shelves } = await get('/api/lessons');
+  const shelf = (head, lessons) => `<section class="shelf"><h2>${head}</h2><div class="covers">${lessons.map(lessonTile).join('')}</div></section>`;
+  const name = (s) => (s.kind === 'course' ? `<button data-course="${esc(s.id)}">${esc(s.name)}</button><small>${esc(info.courses.find((c) => c.id === s.id)?.question || '')}</small>`
+    : `<span class="name">${esc(s.kind === 'subject' ? s.name : shelves.length > 1 ? 'Other' : 'All lessons')}</span>`);
+  $('#lessonsPage').innerHTML = (top.go.length ? shelf('Continue', top.go) : '') + (top.again.length ? shelf('Come back to', top.again) : '') +
+    shelves.map((s) => shelf(name(s), s.lessons)).join('') ||
+    '<p class="question none">Nothing here yet. Ask something: the lesson it becomes is kept here, to go on with or to come back to.</p>';
+}
+$('#lessonsRow').onclick = lessonsPage;
+$('#lessonsPage').onclick = async (e) => {
+  const open = e.target.closest('[data-id]'), make = e.target.closest('[data-make]'), c = e.target.closest('[data-course]');
+  if (open) return openChat(open.dataset.id);
+  if (c) return coursePage(c.dataset.course);
+  if (!make) return;
+  // a tool no card was opened for: its lesson is made from the lesson that leans on it, as its card would
+  await post('/api/open', { id: make.dataset.in });
+  const r = await post('/api/card', { tool: make.dataset.make, turn: Number(make.dataset.turn) });
+  if (r.error) toast(r.error === 'busy' ? 'It is still answering: try again when it is done.' : r.error);
+  show('chat'); load();
+};
 
 // ---- a course's page: its question, its steps, its files, its chats
 async function coursePage(id) {
@@ -1005,6 +1099,25 @@ $('#talkBtn').onclick = $('#talkClose').onclick = () => {
   $('#talkBtn').classList.toggle('on', talkOn);
   place(); log.scrollTop = log.scrollHeight;
 };
+// The pane's other side: the lesson's parts, each with the stage as it left it. A click plays that part.
+let partsOn = false, partsShown = '';
+function partsList() {
+  if (!partsOn) return;
+  const p = info.player || { parts: [] }, made = p.parts.filter((x) => x.says), todo = (info.map?.parts || []).filter((m) => m.state === 'todo');
+  const html = made.map((x, i) => `<button type="button" class="part${p.here?.turn === x.turn ? ' now' : ''}" data-turn="${x.turn}" title="Play this part from its start">
+      <span class="cover">${coverOf(current, x.turn, x.says)}</span><span><b>${i + 1}</b>${esc(x.name || 'Part ' + (i + 1))}<small>${x.says} sentence${x.says > 1 ? 's' : ''}</small></span></button>`).join('') +
+    todo.map((m, i) => `<div class="part todo"><span><b>${made.length + i + 1}</b>${esc(m.text)}<small>to come</small></span></div>`).join('') ||
+    '<p class="none">The parts of a lesson are listed here as they are made.</p>';
+  if (html === partsShown) return; // (the bar says where the lesson is with every sentence: the pictures are not asked for again)
+  $('#partsList').innerHTML = partsShown = html;
+}
+$('#tabTalk').onclick = $('#tabParts').onclick = (e) => {
+  partsOn = e.currentTarget.id === 'tabParts';
+  $('#tabParts').classList.toggle('on', partsOn); $('#tabTalk').classList.toggle('on', !partsOn);
+  $('#partsList').hidden = !partsOn; log.hidden = partsOn;
+  partsList();
+};
+$('#partsList').onclick = (e) => { const b = e.target.closest('[data-turn]'); if (b) press('to', { turn: Number(b.dataset.turn), say: 0 }); };
 $('#new').onclick = async () => { await post('/api/new'); show('chat'); load(); input.focus(); };
 $('#newCourse').onclick = async () => {
   const name = await askFor({ title: 'A new course', note: 'Its name. You add its files and build its map on the next page.' }); if (!name) return;
@@ -1016,7 +1129,7 @@ $('#side').onclick = async (e) => {
   if (more) openMenu(more);
   else if (back) { await post('/api/chat', { id: back.dataset.back, do: 'restore' }); refresh(); }
   else if (e.target.closest('#trashRow')) { trashOpen = !trashOpen; sidebar(); }
-  else if (s) { if (s.dataset.id !== current || view !== 'chat') { await post('/api/open', { id: s.dataset.id }); show('chat'); load(); } }
+  else if (s) { if (s.dataset.id !== current || view !== 'chat') openChat(s.dataset.id); }
   else if (c) coursePage(c.dataset.course);
 };
 $('#where').onclick = async (e) => {
@@ -1033,9 +1146,21 @@ function setupNotes(setup) {
   $('#keyNote').textContent = setup.voiceKey ? 'A key is saved on this Mac. Paste another to replace it.'
     : 'No key yet: the tutor teaches without a voice, subtitles only. Get a key at inworld.ai, paste it here, and it speaks.';
 }
+// What the tutor has taken of the plan's limit, as Claude Code last said it, and what became of the parts it wrote
+// ahead. A meter, not a choice.
+function meterNotes({ windows, ahead }) {
+  const when = (s) => new Date(s * 1000).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  const rows = windows.map((w) => `<div class="meter"><span>${esc(w.name)}</span><span class="track"><i style="width:${pct(Math.min(1, w.used))}"></i></span>
+    <span>${pct(w.used)}${w.resets ? ', starts again ' + esc(when(w.resets)) : ''}</span></div>`);
+  if (!rows.length) rows.push('<p>Claude says how much of your plan is used with each answer. Nothing has come yet.</p>');
+  rows.push(`<p>${ahead.held ? `No part is being written ahead for now: ${esc(ahead.held)}.` : 'The next part of a lesson is written while you listen to this one, so that Continue does not wait.'}
+    ${ahead.made ? `Written ahead so far: ${ahead.made}, of which ${ahead.played} played.` : ''}</p>`);
+  $('#meter').innerHTML = rows.join('');
+}
 $('#settings').onclick = async () => {
   $('#memText').value = (await get('/api/memory')).text;
-  setupNotes((await get('/api/info')).setup);
+  const now = await get('/api/info');
+  setupNotes(now.setup); meterNotes(now.usage);
   $('#keyIn').value = '';
   $('#look').innerHTML = (theme?.looks || []).map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
   $('#look').value = theme?.look || '';
@@ -1059,7 +1184,9 @@ $('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value)
 load().then(() => {
   const m = /^#course\/([a-z0-9-]+)$/.exec(location.hash);
   if (m) return coursePage(m[1]);
-  if (location.hash === '#transcript') $('#talkBtn').click(); // opened with the transcript showing
+  if (location.hash === '#lessons') return lessonsPage();
+  if (location.hash === '#transcript' || location.hash === '#parts') $('#talkBtn').click(); // opened with the pane showing
+  if (location.hash === '#parts') $('#tabParts').click();
   place();
 });
 </script>

@@ -32,6 +32,8 @@ picture is the one the markup describes.
 | | |
 |---|---|
 | **Ask anything** | Type on the stage window or in the browser console. Claude plans the explanation, writes Dan one beat at a time, and the stage plays each line while the next is still being written. Formulas are typeset with LaTeX, with one step per sentence and a rest after it. |
+| **A lesson you can steer** | A lesson comes in short parts on a bar like a video's: back a sentence, pause, a timeline with a chapter for each part. A tool the lesson leans on comes up as a card that opens a deeper lesson on it and brings you back to your sentence. When a part ends on a question, its answers are there to tap. The next part is written while you listen, so Continue does not wait. |
+| **Lessons** | Every lesson is kept as its script and shown as a cover: a picture of its stage under the question it answers. The ones with a part still to come are on top, then a shelf for each course and subject. A click plays the script again on the stage. |
 | **Explain again** | One button under the stage. The lesson stops at its sentence, that step is explained another way on the same picture, and the lesson goes on from the sentence it stopped at. |
 | **From any Claude chat** | The tutor is also an MCP server. In Claude Code or the Claude desktop app, say "show me this on the stage" and the chat's Claude hands a brief to the tutor, which explains it the way it always does. |
 | **Save a video** | One click renders the lesson to mp4 with the narration. |
@@ -223,6 +225,8 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 34 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
 | `chat/aside.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | "Explain again"; sandboxed python blocks; files the learner uploads |
+| `chat/lessons.mjs` | the Lessons page: a chat read as a lesson, what goes on top and on which shelf |
+| `chat/cards.mjs`, `chat/ahead.mjs`, `chat/usage.mjs` | a card and the side lesson it opens; the next part, written while this one plays, and the guard on it; what every call to Claude took (`tutor usage`) |
 | `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
 | `tests/` | doctest units (place, viz, parser, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, the chat's pieces and MCP |
 | `scripts/*.dan` | 39 example explanations |

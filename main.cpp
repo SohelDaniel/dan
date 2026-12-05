@@ -8,6 +8,7 @@
 //   ./tutor scripts/bank.dan --readback      no window: run to the end, print the scene as markup
 //   ./tutor scripts/bank.dan --check         no window: decodability test (readback -> parse -> same scene)
 //   ./tutor s.dan --snapshot out --at 2,5.5,end   frames at those times -> out_2.png ... (hidden window, muted)
+//   ./tutor s.dan --snapshot out --cover     a lesson's cover: the picture alone (no keys, no caption band), half size
 //   ./tutor s.dan --layout-report out.json  no window: play it, check the layout every 0.5 s, write scores (and the timeline)
 //   ./tutor s.dan --placer old               labels at their old fixed offsets (also TUTOR_PLACER=old); default: placed
 //   ./tutor live.dan --stdin                 live: lines arriving on stdin continue the running script
@@ -78,7 +79,7 @@ int main(int argc, char **argv) {
   bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
-  bool readbackOnly = false, check = false, live = false, prepareVoice = false, app = false;
+  bool readbackOnly = false, check = false, live = false, prepareVoice = false, app = false, cover = false;
   int port = 4747;
   mk::EngineOptions opt;
   if (const char *v = std::getenv("TUTOR_VOICE"); v && *v) opt.tts.voiceId = v; // --voice-id wins
@@ -101,6 +102,7 @@ int main(int argc, char **argv) {
     else if (a == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
     else if (a == "--snapshot" && i + 1 < argc) snapshot = argv[++i];
     else if (a == "--at" && i + 1 < argc) at = argv[++i];
+    else if (a == "--cover") cover = true;
     else if (a == "--layout-report" && i + 1 < argc) layoutReport = argv[++i];
     else if (a == "--placer" && i + 1 < argc) opt.newPlacer = std::string(argv[++i]) != "old";
     else if (a == "--font" && i + 1 < argc) font = argv[++i];
@@ -272,6 +274,7 @@ int main(int argc, char **argv) {
     rm::initFonts(font.empty() ? nullptr : font.c_str());
     opt.voice = false;
     opt.quiet = true;
+    if (cover) opt.controls = false; // a cover is the lesson's picture, not the window's
     mk::Engine eng(opt);
     eng.load(path);
     RenderTexture2D rt = LoadRenderTexture(rm::W, mk::kWindowH);
@@ -291,6 +294,10 @@ int main(int argc, char **argv) {
       EndTextureMode();
       Image img = LoadImageFromTexture(rt.texture);
       ImageFlipVertical(&img);
+      if (cover) { // the video frame, without the caption band under it
+        ImageCrop(&img, {0, 0, (float)rm::W, (float)rm::H});
+        ImageResize(&img, rm::W / 2, rm::H / 2);
+      }
       std::string out = snapshot + "_" + label + ".png";
       ExportImage(img, out.c_str());
       UnloadImage(img);

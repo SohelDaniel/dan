@@ -74,15 +74,18 @@ export const modelHelp = (err, model) => (NO_MODEL.test(err)
 export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code could not be started: ${e.message}`);
 
 // -> { text, error, limit, secs, sid }. resume: a session id from an earlier call, to go on in that conversation;
-// when that conversation is no longer there, the call is made once more as a new one. fork: the conversation is
-// read, not added to (the answer is in a conversation of its own, whose id comes back as sid); a fork runs in the
-// folder its conversation began in. why: what the call is for, and chat: whose it is, in the usage log (usage.mjs).
-export function ask({ system, content, model = 'opus', effort = 'high', cwd = claudeHome(), resume, fork = false, why = 'other', chat = '' }) {
+// when that conversation is no longer there, the call is made once more as a new one (afresh: false answers with
+// the error instead). fork: the conversation is read, not added to (the answer is in a conversation of its own,
+// whose id comes back as sid); a fork runs in the folder its conversation began in. why: what the call is for,
+// and chat, turn: whose it is, in the usage log (usage.mjs). onText: given the answer piece by piece as it is
+// written. signal: an AbortSignal that gives the call up (it then answers with the error 'given up').
+export function ask({ system, content, model = 'opus', effort = 'high', cwd = claudeHome(), resume, fork = false, afresh = true, why = 'other', chat = '', turn, onText, signal }) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const p = spawn('claude', claudeArgs({ model, effort, system, resume, fork }), { cwd, env: CLEAN_ENV });
+    const p = spawn('claude', claudeArgs({ model, effort, system, resume, fork, stream: !!onText }), { cwd, env: CLEAN_ENV });
     let buf = '', text = '', error = '', err = '', sid = fork ? null : resume, lost = false;
-    const heard = listener(() => ({ why, ...(chat ? { chat } : {}), model, effort, prompt: system ? promptId(system) : '' }));
+    const heard = listener(() => ({ why, ...(chat ? { chat } : {}), ...(turn ? { turn } : {}), model, effort, prompt: system ? promptId(system) : '' }));
+    signal?.addEventListener('abort', () => { error = 'given up'; p.kill(); }, { once: true });
     p.stdout.on('data', (d) => {
       buf += d;
       let i;
@@ -92,6 +95,7 @@ export function ask({ system, content, model = 'opus', effort = 'high', cwd = cl
         sid = savedSession(e) || sid;
         heard.event(e);
         if (lostSession(e)) lost = true;
+        if (e.type === 'stream_event' && e.event?.type === 'content_block_delta' && e.event.delta?.type === 'text_delta') onText?.(e.event.delta.text);
         if (e.type === 'result') e.is_error ? (error = failure(e)) : (text = e.result || '');
       }
     });
@@ -100,7 +104,7 @@ export function ask({ system, content, model = 'opus', effort = 'high', cwd = cl
     p.on('error', (e) => { error = startError(e); });
     p.on('close', (code) => {
       heard.flush();
-      if (lost && resume) return resolve(ask({ system, content, model, effort, cwd, why, chat })); // afresh, once
+      if (lost && resume && afresh && !signal?.aborted) return resolve(ask({ system, content, model, effort, cwd, why, chat, turn, onText, signal })); // afresh, once
       if (!text && !error) error = err.trim().split('\n').pop() || `claude exited with ${code}`;
       const limit = LIMIT.test(error) || LIMIT.test(text.slice(0, 300));
       if (limit && !error) { error = text.slice(0, 200); text = ''; }

@@ -42,6 +42,14 @@ export function meterOf(e) {
   return { status: String(r.status || ''), type: String(r.rateLimitType || ''), resets: r.resetsAt ?? null, windows, overage: !!r.isUsingOverage };
 }
 
+// The meter as a learner is shown it: each window by a plain name, the share used, when it starts again. A window
+// that has started again since Claude Code last spoke is left out: its figure is of a time that is over.
+const WINDOW = { seven_day: 'this week', five_hour: 'these five hours' };
+export const windowName = (name) => WINDOW[name] || `in "${name.replace(/_/g, ' ')}"`;
+export const shown = (meter, now = Date.now()) => Object.entries(meter?.windows || {})
+  .filter(([, w]) => !w.resets || w.resets * 1000 > now)
+  .map(([name, w]) => ({ name: windowName(name), used: w.used, resets: w.resets }));
+
 export const promptId = (text) => crypto.createHash('sha1').update(String(text)).digest('hex').slice(0, 10);
 // The tutor's prompt, kept once under its id, so that an answer's line can be read against the words that made it.
 export function keepPrompt(text) {
@@ -102,9 +110,24 @@ export function listener(about, { save = write, wait = 1500 } = {}) {
   };
 }
 
-// What the log adds up to: by what the calls were for, and the meter as last reported.
-export function summary(lines) {
-  const by = {};
+// What became of the parts made ahead (chat/ahead.mjs): a call's line (why 'ahead') and, once known, a mark for
+// the same chat and turn ('played' or 'dropped').
+export function outcomes(lines, since = 0) {
+  const made = new Map();
+  for (const l of lines) {
+    if (l.why !== 'ahead' || Date.parse(l.at) < since) continue;
+    const key = `${l.chat}:${l.turn}`, m = made.get(key) || { cost: 0, mark: '' };
+    if (l.mark) m.mark = l.mark; else m.cost += Number(l.cost) || 0;
+    made.set(key, m);
+  }
+  const all = [...made.values()], of = (mark) => all.filter((m) => m.mark === mark);
+  return { made: all.length, played: of('played').length, dropped: of('dropped').length, wasted: of('dropped').reduce((s, m) => s + m.cost, 0) };
+}
+
+// What the log adds up to: by what the calls were for, the meter as last reported, and what became of the parts
+// made ahead (a line with a `mark` is not a call: it says a part made ahead was played, or dropped).
+export function summary(all) {
+  const by = {}, lines = all.filter((l) => !l.mark);
   let meter = null, since = null;
   for (const l of lines) {
     const k = by[l.why || 'other'] ||= { calls: 0, in: 0, cached: 0, written: 0, out: 0, thinking: 0, cost: 0, secs: 0, cut: 0 };
@@ -114,7 +137,7 @@ export function summary(lines) {
     if (l.meter) meter = { ...l.meter, at: l.at };
     since ||= l.at || null;
   }
-  return { since, calls: lines.length, by, meter };
+  return { since, calls: lines.length, by, meter, ahead: outcomes(all) };
 }
 
 const k = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(Math.round(n)));
@@ -126,6 +149,7 @@ export function report(s) {
     rows.push([why.padEnd(16), String(v.calls).padStart(6), k(v.in).padStart(9), k(v.cached).padStart(8), k(v.written).padStart(8),
       k(v.out).padStart(8), k(v.thinking).padStart(9), v.cost.toFixed(2).padStart(8), String(v.cut).padStart(10)].join(' '));
   rows.push('');
+  if (s.ahead?.made) rows.push(`parts made ahead: ${s.ahead.made}, ${s.ahead.played} played, ${s.ahead.dropped} not played ($${s.ahead.wasted.toFixed(2)} at list price)`, '');
   const w = s.meter?.windows || {};
   if (Object.keys(w).length) for (const [name, x] of Object.entries(w))
     rows.push(`${name.replace(/_/g, ' ')}: ${Math.round(x.used * 100)}% used` + (x.resets ? `, starts again ${new Date(x.resets * 1000).toLocaleString()}` : ''));

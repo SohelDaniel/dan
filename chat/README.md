@@ -55,6 +55,9 @@ Measured (Sonnet, muted): visuals in about 2.5–5 s, voice right after.
 | `exemplars/` | the earlier nine examples, kept as regression scenes (golden, append), no longer in the prompt |
 | `idioms.md`, `idioms/` | moves mined from 3Blue1Brown (`tools/mine`), kept as data and checked scenes |
 | `compute.mjs`, `aside.mjs` | python blocks; "Explain again" |
+| `cards.mjs`, `ahead.mjs` | a tool's card and its side lesson; the next part, made ahead |
+| `lessons.mjs` | the Lessons page: every chat with an answer, as a cover on a shelf |
+| `usage.mjs`, `usage/` | what each call to Claude took, one line a call (yours; not in git) |
 | `sessions/<id>/` | `state.txt`, `turn.txt`, `live.txt`, `turns/NNN.txt`, `lesson.txt`, transcript |
 | `library/`, `memory/` | saved scenes, learner memory |
 
@@ -66,6 +69,17 @@ as of that moment; a fork of the lesson's Claude conversation, thinking quickly,
 that step another way and continues from that picture; it plays on the same stage, and the lesson then goes back to
 the sentence it was cut at. The lesson's tutor hears of it with your next message. Code: `chat/aside.mjs`,
 `explainAgain` in `chat/server.mjs`, `#!capture` / `#!pause` in `main.cpp`.
+
+## The next part, made ahead
+
+Between "Continue" and the first word there used to be most of a minute of thinking. So when a part has been
+written and the lesson's map has a part still to come, a fork of the conversation is asked for the next one while
+you listen. Press Continue, or tap one of the answers the part ended on, and it plays at once, and the chat goes on
+in the conversation it was written in. Say anything else and it is thrown away and your words are answered as
+before. It costs an answer whether or not it is played, so a guard holds it back when Claude Code reports that 80%
+of one of your plan's limits is used, and when most of what was made in the last week was thrown away. Settings
+shows the meter and the count; `tutor usage` prints them. Code: `chat/ahead.mjs`, `makeAhead` and `takeAhead` in
+`chat/server.mjs`.
 
 ## Computing: python blocks
 

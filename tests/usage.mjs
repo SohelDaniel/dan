@@ -35,6 +35,10 @@ check('a result with none of the fields is zeros, not a crash', !bare.ok && bare
 const m = usage.meterOf(meter);
 check('the meter gives each window its share and its start', m.windows.seven_day.used === 0.4 && m.windows.five_hour.used === 0.1 && m.windows.seven_day.resets === 2000000000 && m.type === 'seven_day', m);
 check('and no other event is a meter', usage.meterOf(result) === null && usage.meterOf({ type: 'rate_limit_event' }) === null && usage.meterOf(null) === null);
+const at = 1900000000e3;
+check('a learner is shown each window by a plain name, with its share and its start', JSON.stringify(usage.shown(m, at)) === JSON.stringify([{ name: 'this week', used: 0.4, resets: 2000000000 }, { name: 'these five hours', used: 0.1, resets: 1999990000 }]), usage.shown(m, at));
+check('a window with no plain name is called by Claude Code\'s', usage.windowName('seven_day_opus') === 'in "seven day opus"');
+check('a window that has started again since is not shown: its figure is of a week that is over', usage.shown(m, 2000000001e3).every((w) => w.name !== 'this week') && usage.shown(null).length === 0, usage.shown(m, 2000000001e3));
 
 // ---- one line a call, with the meter that came with it, in either order
 const heardWith = (wait) => { const lines = []; return { lines, h: usage.listener(() => ({ why: 'answer', chat: 'c1' }), { save: (l) => lines.push(l), wait }) }; };

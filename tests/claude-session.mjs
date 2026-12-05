@@ -15,7 +15,7 @@ process.env.PATH = scratch + path.delimiter + process.env.PATH;
 process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
 process.env.TUTOR_USAGE = path.join(scratch, 'usage'); // these calls are not the learner's: their lines stay out of the real log
 process.env.TUTOR_CLAUDE_HOME = path.join(scratch, 'home'); // nor is a folder made in the learner's Library
-const { ask, claudeArgs, claudeHome, chatHome, flagsIn, savedSession, lostSession, failure, modelHelp } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
+const { ask, claudeArgs, claudeHome, chatHome, flagsIn, savedSession, lostSession, failure, modelHelp, CLEAN_ENV } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
 
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
@@ -58,6 +58,23 @@ const second = await ask({ content: say('two'), cwd: scratch, resume: first.sid 
 check('a call that carries the conversation on finds it', !second.error && /turn 2/.test(second.text) && second.sid === first.sid, second);
 const gone = await ask({ content: say('three'), cwd: scratch, resume: '11111111-2222-4333-8444-555555555555' });
 check('a call on a conversation that is not there is made again as a new one', !gone.error && /turn 1/.test(gone.text) && gone.sid !== '11111111-2222-4333-8444-555555555555', gone);
+
+// ---- a call made ahead of its use: read as it is written, not made afresh, and given up
+const sessions = () => JSON.parse(fs.readFileSync(process.env.FAKE_SESSIONS, 'utf8'));
+const before = Object.keys(sessions()).length;
+const none = await ask({ content: say('four'), cwd: scratch, resume: '11111111-2222-4333-8444-555555555555', afresh: false });
+check('told not to start afresh, a call on a conversation that is not there fails and starts none', /No conversation found/.test(none.error) && !none.text && Object.keys(sessions()).length === before, none);
+CLEAN_ENV.FAKE_SLOW = '300'; // (the stand-in now writes half its answer at once and the rest after that long)
+const pieces = [];
+const fork = await ask({ content: say('five'), cwd: scratch, resume: first.sid, fork: true, onText: (v) => pieces.push(v) });
+check('a fork answers in a conversation of its own, from where the one it read stands', !fork.error && /turn 3/.test(fork.text) && fork.sid && fork.sid !== first.sid && sessions()[first.sid] === 2, [fork, sessions()]);
+check('an answer is given piece by piece as it is written', pieces.length === 2 && pieces.join('') === fork.text, pieces);
+CLEAN_ENV.FAKE_SLOW = '5000';
+const stop = new AbortController(), t0 = Date.now();
+setTimeout(() => stop.abort(), 200);
+const up = await ask({ content: say('six'), cwd: scratch, signal: stop.signal });
+check('a call given up ends at once, with that as its error', up.error === 'given up' && !up.text && Date.now() - t0 < 2000, [up, Date.now() - t0]);
+delete CLEAN_ENV.FAKE_SLOW;
 
 fs.rmSync(scratch, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);
