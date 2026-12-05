@@ -2,7 +2,7 @@
 // console); Claude answers by speaking and drawing on the stage. The browser shows a live transcript.
 // Separate from the engine: it drives `tutor --stdin` and listens to its "@ev" events.
 //
-//   node chat/server.mjs [--prompt F] [--examples DIR|none] [--toolbox F|none] [--port 4747] [--mute] [--voice Tyler] [--speed 0.95] [--model sonnet] [--effort low] [--new] [--no-open]
+//   node chat/server.mjs [--prompt F] [--examples DIR|none] [--toolbox F|none] [--port 4747] [--mute] [--voice Tyler] [--rate 0.95] [--speed 1.5] [--model sonnet] [--effort low] [--new] [--no-open]
 //
 // A turn:
 //   Claude (one persistent `claude -p` process per chat, no tools) answers with a hidden ```plan,
@@ -16,7 +16,7 @@
 //   sessions/<id>/session.json     Claude's session id, so the conversation resumes with context
 //   memory/learner.md              how Claude has learned to teach this learner, kept across chats
 //
-// Settings chosen in the browser (the voice, its speed) are kept in chat/settings.json; flags win. The model is
+// What the learner chose (the voice, the look, how fast a lesson plays) is kept in chat/settings.json; flags win. The model is
 // not chosen there (chat/settings.mjs).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -37,7 +37,7 @@ import { covers } from './covers.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
-import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
+import { readSettings, writeSettings, choices, modelOf, speedOf } from './settings.mjs';
 import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from './player.mjs';
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
@@ -59,7 +59,8 @@ let voiceOff = saved.mute === true; // the voice turned off in Settings; --mute 
 let mute = voiceOff || argv.includes('--mute');
 const APP = argv.includes('--app'); // started by the app (tutor --app): its window holds the stage, reached over descriptors 3, 4, 5
 let voice = flag('--voice', saved.voice || process.env.TUTOR_VOICE || ''); // an Inworld voice id; empty: the engine's default
-let speed = Number(flag('--speed', saved.speed || 0.95)); // the engine takes 0.5 .. 1.5; a new install starts at the author's pace
+const rate = Number(flag('--rate', 0.95)); // how fast the voice is asked to speak (0.5 .. 1.5): the author's pace, and not a choice
+let speed = speedOf(flag('--speed', saved.speed)); // how fast a lesson is played: the button under the stage
 const { model: defaultModel, effort: defaultEffort } = modelOf(saved, flag); // one tutor, not a choice in Settings
 // The look (chat/theme.mjs): which one, and which of its two versions: the one chosen in Settings, or the Mac's
 // (mac: its appearance as the page last reported it, kept as `scheme` in the file).
@@ -77,7 +78,7 @@ function choose(b) {
   writeSettings(SETTINGS, { voice, speed, mute: voiceOff, look, mode, scheme: mac, ...(saved.developer ? { developer: saved.developer } : {}) });
 }
 // what a stage (the lesson's, a video's) is told about the voice and the look
-const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
+const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(rate !== 1 ? ['--rate', String(rate)] : [])];
 const stageArgs = () => [...voiceArgs(), '--theme', stageSpec(look, scheme())];
 
 if (!fs.existsSync(TUTOR)) { console.error(`no ${TUTOR}: run make first`); process.exit(1); }
@@ -208,7 +209,7 @@ function stageSend(line) {
   if (stageAlive()) stage.stdin.write(line + '\n');
 }
 // what the stage is told about the voice when it is not started for it (the app's stage is there for good)
-const voiceLine = () => `#!voice-set ${mute ? 'off' : 'on'} ${speed}${voice ? ' ' + voice : ''}`;
+const voiceLine = () => `#!voice-set ${mute ? 'off' : 'on'} ${rate}${voice ? ' ' + voice : ''}`;
 // the app's stage: this process's parent. Its lines go out on 3, its events come in on 4, its diagnostics on 5
 function attachStage() {
   const gone = () => quit(); // the app closed: nothing is left to talk to
@@ -219,7 +220,17 @@ function attachStage() {
   stage.stderr.on('error', () => {});
   wireStage();
   stageSend(voiceLine());
+  stageSend('#!speed ' + speed);
   stageSend('#!theme ' + stageSpec(look, scheme()));
+}
+// The speed button under the stage: kept, and the lesson plays at it from this moment (a video is still made at 1).
+function setSpeed(b) {
+  const c = choices({ speed: b.speed });
+  if (!c.speed) return { error: 'no such speed' };
+  choose(c);
+  stageSend('#!speed ' + speed);
+  broadcast({ t: 'speed', speed });
+  return { ok: true, speed };
 }
 // A look or its version changed: it is kept, and the stage wears it from its next frame (nothing is restarted).
 // The desktop's look is written afresh each time it is asked for, so a change of the desktop's theme arrives too.
@@ -236,7 +247,7 @@ function spawnStage() {
     stageSend(`#!load ${file('live.dan')}`);
     return;
   }
-  const args = [file('live.dan'), '--stdin', ...stageArgs()];
+  const args = [file('live.dan'), '--stdin', ...stageArgs(), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
   stage = spawn(TUTOR, args, { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'] }); // cwd ROOT: .inworld_key + caches
   wireStage();
 }
@@ -1041,12 +1052,13 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
   if (url.pathname === '/api/chat') { const r = chatMenu(b); return json(res, { ...r, session: S.id }, r.error ? 409 : 200); }
   if (url.pathname === '/api/look') { wear({ look: b.look, mode: b.mode }); return json(res, pageTheme({ look, scheme: scheme(), mode, tutor: TUTOR })); } // a look, or its light or dark version, picked in Settings
-  if (url.pathname === '/api/voice') { // on/off, which voice, how fast: the stage restarts on the current scene
-    choose({ on: b.on, voice: b.voice, speed: b.speed });
+  if (url.pathname === '/api/speed') { const r = setSpeed(b); return json(res, r, r.error ? 400 : 200); }
+  if (url.pathname === '/api/voice') { // on/off, which voice: the stage restarts on the current scene
+    choose({ on: b.on, voice: b.voice });
     fs.writeFileSync(file('live.dan'), read('state.dan'));
     onStage = [];
     restartStage();
-    return json(res, { mute, voice, speed });
+    return json(res, { mute, voice });
   }
   if (url.pathname === '/api/key') { // the voice key pasted in Settings; only this page may send one
     const origin = req.headers.origin;

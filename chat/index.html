@@ -130,12 +130,16 @@
   #player .peek b { color: var(--accent); font-weight: 600; } #player .peek .nm { flex: none; }
   #player .peek .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
   #player .peek .n { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #player .top.peeking .chapters, #player .top.siding .chapters, #player .top.peeking #cards, #player .top.siding #cards { visibility: hidden; }
+  #player .top.peeking .chapters, #player .top.siding .chapters, #player .top.speeding .chapters, #player .top.peeking #cards, #player .top.siding #cards, #player .top.speeding #cards { visibility: hidden; }
   /* a side explanation ("Explain again") has the row while it is on: what it is, and the way back */
   #player .side { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; gap: 8px; padding: 0 2px 0 10px; font-size: 12px; color: var(--soft); white-space: nowrap; }
   #player .side b { color: var(--accent); font-weight: 600; flex: none; }
   #player .side .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  #player .top.peeking .side { visibility: hidden; }
+  #player .top.peeking .side, #player .top.speeding .side, #player .top.peeking .speeds { visibility: hidden; }
+  /* the speeds, in the same row (a menu would open over the stage, which hides the page under it) */
+  #player .speeds { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 2px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #player .speeds span { margin-right: 6px; }
+  #player .speeds .chap { flex: none; font-variant-numeric: tabular-nums; } #player .speeds .chap.now { color: var(--accent); }
   .chap { flex: 0 1 auto; min-width: 26px; display: block; height: 22px; line-height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chap b { font-weight: 600; color: var(--muted); }
   button.chap:hover { background: var(--raised); color: var(--fg); }
@@ -153,7 +157,8 @@
   #timeline .tick.now::before { background: var(--accent); height: 8px; } #timeline .tick.now:first-child::before { height: 12px; }
   #timeline .tick:hover::before { background: var(--fg); }
   #player .count { color: var(--muted); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
-  #pAgain { margin-left: 8px; color: var(--soft); } #pAgain:disabled { opacity: .45; pointer-events: none; }
+  #pSpeed { margin-left: 4px; min-width: 46px; justify-content: center; font-variant-numeric: tabular-nums; color: var(--soft); } #pSpeed.on { color: var(--accent); }
+  #pAgain { margin-left: 4px; color: var(--soft); } #pAgain:disabled { opacity: .45; pointer-events: none; }
 
   #f { padding: 8px 16px 14px; flex: none; }
   #f.drop .composer { border-color: var(--accent); border-style: dashed; }
@@ -321,13 +326,14 @@
   <div id="show">
   <section id="stageWrap"><div id="canvas"><div id="trialCard" class="over" hidden><i data-ic="circle"></i><span>A card drawn over the lesson: click me</span></div></div></section>
   <div id="player" hidden>
-    <div class="top"><div class="chapters" id="chapters"></div><div id="cards"></div><div class="side" id="sideRow" hidden></div><div class="peek" id="peek" hidden></div></div>
+    <div class="top"><div class="chapters" id="chapters"></div><div id="cards"></div><div class="side" id="sideRow" hidden></div><div class="speeds" id="speedRow" hidden></div><div class="peek" id="peek" hidden></div></div>
     <div class="bar">
       <button type="button" class="ib" id="pBack" title="Back a sentence (←)"><i data-ic="skip-back"></i></button>
       <button type="button" class="ib" id="pPlay"></button>
       <button type="button" class="ib" id="pFwd" title="On to the next sentence (→)"><i data-ic="skip-forward"></i></button>
       <div id="timeline"></div>
       <span class="count" id="pCount"></span>
+      <button type="button" class="hb" id="pSpeed" title="How fast the lesson plays (Shift+. faster, Shift+, slower)"></button>
       <button type="button" class="hb" id="pAgain" title="Stop here and hear this step explained another way; the lesson then goes on from this sentence"><i data-ic="circle-help"></i><span>Explain again</span></button>
     </div>
   </div>
@@ -373,7 +379,6 @@
   <label>Light or dark <select id="mode"><option value="mac">As the Mac is</option><option value="day">Light</option><option value="night">Dark</option></select></label>
   <label>Voice <input type="checkbox" id="voice"></label>
   <label>Which voice <select id="voiceId"></select></label>
-  <label>Speed <select id="speed"><option value="0.85">slower</option><option value="0.95">a little slower</option><option value="1">normal</option><option value="1.1">a bit faster</option><option value="1.25">faster</option></select></label>
   <label>Voice key <span class="keyRow"><input type="password" id="keyIn" placeholder="paste your Inworld key" autocomplete="off" spellcheck="false"><button class="btn" id="keySave">Save</button></span></label>
   <p id="keyNote"></p>
   <h2 class="next">What the tutor takes</h2>
@@ -740,7 +745,31 @@ function playerBar() {
     : more ? ['play', 'Play the next part (space)'] : ['rotate-ccw', `Play ${here ? 'this' : 'the last'} part again (space)`];
   $('#pPlay').innerHTML = ic(icon); $('#pPlay').title = tip;
   $('#pPlay').dataset.press = playing ? 'pause' : 'play';
+  speedShown();
 }
+// ---- the speed, as a video player has it: the button says it, a click lays the speeds out in the row above, and
+// one of them is the lesson's speed from that moment (the voice keeps its pitch; the picture keeps up with it).
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2], times = (s) => s + '×';
+let speeding = false;
+function speedShown() {
+  const now = info.speed || 1;
+  $('#pSpeed').textContent = times(now);
+  $('#pSpeed').classList.toggle('on', speeding || now !== 1);
+  $('#speedRow').hidden = !speeding;
+  $('#speedRow').parentNode.classList.toggle('speeding', speeding);
+  if (speeding) $('#speedRow').innerHTML = '<span>Speed</span>' + SPEEDS.map((s) =>
+    `<button type="button" class="chap${s === now ? ' now' : ''}" data-speed="${s}">${times(s)}</button>`).join('');
+}
+function setSpeed(s) {
+  speeding = false;
+  if (!SPEEDS.includes(s) || s === (info.speed || 1)) return speedShown();
+  info.speed = s;
+  speedShown();
+  post('/api/speed', { speed: s }).then(() => input.focus());
+}
+$('#pSpeed').onclick = () => { speeding = !speeding; speedShown(); };
+$('#speedRow').onclick = (e) => { const b = e.target.closest('button[data-speed]'); if (b) setSpeed(+b.dataset.speed); };
+document.addEventListener('click', (e) => { if (speeding && !e.target.closest('#pSpeed, #speedRow')) { speeding = false; speedShown(); } });
 $('#pAgain').onclick = () => post('/api/again').then(() => input.focus());
 $('#cards').onclick = async (e) => {
   const c = e.target.closest('.card');
@@ -771,8 +800,8 @@ $('#timeline').onmousemove = (e) => {
 };
 $('#timeline').onmouseleave = () => peek(null);
 $('#chapters').onclick = (e) => { const c = e.target.closest('button.chap'); if (c) press('to', { turn: +c.dataset.turn, say: 0 }); };
-// The keys of a video player. Space and the arrows are not text, so they work while the question box is empty; the
-// letters J, K and L only when nothing is being typed into (a question may begin with any of them).
+// The keys of a video player. Space, the arrows and the two speed keys (Shift+. and Shift+,) work while the question
+// box is empty; the letters J, K and L only when nothing is being typed into (a question may begin with any of them).
 document.addEventListener('keydown', (e) => {
   if (view !== 'chat' || $('#player').hidden || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || menuOn || document.querySelector('dialog[open]')) return;
   const el = document.activeElement, field = !!el && (/^(TEXTAREA|INPUT|SELECT)$/.test(el.tagName) || el.isContentEditable);
@@ -787,6 +816,11 @@ document.addEventListener('keydown', (e) => {
   } else if (k === ' ' || letter('k')) { e.preventDefault(); $('#pPlay').click(); }
   else if (k === 'ArrowLeft' || letter('j')) { e.preventDefault(); press('back'); }
   else if (k === 'ArrowRight' || letter('l')) { e.preventDefault(); press('forward'); }
+  else if (k === '>' || k === '<') { // a step faster, a step slower
+    e.preventDefault();
+    const to = SPEEDS[SPEEDS.indexOf(info.speed || 1) + (k === '>' ? 1 : -1)];
+    if (to) setSpeed(to);
+  }
 });
 function emptyState() {
   log.innerHTML = `<div class="empty"><p>Ask anything.</p><p>The tutor answers on the stage: it speaks, and draws what it is talking about as it says it. What it says is kept here as text.</p></div>`;
@@ -797,7 +831,7 @@ async function load() {
   current = info.session;
   if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
   $('#voice').checked = !info.mute;
-  voicePicker(info.voice || 'Tyler', info.speed || 1);
+  voicePicker(info.voice || 'Tyler');
   sidebar(); header();
   log.innerHTML = ''; block = null;
   if (!info.messages.length) emptyState();
@@ -827,11 +861,10 @@ function flagSetup() {
   $('#high').textContent = high ? `${pct(high.used)} used ${high.name}` : '';
 }
 async function refresh() { const r = await get('/api/info'); info = { ...info, ...r, courseFiles: info.courseFiles }; sidebar(); header(); flagSetup(); }
-async function voicePicker(now, speed) {
+async function voicePicker(now) {
   const pick = $('#voiceId'), option = (v) => `<option value="${esc(v.id)}" title="${esc(v.about)}">${esc(v.name)}</option>`;
   pick.innerHTML = option({ id: now, name: now, about: '' });
   pick.value = now;
-  $('#speed').value = [...$('#speed').options].some((o) => Number(o.value) === speed) ? String(speed) : '1';
   const { voices } = await get('/api/voices');
   if (!voices.length) return;
   if (!voices.some((v) => v.id === now)) voices.unshift({ id: now, name: now, about: '' });
@@ -977,6 +1010,7 @@ let turnMeta = {};
 es.onmessage = (msg) => {
   const e = JSON.parse(msg.data);
   if (e.t === 'cover') return coverDrawn(e);
+  if (e.t === 'speed') { info.speed = e.speed; return speedShown(); } // chosen on another page of this tutor
   if (e.t === 'course') { if (view === 'course' && courseOpen === e.id) coursePage(e.id); refresh(); return; }
   if (e.t === 'opened') { if (e.session !== info.session) load(); return; } // another chat was opened from elsewhere: this page follows
   if (e.t === 'map') { info.map = e.map; info.course = e.course; header(); if (block) chip(block, 'mapped', 'map updated'); return; }
@@ -1183,7 +1217,7 @@ $('#keySave').onclick = async () => {
   $('#keyIn').value = '';
   $('#keyNote').textContent = r.checked ? 'Saved. The tutor speaks from its next sentence.' : 'Saved, but Inworld could not be reached to check it.';
   await refresh();
-  voicePicker(info.voice || 'Tyler', info.speed || 1);
+  voicePicker(info.voice || 'Tyler');
 };
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
@@ -1198,7 +1232,6 @@ $('#look').onchange = (e) => post('/api/look', { look: e.target.value }).then(dr
 $('#mode').onchange = (e) => post('/api/look', { mode: e.target.value }).then(dress).then(lookPicked);
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
-$('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value) });
 load().then(() => {
   const m = /^#course\/([a-z0-9-]+)$/.exec(location.hash);
   if (m) return coursePage(m[1]);

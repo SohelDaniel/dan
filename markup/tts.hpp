@@ -7,6 +7,7 @@
 // on the exact word. Finished utterances are cached on disk, so a re-run costs nothing.
 #pragma once
 #include "raylib.h"
+#include "stretch.hpp"
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -64,11 +65,17 @@ public:
   void play(UttPtr u);
   void stop();
   void setPaused(bool p) { paused_ = p; }
+  // how fast the recordings are played (0.5 .. 2, pitch kept: stretch.hpp), from the next moment on. Not the
+  // pace the voice was asked to speak at (cfg.speakingRate): that is in the recording, and in the cache's key.
+  void setSpeed(float s) { speed_ = s; }
   size_t played() const { return readPos_.load(); } // samples of the current utterance handed to the device
   // samples actually heard: what was handed over, minus what is still queued in the stream's
   // buffers and the device (raylib double-buffers 1024 frames). Hooks key on this.
   static constexpr size_t kOutputLatency = 3072; // 64 ms, as before the rate doubled
-  size_t heard() const { size_t p = readPos_.load(); return p > kOutputLatency ? p - kOutputLatency : 0; }
+  size_t heard() const {
+    size_t p = readPos_.load(), behind = (size_t)((float)kOutputLatency * speed_.load()); // of the recording's samples
+    return p > behind ? p - behind : 0;
+  }
   bool hasAudio() const { return audio_; }
   UttPtr current();
 
@@ -93,7 +100,9 @@ private:
   bool audio_ = false;
   std::mutex pmu_;
   UttPtr cur_;
-  std::atomic<size_t> readPos_{0};
+  Stretch stretch_;                 // the audio thread's, under pmu_
+  std::atomic<size_t> readPos_{0};  // where in the recording what was handed over has got to
+  std::atomic<float> speed_{1.f};
   std::atomic<bool> paused_{false};
   static Tts *instance_;
 };

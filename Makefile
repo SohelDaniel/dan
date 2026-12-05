@@ -6,7 +6,7 @@ FRAMEWORKS := -framework CoreVideo -framework IOKit -framework Cocoa -framework 
 LIB_SRC := rm/raymanim.cpp markup/viz/viz.cpp markup/viz/space.cpp
 PLACE_SRC := $(wildcard markup/place/*.cpp)
 VIZ_SRC := $(wildcard markup/viz/*.cpp)
-MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/tex.cpp
+MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/stretch.cpp markup/tex.cpp
 
 all: tutor manim_demo
 
@@ -33,13 +33,18 @@ tests/test_viz: tests/test_viz.cpp $(VIZ_SRC) markup/viz/*.hpp markup/expr.cpp m
 tests/test_script: tests/test_script.cpp markup/script.cpp markup/script.hpp markup/expr.cpp markup/expr.hpp
 	$(CXX) $(TEST_FLAGS) tests/test_script.cpp markup/script.cpp markup/expr.cpp -o $@
 
+# the speed button's sound, without raylib
+tests/test_stretch: tests/test_stretch.cpp markup/stretch.cpp markup/stretch.hpp
+	$(CXX) $(TEST_FLAGS) tests/test_stretch.cpp markup/stretch.cpp -o $@
+
 tests/test_engine: tests/test_engine.cpp $(LIB_SRC) $(MK_SRC) rm/raymanim.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
 	$(CXX) $(TEST_FLAGS) tests/test_engine.cpp $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) -lcurl
 
-test: tests/test_place tests/test_viz tests/test_script tests/test_engine
+test: tests/test_place tests/test_viz tests/test_script tests/test_stretch tests/test_engine
 	./tests/test_place
 	./tests/test_viz
 	./tests/test_script
+	./tests/test_stretch
 	./tests/test_engine
 	node tests/compute.mjs
 	node tests/beats.mjs
@@ -86,6 +91,6 @@ mcp: chat/mcp/node_modules
 	cd $* && npm install --no-audit --no-fund
 
 clean:
-	rm -f tutor manim_demo tests/test_place tests/test_viz tests/test_script tests/test_engine tests/test_fonts tests/bench_place
+	rm -f tutor manim_demo tests/test_place tests/test_viz tests/test_script tests/test_stretch tests/test_engine tests/test_fonts tests/bench_place
 
 .PHONY: all check clean tex notes mcp test test-fonts golden bench append

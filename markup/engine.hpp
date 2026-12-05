@@ -233,6 +233,7 @@ struct EngineOptions {
   bool newPlacer = true;    // labels placed by the placement module (--placer old: the fixed offsets)
   bool shadow = false;      // the instant copy a live engine keeps to read {expr} in Say ahead of play: no layout, no TeX, silent
   float wpm = 170;          // estimated timing when there is no voice
+  float speed = 1;          // how fast the lesson is played, as a video's speed: the stage's clock and the voice's recordings (pitch kept)
   TtsConfig tts;
 };
 
@@ -249,6 +250,7 @@ public:
   // returns the context it asked with (the sentences before), which the line's beat will ask with too
   std::vector<std::string> prefetchVoice(const std::string &sayLine);
   void setVoice(bool on, const std::string &voiceId, float rate); // a running stage changes its voice (the app has one stage for good)
+  void setSpeed(float speed);               // 0.5 .. 2, from this moment: the speed button under the stage
   void voiceProgress(int &total, int &ready, int &failed); // every line's voice: on disk (ready) or failed
   std::vector<std::string> spokenLines();   // every Say as it will be spoken, {expr} read off the stage
   std::string pulsing(const std::string &id); // what of this thing pulses right now ("a[2]", "a"), "" if nothing
@@ -300,7 +302,7 @@ public:
   struct Place { int says = 0, at = -1; bool paused = false, waiting = false, ended = false; };
   Place place() const;                      // says: the script's spoken lines; at: the one playing or last begun (-1: none yet)
   void seekSay(int n);                      // to the start of the n-th spoken line (from 0), then on from there
-  bool playerLine(const std::string &l);    // "#!play", "#!pause", "#!back", "#!forward", "#!say N": true when it was one
+  bool playerLine(const std::string &l);    // "#!play", "#!pause", "#!back", "#!forward", "#!say N", "#!speed S": true when it was one
   float sayingFor() const { return say_.active ? say_.t : 0; } // seconds into it
 
   std::string readback(bool withComments = true);
@@ -569,6 +571,7 @@ private:
   // ---- voice
   void prepareVoice();
   void stopVoice();
+  Tts &voice();                             // the voice, made when first needed, at the speed the lesson is played
 
   EngineOptions opt_;
   std::string path_;

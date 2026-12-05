@@ -974,6 +974,31 @@ TEST_CASE("a player's controls: where the lesson is by spoken line, a sentence g
   CHECK(!e.playerLine("mark a dot v=3"));
 }
 
+// The speed button (2026-12-05, the user: "exactly how YouTube has it … 1.5x or 2x").
+TEST_CASE("a lesson played at another speed is the same lesson, in that much less or more of the wall's clock") {
+  initFonts();
+  struct Run { float wall, own; std::string scene; };
+  auto play = [&](const char *line) {
+    EngineOptions o = instant();
+    o.instant = false; // timed playback, estimated voice
+    Engine e(o);
+    REQUIRE(e.loadText(kLecture));
+    if (*line) CHECK(e.playerLine(line));
+    int frames = 0;
+    for (; frames < 200000 && !e.finished(); frames++) { e.update(1.f / 60); if (e.waiting()) e.resume(); }
+    CHECK(e.place().ended);
+    return Run{(float)frames / 60, e.time(), e.readback(false)};
+  };
+  Run one = play(""), two = play("#!speed 2"), slow = play("#!speed 0.75");
+  CHECK(two.wall == doctest::Approx(one.wall / 2).epsilon(0.03));
+  CHECK(slow.wall == doctest::Approx(one.wall / 0.75f).epsilon(0.03));
+  CHECK(two.own == doctest::Approx(one.own).epsilon(0.03)); // by its own clock nothing changed: every rest and entrance is there
+  CHECK(two.scene == one.scene);
+  CHECK(slow.scene == one.scene);
+  CHECK(play("#!speed 9").wall == doctest::Approx(two.wall).epsilon(0.03)); // no faster than twice
+  CHECK(play("#!speed 0").wall == doctest::Approx(one.wall * 2).epsilon(0.03)); // no slower than half
+}
+
 // ---- the picture leads (2026-11-16): room, landing, and an interrupt that always ends
 
 TEST_CASE("under a tall block a plot keeps most of the stage: the stage is drawn smaller, the plot is not squeezed") {

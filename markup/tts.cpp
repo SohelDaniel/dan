@@ -310,12 +310,14 @@ bool Tts::loadCache(const UttPtr &u) {
 void Tts::play(UttPtr u) {
   std::lock_guard<std::mutex> l(pmu_);
   cur_ = std::move(u);
+  stretch_.reset();
   readPos_ = 0;
   paused_ = false;
 }
 void Tts::stop() {
   std::lock_guard<std::mutex> l(pmu_);
   cur_.reset();
+  stretch_.reset();
   readPos_ = 0;
 }
 UttPtr Tts::current() {
@@ -332,11 +334,9 @@ void Tts::audioCallback(void *buffer, unsigned int frames) {
   if (!self->cur_) return;
   Utterance &u = *self->cur_;
   std::lock_guard<std::mutex> l2(u.mu);
-  size_t pos = self->readPos_.load();
-  size_t avail = u.pcm.size() > pos ? u.pcm.size() - pos : 0;
-  size_t n = std::min<size_t>(avail, frames);
-  if (n) std::memcpy(out, u.pcm.data() + pos, n * sizeof(int16_t));
-  self->readPos_ = pos + n; // an underrun plays silence and the clock waits with it
+  // at the speed chosen; an underrun plays silence and the clock waits with it
+  self->stretch_.read(u.pcm.data(), u.pcm.size(), u.done || u.failed, self->speed_.load(), out, frames);
+  self->readPos_ = self->stretch_.pos();
 }
 
 } // namespace mk

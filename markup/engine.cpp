@@ -1682,7 +1682,7 @@ void Engine::tickSay(float dt) {
       failed = say_.utt->failed;
     }
     if (!say_.audioStarted) {
-      say_.waited += dt;
+      say_.waited += dt / opt_.speed; // how long the voice has kept us waiting is real time, whatever the speed
       if (failed || !tts_->hasAudio() || (!done && say_.waited > 10)) {
         // the voice didn't come: fall back to estimated timing so the lesson keeps going
         warn("voice: Inworld audio unavailable for a line, using estimated timing");
@@ -1968,6 +1968,7 @@ bool Engine::playerLine(const std::string &l) {
   else if (l == "#!back") backSentence();
   else if (l == "#!forward") { if (paused_) togglePause(); skip(); } // on to the next sentence: a held one would stay held
   else if (l.rfind("#!say ", 0) == 0) seekSay(std::atoi(l.c_str() + 6));
+  else if (l.rfind("#!speed ", 0) == 0) setSpeed((float)std::atof(l.c_str() + 8));
   else return false;
   return true;
 }
@@ -1994,6 +1995,9 @@ bool Engine::stageEmpty() {
 void Engine::update(float dt) {
   tellPlace();
   if (paused_) return;
+  // at another speed everything the stage times runs on a faster or slower clock, as a video's does: an entrance,
+  // a rest, a wait, the pointer. The voice keeps to it by itself: its recordings are played at that speed (tts)
+  dt *= opt_.speed;
   clock_ += dt;
   frameDt_ = dt;
   while (!blocking() && cursor_ < script_.steps.size() && cursor_ < stopAt_) {
@@ -2283,6 +2287,21 @@ void Engine::setVoice(bool on, const std::string &voiceId, float rate) {
   opt_.tts.speakingRate = std::clamp(rate, 0.5f, 1.5f);
 }
 
+Tts &Engine::voice() {
+  if (!tts_) {
+    tts_ = std::make_unique<Tts>(opt_.tts);
+    tts_->setSpeed(opt_.speed);
+  }
+  return *tts_;
+}
+
+// The speed button: from now on the lesson plays this many times as fast. One recording of a sentence serves
+// every speed, so the change is heard at once, mid-sentence.
+void Engine::setSpeed(float speed) {
+  opt_.speed = std::clamp(speed, 0.5f, 2.f);
+  if (tts_) tts_->setSpeed(opt_.speed);
+}
+
 std::vector<std::string> Engine::prefetchVoice(const std::string &sayLine) {
   Script s;
   if (!s.parse(sayLine) || s.steps.empty() || s.steps[0].main.verb != Verb::SAY) return {};
@@ -2296,10 +2315,7 @@ std::vector<std::string> Engine::prefetchVoice(const std::string &sayLine) {
   context.insert(context.end(), prefetched_.begin(), prefetched_.end());
   if (context.size() > (size_t)opt_.tts.contextLines) context.erase(context.begin(), context.end() - opt_.tts.contextLines);
   prefetched_.push_back(text);
-  if (opt_.voice && !opt_.instant && !opt_.tts.apiKey.empty()) {
-    if (!tts_) tts_ = std::make_unique<Tts>(opt_.tts);
-    tts_->request(text, context);
-  }
+  if (opt_.voice && !opt_.instant && !opt_.tts.apiKey.empty()) voice().request(text, context);
   return context;
 }
 
@@ -2316,7 +2332,7 @@ void Engine::queueVoice(size_t fromStep, bool report) {
     if (report) warn("voice: no Inworld API key (--inworld-key, $INWORLD_API_KEY or .inworld_key), using estimated timing");
     return;
   }
-  if (!tts_) tts_ = std::make_unique<Tts>(opt_.tts);
+  voice();
   // queue every line now, in script order: the first is speaking within ~0.5 s,
   // and the rest are fetched while earlier lines play
   int fresh = 0, total = 0;

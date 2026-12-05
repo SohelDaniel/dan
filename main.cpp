@@ -3,7 +3,8 @@
 //   ./tutor scripts/bank.dan                 play it (hot-reloads when the file changes)
 //   ./tutor scripts/bank.dan                 narrated by Inworld TTS (streamed) when an API key is found
 //   ./tutor scripts/bank.dan --mute          no voice: estimated word timing
-//   ./tutor scripts/bank.dan --voice-id Ashley --speed 1.1
+//   ./tutor scripts/bank.dan --voice-id Ashley --rate 1.1    another voice, asked to speak a little faster
+//   ./tutor scripts/bank.dan --speed 1.5     played at one and a half times the speed, as a video is (pitch kept)
 //   ./tutor scripts/bank.dan --record out.mp4
 //   ./tutor scripts/bank.dan --readback      no window: run to the end, print the scene as markup
 //   ./tutor scripts/bank.dan --check         no window: decodability test (readback -> parse -> same scene)
@@ -55,7 +56,7 @@ static void keepAwake() {
 
 static int usage() {
   std::fprintf(stderr,
-               "usage: tutor <script.dan> [--mute] [--voice-id Tyler] [--speed 1.0] [--model inworld-tts-2]\n"
+               "usage: tutor <script.dan> [--mute] [--voice-id Tyler] [--rate 1.0] [--speed 1.0] [--model inworld-tts-2]\n"
                "             [--inworld-key KEY] [--record out.mp4] [--readback] [--check] [--prepare-voice] [--font file.ttf]\n"
                "             [--theme NAME[:day|:night]] [--print-theme]\n"
                "voice: Inworld TTS; key from --inworld-key, $INWORLD_API_KEY or ./.inworld_key\n");
@@ -89,7 +90,8 @@ int main(int argc, char **argv) {
     else if (a == "--verbose" || a == "-v") opt.verbose = true;
     else if (a == "--mute" || a == "--no-voice") mute = true;
     else if (a == "--voice-id" && i + 1 < argc) opt.tts.voiceId = argv[++i];
-    else if (a == "--speed" && i + 1 < argc) opt.tts.speakingRate = std::clamp((float)std::atof(argv[++i]), 0.5f, 1.5f);
+    else if (a == "--rate" && i + 1 < argc) opt.tts.speakingRate = std::clamp((float)std::atof(argv[++i]), 0.5f, 1.5f); // how fast the voice is asked to speak
+    else if (a == "--speed" && i + 1 < argc) opt.speed = std::clamp((float)std::atof(argv[++i]), 0.5f, 2.f); // how fast the lesson is played
     else if (a == "--model" && i + 1 < argc) opt.tts.modelId = argv[++i];
     else if (a == "--inworld-key" && i + 1 < argc) key = argv[++i];
     else if (a == "--wpm" && i + 1 < argc) opt.wpm = (float)std::atof(argv[++i]);
@@ -134,6 +136,7 @@ int main(int argc, char **argv) {
   opt.voice = !mute && !opt.tts.apiKey.empty();
   opt.recording = !record.empty();
   opt.offline = !record.empty() || !snapshot.empty() || !layoutReport.empty();
+  if (opt.offline) opt.speed = 1; // a video, a frame and a report are made at the lesson's own pace
 
   // ---------------------------------------------------------- layout report: play headless, sample the checker
   if (!layoutReport.empty()) {

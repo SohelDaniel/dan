@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sayCount, partName, partTools, partAnswers, lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from '../chat/player.mjs';
+import { SPEEDS } from '../chat/settings.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 let failed = 0;
@@ -97,6 +98,15 @@ check('a press that is none is nothing', same(press('rewind', at(3, 1)), {}));
   check('over the timeline the bar says the part and the sentence, and no tick is left to a browser tooltip',
     page.includes('id="peek"') && /onmousemove/.test(page) && !/class="tick[^>]*title=/.test(page));
   check('no icon in the header is without its word', !/<button class="ib" id="(video|save|talkBtn)"/.test(page));
+  // the speed: a button in the bar as a video player has one, not a menu in Settings (the user, 2026-12-05)
+  const speeds = JSON.parse((page.match(/const SPEEDS = (\[[^\]]*\])/) || [])[1] || '[]');
+  check('the bar has the speed, with the speeds the server takes', page.includes('id="pSpeed"') && page.includes('id="speedRow"') && speeds.join() === SPEEDS.join(), speeds);
+  check('a speed chosen is sent, kept, told to the stage and to every page', page.includes("post('/api/speed'") && server.includes("url.pathname === '/api/speed'") &&
+    server.includes("stageSend('#!speed ' + speed)") && server.includes("broadcast({ t: 'speed', speed })") && page.includes("e.t === 'speed'"));
+  check('a stage is told the speed as it starts, and a video is made at its own', /function attachStage[\s\S]*?stageSend\('#!speed ' \+ speed\)/.test(server) &&
+    /'--stdin', \.\.\.stageArgs\(\), \.\.\.\(speed !== 1/.test(server) && !/const (voiceArgs|stageArgs)[^\n]*speed/.test(server));
+  check('the keys are a video player\'s: Shift+. faster, Shift+, slower', /k === '>' \|\| k === '<'/.test(page));
+  check('Settings no longer has a speed', !page.includes('id="speed"') && !/api\/voice', \{ speed/.test(page));
 }
 
 process.exit(failed ? 1 : 0);

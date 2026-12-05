@@ -111,7 +111,7 @@ check('a reply without a map and its question fails, and leaves no map', threw &
 // one tutor, Opus with long thinking (a friend's first lessons ran on a model nobody had tuned, because Settings
 // offered it and a new install started on it)
 {
-  const { choices, readSettings, writeSettings, modelOf } = await import('../chat/settings.mjs');
+  const { choices, readSettings, writeSettings, modelOf, speedOf, SPEEDS } = await import('../chat/settings.mjs');
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const none = (name, def) => def, flags = (given) => (name, def) => given[name] ?? def;
   check('a new install starts on Opus with long thinking', same(modelOf({}, none), { model: 'opus', effort: 'high' }), modelOf({}, none));
@@ -121,7 +121,9 @@ check('a reply without a map and its question fails, and leaves no map', threw &
   check('a thinking level that is none is the built-in one', modelOf({}, flags({ '--effort': 'forever' })).effort === 'high');
   check('a request cannot change the model', same(choices({ model: 'sonnet', effort: 'low' }), {}), choices({ model: 'sonnet', effort: 'low' }));
   check('what means nothing changes nothing', same(choices({ model: '', effort: 'forever', on: 'yes', voice: 7, speed: 9 }), {}) && same(choices(undefined), {}), choices({ model: '', effort: 'forever', on: 'yes', voice: 7, speed: 9 }));
-  check('the voice turned off is a choice, and so is its speed', same(choices({ on: false, speed: '0.95' }), { mute: true, speed: 0.95 }) && choices({ on: true }).mute === false, choices({ on: false, speed: '0.95' }));
+  check('the voice turned off is a choice, and so is how fast a lesson plays', same(choices({ on: false, speed: '1.5' }), { mute: true, speed: 1.5 }) && choices({ on: true }).mute === false, choices({ on: false, speed: '1.5' }));
+  // (the pace the voice speaks at was a choice once, kept under the same name: 0.95 is not a speed of the player's)
+  check('a speed is one a video player offers, and anything else is its own speed', same(choices({ speed: 0.95 }), {}) && speedOf(0.95) === 1 && speedOf('1.25') === 1.25 && speedOf(undefined) === 1 && SPEEDS[0] === 0.75 && SPEEDS.at(-1) === 2, SPEEDS);
   const kept = path.join(scratch, 'settings.json');
   check('no settings file is no choices yet, not an error', same(readSettings(kept), {}));
   writeSettings(kept, { voice: 'Tyler', speed: 0.95, mute: true });

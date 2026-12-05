@@ -118,8 +118,9 @@ box is empty, Space pauses and plays and the arrow keys step a sentence (with Sh
 
 **The voice.** Get a key at [inworld.ai](https://inworld.ai) (the long "Basic" key in its portal), open **Settings**
 in the tutor and paste it into **Voice key**. It is checked, saved on your Mac only (in `.inworld_key`, which git
-ignores), and the tutor speaks from its next sentence. Settings is also where you pick the voice and its speed
-(each is kept as you choose it), and where it says so if Claude Code is missing.
+ignores), and the tutor speaks from its next sentence. Settings is also where you pick the voice and the look
+(each is kept as you choose it), and where it says so if Claude Code is missing. How fast a lesson plays is the
+speed button under the stage, as on a video: 0.75× to 2×, the voice's pitch kept.
 
 **The look.** Settings has one more choice, **Look**: Folio, Instrument or Slate. A look is a whole theme for the
 window and the stage together, with a day and a night version that follow your Mac's appearance. Its colours are
@@ -215,7 +216,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `markup/placement.cpp`, `binding.cpp`, `annotate.cpp`, `area.cpp`, `fields.cpp`, `trails.cpp`, `camera.cpp`, `controls.cpp` | the engine's side of placement; words vs picture lints and pointing; notes, areas, fields, trails, the 2D camera, learner sliders |
 | `markup/space.cpp`, `markup/viz/` | 3D: one CPU projection, shapes, a camera in words, painter's order |
 | `markup/render.cpp` | drawing only, reads layout results |
-| `markup/tts.*`, `markup/tex.*`, `tools/tex/` | Inworld streaming TTS (48 kHz, word timings, disk cache); LaTeX through MathJax to glyph outlines |
+| `markup/tts.*`, `markup/stretch.*`, `markup/tex.*`, `tools/tex/` | Inworld streaming TTS (48 kHz, word timings, disk cache); a recording played faster or slower with its pitch kept (the speed button); LaTeX through MathJax to glyph outlines |
 | `rm/raymanim.*` | a small Manim-style animation library on raylib: mobjects, `Create`, `Transform`, rate functions, trackers and updaters |
 | `chat/server.mjs`, `chat/index.html` | the chat: one persistent `claude -p` per chat, fences to beats, SSE transcript, interrupts, background `--check`; the interface (courses, chats, the stage's pane, a lesson's parts) |
 | `chat/player.mjs` | the lesson's bar under the stage: the parts and their spoken lines, where the stage is among them, what each press means |
