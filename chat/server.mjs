@@ -29,7 +29,7 @@ import { runPython, substitute, blockHeader } from './compute.mjs';
 import { beats } from './beats.mjs';
 import * as courses from './courses.mjs';
 import { pageTheme, stageSpec, lookOf } from './theme.mjs';
-import { createExplainer } from './explain.mjs';
+import { cutAt, askText, writeAside, asidePress, asideNote } from './aside.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { CLEAN_ENV, claudeArgs, chatHome, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
@@ -70,7 +70,7 @@ function choose(b) {
   if (c.scheme) scheme = c.scheme;
   writeSettings(SETTINGS, { voice, speed, mute: voiceOff, look, scheme, ...(saved.developer ? { developer: saved.developer } : {}) });
 }
-// what a stage (the lesson's, a video's, a side explanation's window) is told about the voice and the look
+// what a stage (the lesson's, a video's) is told about the voice and the look
 const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
 const stageArgs = () => [...voiceArgs(), '--theme', stageSpec(look, scheme)];
 
@@ -147,6 +147,7 @@ function openSession(id) {
 
 function switchTo(next) {
   stopClaude();
+  aside = null; // a side explanation is the open chat's: it is not waited for from another
   S = next;
   // warm: the first message doesn't wait for start-up. With the thinking level: started without it, the warm one
   // never matched the first turn's and was thrown away every time
@@ -184,6 +185,9 @@ function chatMenu(b) {
 // ------------------------------------------------------------ the stage (tutor --stdin) and what it says
 let stage = null;
 const speech = { lines: [], current: null, speaking: false, lastText: '' }; // what the learner has heard this turn
+// Which spoken lines are heard for the first time: those of an answer as it is given. A line the stage was loaded
+// with, or goes back to, is said again, and the transcript does not write it down twice.
+const firstTime = { left: 0, seen: new Set() }; // left: lines given to the stage and not yet said; seen: the stage's own numbers for those said
 // the player's bar: the parts (answers, by number) whose spoken lines the stage holds, in order, and what the stage
 // last said of where it is among them
 let onStage = [];
@@ -261,7 +265,9 @@ function onStageEvent(ev) {
     speech.lastText = text;
     if (S.turnTimes && S.turnTimes.voice === null) S.turnTimes.voice = S.turnAt();
     stageSend('#!state idle'); // it's talking now
-    broadcast({ t: 'say', uid, text });
+    const again = firstTime.seen.has(uid) || firstTime.left <= 0;
+    if (!again) { firstTime.seen.add(uid); firstTime.left--; }
+    broadcast({ t: 'say', uid, text, again });
   } else if (kind === 'word') {
     const [uid, w] = rest.split(' ').map(Number);
     if (speech.current && speech.current.uid === uid) speech.current.word = w;
@@ -278,11 +284,15 @@ function onStageEvent(ev) {
   } else if (kind === 'place') { // "<spoken lines> <at> <playing|paused|waiting|ended>": the bar under the stage follows it
     const [, at, state] = rest.split(' ');
     stagePlace = { at: Number(at), state };
+    if (aside?.state === 'playing') { // the stage holds a side explanation: at its end the lesson goes on
+      if (state === 'playing') aside.began = true;
+      else if (state === 'ended' && aside.began) return void endAside('back');
+    }
     broadcast({ t: 'place', ...playerInfo() });
   } else if (kind === 'input') {
     submit(JSON.parse(rest), 'stage');
-  } else if (kind === 'explain') { // "?…" typed on the paused stage: a side answer about this moment
-    explainMoment(JSON.parse(rest));
+  } else if (kind === 'explain') { // "?…" typed on the paused stage: this moment explained again, with what was asked
+    explainAgain(JSON.parse(rest));
   } else if (kind === 'captured') {
     captureWaiters.get(rest)?.();
   } else if (kind === 'set') { // the learner dragged a slider: the stage's model has the new value now
@@ -296,6 +306,8 @@ function onStageEvent(ev) {
 // show this text from scratch (session open, a part played again); `turns`: the parts whose spoken lines are in it
 function loadStage(text, turns = []) {
   onStage = turns;
+  sideOnStage = false;
+  firstTime.left = 0; firstTime.seen.clear();
   stagePlace = { at: -1, state: 'ended' };
   fs.writeFileSync(file('live.dan'), text);
   if (stageAlive()) stageSend(`#!load ${file('live.dan')}`);
@@ -389,19 +401,65 @@ function startClaude(model, effort) {
 }
 function stopClaude() { if (claude) { claude.onEvent = null; claude.p.kill(); claude = null; } }
 
-// ------------------------------------------------------------ pause and ask (chat/explain.mjs)
-const explainer = createExplainer({ tutor: TUTOR, root: ROOT, system: SYSTEM, model: () => defaultModel, effort: () => defaultEffort,
-  env: CLEAN_ENV, voiceArgs: stageArgs });
+// ------------------------------------------------------------ explain again (chat/aside.mjs)
+// One at a time, in the open chat: the lesson is cut at a sentence, a side explanation is asked for and played on
+// this stage from the picture as it stands, and the lesson goes back to that sentence.
+let aside = null; // { dir, from: { turn, say, ended }, q, line, state: 'asking' | 'playing', name, spoken, began }
+let sideOnStage = false; // the stage holds a side explanation's script, not the lesson's
 const captureWaiters = new Map(); // dir -> resolve: the stage wrote that frame and its state
 const captured = (dir) => new Promise((resolve) => {
   const done = () => { captureWaiters.delete(dir); resolve(); };
   captureWaiters.set(dir, done);
   setTimeout(done, 5000); // a stage that doesn't answer doesn't hold the question up
 });
-function explainMoment(question) {
-  explainer.explain({ session: S, question, heard: heardSoFar(), stage: { send: stageSend, captured },
-    ui: { broadcast, note: (t) => { S.note = S.note ? S.note + '\n' + t : t; } } })
-    .catch((e) => broadcast({ t: 'explain', state: 'failed', q: question, error: String(e) }));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tellAside = (state, more = {}) => { broadcast({ t: 'aside', state, q: aside?.q || '', ...more }); broadcast({ t: 'place', ...playerInfo() }); };
+async function explainAgain(question = '') {
+  if (aside && aside.state !== 'playing') return { ok: true }; // already on its way, or just over
+  const tried = aside?.spoken ? [...(aside.tried || []), ...aside.spoken] : []; // asked again during one: another way than that, too
+  const from = aside ? aside.from : cutAt(playerInfo());
+  if (!from) return { error: 'nothing has been said yet' };
+  const chat = S, parts = lessonParts(partTexts()), part = parts.find((p) => p.turn === from.turn);
+  const dir = path.join(S.dir, 'asides', String(fs.existsSync(path.join(S.dir, 'asides')) ? fs.readdirSync(path.join(S.dir, 'asides')).length + 1 : 1).padStart(2, '0'));
+  fs.mkdirSync(dir, { recursive: true });
+  const mine = aside = { dir, from, q: String(question).trim(), line: part.lines[from.say] || '', state: 'asking', tried };
+  stageSend('#!pause');
+  tellAside('asking');
+  while (S.busy && aside === mine) await sleep(250); // an answer still being written is not yet in the conversation a fork reads
+  if (aside !== mine) return { ok: true };
+  const shot = captured(dir);
+  stageSend(`#!capture ${dir}`);
+  await shot;
+  const made = await writeAside({ chat, dir, system: SYSTEM, model: defaultModel, text: (stage) =>
+    askText({ line: mine.line, before: part.lines[from.say - 1], ended: from.ended, question: mine.q, tried, stage }) })
+    .catch((e) => ({ error: String(e.message || e) }));
+  if (aside !== mine) return { ok: true }; // the learner went on meanwhile
+  if (made.error) { aside = null; tellAside('failed', { error: made.error }); return { error: made.error }; }
+  Object.assign(mine, { state: 'playing', name: made.name, spoken: made.spoken, began: false });
+  onStage = [];
+  sideOnStage = true;
+  firstTime.left = 0; firstTime.seen.clear();
+  stagePlace = { at: -1, state: 'playing' };
+  stageSend(`#!load ${made.file} ${made.line}`);
+  tellAside('playing', { name: made.name, spoken: made.spoken });
+  return { ok: true };
+}
+// A side explanation is over: heard to its end, left with the bar, or cut by a question. 'back': the lesson goes
+// on from the sentence it was cut at, said again from its start.
+async function endAside(how) {
+  const a = aside;
+  if (!a || a.state === 'leaving') return;
+  if (a.spoken) { // it was played: the transcript keeps it, and the lesson's tutor hears of it with the next message
+    logMsg({ role: 'aside', q: a.q, line: a.line, name: a.name, spoken: a.spoken, turn: a.from.turn, say: a.from.say });
+    S.note = (S.note ? S.note + '\n' : '') + asideNote({ line: a.line, question: a.q, spoken: a.spoken });
+  }
+  if (how === 'back') { // the bar stays where the lesson was cut until that sentence is on the stage again
+    a.state = 'leaving';
+    await showPart(a.from.turn, a.from.say);
+    if (aside !== a) return;
+  }
+  aside = null;
+  tellAside('done');
 }
 
 // ------------------------------------------------------------ input: from the stage or the browser
@@ -448,6 +506,8 @@ function submit(text, source, files, handoff = false, picked = []) {
   const attached = [...saveAttachments(files), ...courseAttachments(text, picked)];
   if (!text && attached.length) text = attached.some((a) => kindOf(a.name, a.type) !== 'image') ? 'Explain this.' : 'Explain what this shows.';
   if (!text) return;
+  const overSide = aside?.state === 'playing'; // a question: the side explanation, if one is on, gives way to it
+  endAside();
   broadcast({ t: 'user', text, source, files: attached.map((a) => ({ name: a.name, type: a.type })) });
   stageSend(`#!state thinking ${text.replace(/\n/g, ' ')}`);
   broadcast({ t: 'state', v: 'thinking' });
@@ -459,7 +519,7 @@ function submit(text, source, files, handoff = false, picked = []) {
     return;
   }
   if (speech.speaking) { // finished writing, still talking: cut the talk
-    S.note = `(The learner interrupted you. They had heard: "${heardSoFar()}". The rest of that answer was skipped.)`;
+    if (!overSide) S.note = `(The learner interrupted you. They had heard: "${heardSoFar()}". The rest of that answer was skipped.)`;
     stageSend('#!interrupt');
   }
   runTurn(text, source, undefined, attached);
@@ -509,8 +569,8 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   // ---- the reply stream: a fence parser (plan / python / scene / memory), then beats to the stage
   const stateBefore = read('state.dan');
   fs.writeFileSync(file('turn.dan'), '');
-  // an earlier part was being played again: the answer goes on the stage as the lesson left it, not on that part
-  if (onStage.length && onStage[onStage.length - 1] !== S.turn) loadStage(read('state.dan'));
+  // an earlier part was being played again, or a side explanation: the answer goes on the stage as the lesson left it
+  if (sideOnStage || (onStage.length && onStage[onStage.length - 1] !== S.turn)) loadStage(read('state.dan'));
   if (!onStage.includes(S.turn + 1)) onStage.push(S.turn + 1);
   fs.appendFileSync(file('live.dan'), `# --- turn ${S.turn + 1} ---\n`);
   let mode = 'none', partial = '', memText = '', mapText = '', courseText = '';
@@ -538,7 +598,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (times.stage === null) { times.stage = S.turnAt(); broadcast({ t: 'drawing' }); }
     const chunk = lines.join('\n') + '\n';
     fs.appendFileSync(file('turn.dan'), chunk); // the record is what was actually shown
-    for (const l of lines) if (l.trim().startsWith('Say:')) msg.spoken.push(spokenText(l)); // the transcript keeps the words
+    for (const l of lines) if (l.trim().startsWith('Say:')) { msg.spoken.push(spokenText(l)); firstTime.left++; } // the transcript keeps the words
     appendStage(chunk);
   };
   // a sentence's audio starts as soon as it is written; its beat follows when complete (beats.mjs)
@@ -717,6 +777,9 @@ const turnFiles = () => fs.readdirSync(path.join(S.dir, 'turns')).sort().map((f)
 const partTexts = () => [...turnFiles(), ...(S.busy && onStage.includes(S.turn + 1) && read('turn.dan').trim() ? [read('turn.dan')] : [])];
 function playerInfo() {
   const parts = lessonParts(partTexts());
+  // during a side explanation the lesson is held at the sentence it was cut at, and the bar plays the explanation
+  if (aside) return { parts, here: { turn: aside.from.turn, say: aside.from.say }, state: aside.state === 'playing' ? stagePlace.state : 'paused',
+    aside: { state: aside.state, q: aside.q, name: aside.name || '', says: aside.spoken?.length || 0, at: stagePlace.at } };
   return { parts, here: placeOf(parts, onStage, stagePlace.at), state: stagePlace.state };
 }
 // A spoken line of a part, on the stage. A part that is not there is put there the way it was first seen: the stage
@@ -730,6 +793,12 @@ async function showPart(turn, say) {
   if (say > 0) stageSend(`#!say ${say}`);
 }
 async function player(b) {
+  if (aside) { // the bar is the side explanation's, until it is left
+    const side = asidePress(String(b.do || ''), aside, stagePlace.at);
+    if (side.line) stageSend(side.line);
+    if (side.leave) await endAside(side.leave);
+    if (side.leave !== 'to') return { ok: true };
+  }
   const what = press(String(b.do || ''), playerInfo(), b);
   if (what.line) stageSend(what.line);
   else if (what.show) {
@@ -787,9 +856,9 @@ const server = http.createServer(async (req, res) => {
     submit(b.text, b.handoff ? 'handoff' : 'browser', b.files, !!b.handoff, b.courseFiles);
     return json(res, { ok: true });
   }
-  if (url.pathname === '/api/explain') { // "?…" typed in the browser: a side answer about the paused moment
-    explainMoment(String(b.text || ''));
-    return json(res, { ok: true });
+  if (url.pathname === '/api/again') { // "Explain again": the sentence the lesson is on, another way, then back to it
+    const going = explainAgain(String(b.text || '')); // (answered at once: the explanation is heard of on the stream)
+    return json(res, aside ? { ok: true } : await going);
   }
   // ---- courses: none of this touches the running chat, so it is answered while the tutor talks too
   if (url.pathname === '/api/courses') return json(res, courses.createCourse(b.name));
@@ -890,7 +959,7 @@ server.listen(PORT, '127.0.0.1', () => {
   if (!argv.includes('--no-open')) spawn('open', [`http://localhost:${PORT}`], { stdio: 'ignore' });
   if (APP) stageSend('#!ready'); // the app shows the page now
 });
-function quit() { stopClaude(); explainer.close(); if (stageAlive()) stage.kill(); process.exit(0); }
+function quit() { stopClaude(); if (stageAlive()) stage.kill(); process.exit(0); }
 // a slip in one turn or one request is logged, and the chat goes on: Node would otherwise exit, stage and all
 process.on('unhandledRejection', (e) => console.error('tutor: unhandled error (the server keeps running):', e));
 process.on('SIGINT', quit);

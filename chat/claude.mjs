@@ -74,14 +74,15 @@ export const modelHelp = (err, model) => (NO_MODEL.test(err)
 export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code could not be started: ${e.message}`);
 
 // -> { text, error, limit, secs, sid }. resume: a session id from an earlier call, to go on in that conversation;
-// when that conversation is no longer there, the call is made once more as a new one. why: what the call is for,
-// in the usage log (usage.mjs).
-export function ask({ system, content, model = 'opus', effort = 'high', cwd = claudeHome(), resume, why = 'other' }) {
+// when that conversation is no longer there, the call is made once more as a new one. fork: the conversation is
+// read, not added to (the answer is in a conversation of its own, whose id comes back as sid); a fork runs in the
+// folder its conversation began in. why: what the call is for, and chat: whose it is, in the usage log (usage.mjs).
+export function ask({ system, content, model = 'opus', effort = 'high', cwd = claudeHome(), resume, fork = false, why = 'other', chat = '' }) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const p = spawn('claude', claudeArgs({ model, effort, system, resume }), { cwd, env: CLEAN_ENV });
-    let buf = '', text = '', error = '', err = '', sid = resume, lost = false;
-    const heard = listener(() => ({ why, model, effort, prompt: system ? promptId(system) : '' }));
+    const p = spawn('claude', claudeArgs({ model, effort, system, resume, fork }), { cwd, env: CLEAN_ENV });
+    let buf = '', text = '', error = '', err = '', sid = fork ? null : resume, lost = false;
+    const heard = listener(() => ({ why, ...(chat ? { chat } : {}), model, effort, prompt: system ? promptId(system) : '' }));
     p.stdout.on('data', (d) => {
       buf += d;
       let i;
@@ -99,7 +100,7 @@ export function ask({ system, content, model = 'opus', effort = 'high', cwd = cl
     p.on('error', (e) => { error = startError(e); });
     p.on('close', (code) => {
       heard.flush();
-      if (lost && resume) return resolve(ask({ system, content, model, effort, cwd, why })); // afresh, once
+      if (lost && resume) return resolve(ask({ system, content, model, effort, cwd, why, chat })); // afresh, once
       if (!text && !error) error = err.trim().split('\n').pop() || `claude exited with ${code}`;
       const limit = LIMIT.test(error) || LIMIT.test(text.slice(0, 300));
       if (limit && !error) { error = text.slice(0, 200); text = ''; }

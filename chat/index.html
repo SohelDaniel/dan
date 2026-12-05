@@ -123,7 +123,12 @@
   #player .peek b { color: var(--accent); font-weight: 600; } #player .peek .nm { flex: none; }
   #player .peek .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
   #player .peek .n { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #player .top.peeking .chapters { visibility: hidden; }
+  #player .top.peeking .chapters, #player .top.siding .chapters { visibility: hidden; }
+  /* a side explanation ("Explain again") has the row while it is on: what it is, and the way back */
+  #player .side { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; gap: 8px; padding: 0 2px 0 10px; font-size: 12px; color: var(--soft); white-space: nowrap; }
+  #player .side b { color: var(--accent); font-weight: 600; flex: none; }
+  #player .side .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #player .top.peeking .side { visibility: hidden; }
   .chap { flex: 0 1 auto; min-width: 26px; display: block; height: 22px; line-height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chap b { font-weight: 600; color: var(--muted); }
   button.chap:hover { background: var(--raised); color: var(--fg); }
@@ -141,6 +146,7 @@
   #timeline .tick.now::before { background: var(--accent); height: 8px; } #timeline .tick.now:first-child::before { height: 12px; }
   #timeline .tick:hover::before { background: var(--fg); }
   #player .count { color: var(--muted); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+  #pAgain { margin-left: 8px; color: var(--soft); } #pAgain:disabled { opacity: .45; pointer-events: none; }
 
   #f { padding: 12px 16px 14px; flex: none; }
   #f.drop .composer { border-color: var(--accent); border-style: dashed; }
@@ -262,13 +268,14 @@
   <div id="show">
   <section id="stageWrap"><div id="canvas"><div id="trialCard" class="over" hidden><i data-ic="circle"></i><span>A card drawn over the lesson: click me</span></div></div></section>
   <div id="player" hidden>
-    <div class="top"><div class="chapters" id="chapters"></div><div class="peek" id="peek" hidden></div></div>
+    <div class="top"><div class="chapters" id="chapters"></div><div class="side" id="sideRow" hidden></div><div class="peek" id="peek" hidden></div></div>
     <div class="bar">
       <button type="button" class="ib" id="pBack" title="Back a sentence (←)"><i data-ic="skip-back"></i></button>
       <button type="button" class="ib" id="pPlay"></button>
       <button type="button" class="ib" id="pFwd" title="On to the next sentence (→)"><i data-ic="skip-forward"></i></button>
       <div id="timeline"></div>
       <span class="count" id="pCount"></span>
+      <button type="button" class="hb" id="pAgain" title="Stop here and hear this step explained another way; the lesson then goes on from this sentence"><i data-ic="circle-help"></i><span>Explain again</span></button>
     </div>
   </div>
   </div>
@@ -640,13 +647,23 @@ function playerBar() {
   $('#timeline').innerHTML = parts.map((x, i) => `<span class="seg" style="flex:${x.says}">` + Array.from({ length: x.says }, (_, s) =>
     `<i class="tick${now(x, s) ? ' now' : said(x, s) ? ' done' : ''}" data-turn="${x.turn}" data-say="${s}"></i>`).join('') + '</span>').join('');
   peek(); // the bar was drawn again under the pointer: its label stays
+  // a side explanation: the lesson is held at the sentence it was cut at, and the bar plays the explanation
+  const side = p.aside, asking = side?.state === 'asking';
+  $('#sideRow').hidden = !side;
+  $('#sideRow').parentNode.classList.toggle('siding', !!side);
+  if (side) $('#sideRow').innerHTML = asking ? '<span class="thinking">Finding another way to explain this</span>'
+    : `<b>Explained again</b><span class="q">${esc(side.name)}</span><button type="button" class="chap" id="sideBack" title="Leave this and go on with the lesson from the sentence it stopped at">Back to the lesson</button>`;
+  $('#pAgain').disabled = asking;
   const part = here && parts.find((x) => x.turn === here.turn);
-  $('#pCount').textContent = part && !ended ? `${Math.max(1, here.say + 1)} / ${part.says}` : '';
+  $('#pCount').textContent = side ? (asking ? '' : `${Math.max(1, side.at + 1)} / ${side.says}`) : part && !ended ? `${Math.max(1, here.say + 1)} / ${part.says}` : '';
   const more = here && here.turn < parts[parts.length - 1].turn;
-  const [icon, tip] = playing ? ['pause', 'Pause (space)'] : !ended ? ['play', 'Play (space)'] : more ? ['play', 'Play the next part (space)'] : ['rotate-ccw', `Play ${here ? 'this' : 'the last'} part again (space)`];
+  const [icon, tip] = asking ? ['play', 'Never mind: go on with the lesson (space)'] : playing ? ['pause', 'Pause (space)'] : !ended ? ['play', 'Play (space)']
+    : more ? ['play', 'Play the next part (space)'] : ['rotate-ccw', `Play ${here ? 'this' : 'the last'} part again (space)`];
   $('#pPlay').innerHTML = ic(icon); $('#pPlay').title = tip;
   $('#pPlay').dataset.press = playing ? 'pause' : 'play';
 }
+$('#pAgain').onclick = () => post('/api/again').then(() => input.focus());
+$('#sideRow').onclick = (e) => { if (e.target.closest('#sideBack')) press('leave'); };
 $('#pPlay').onclick = () => ($('#pPlay').dataset.press === 'pause' ? press('pause') : press('play'));
 $('#pBack').onclick = () => press('back');
 $('#pFwd').onclick = () => press('forward');
@@ -702,6 +719,7 @@ async function load() {
   let turn = 0;
   for (const m of info.messages) {
     if (m.role === 'user') { userMsg(m.text, m.source, m.files); continue; }
+    if (m.role === 'aside') { sideMsg(m); continue; }
     const b = newBlock();
     if (m.stage) replayable(b, ++turn);
     if (m.memory) chip(b, 'mem', 'remembered');
@@ -791,15 +809,31 @@ async function coursePage(id) {
   };
 }
 
-// ---- pause and ask: a side answer about a paused moment
-let aside = null;
-function explainEvent(e) {
-  if (e.state === 'asking') aside = add('aside', `<div class="q">? ${esc(e.q || 'explain this')}</div><div class="lines"><div class="thinking">looking at the paused stage</div></div>`);
-  if (!aside) return;
-  const lines = aside.querySelector('.lines');
-  if (e.state === 'playing') lines.innerHTML = e.spoken.map((t) => `<p>${esc(t)}</p>`).join('') + '<div class="hint">playing in a second window · close it, then press space on the stage to go on</div>';
-  else if (e.state === 'failed') lines.innerHTML = `<div class="error">No answer${e.error ? ': ' + esc(e.error) : ''}</div>`;
-  else if (e.state === 'done') aside.querySelector('.hint')?.replaceChildren('back to the lesson · press space on the stage to go on');
+// ---- explain again: a side explanation of the sentence the lesson was on, in the transcript
+const saidLine = (t) => `<p class="said">${t.split(' ').map((w) => `<span class="w">${esc(w)}</span>`).join(' ')}</p>`;
+const sideHead = (m) => `<div class="q">Explained again${m.q ? ': ' + esc(m.q) : ''}${m.name ? ' · ' + esc(m.name) : ''}</div>`;
+function sideMsg(m) {
+  const d = add('aside', sideHead(m) + `<div class="lines">${(m.spoken || []).map(saidLine).join('')}</div>`);
+  d.querySelectorAll('p.said').forEach((p) => p.classList.add('done'));
+}
+let sideEl = null;
+function asideEvent(e) {
+  if (e.state === 'asking') sideEl = add('aside', sideHead(e) + '<div class="lines"><div class="thinking">finding another way</div></div>');
+  if (!sideEl) return;
+  if (e.state === 'playing') sideEl.innerHTML = sideHead(e) + `<div class="lines">${e.spoken.map(saidLine).join('')}</div>`;
+  else if (e.state === 'failed') sideEl.querySelector('.lines').innerHTML = `<div class="error">No other explanation came${e.error ? ': ' + esc(e.error) : ''}</div>`;
+  else if (e.state === 'done') { if (sideEl.querySelector('.thinking')) sideEl.remove(); sideEl = null; }
+}
+// A spoken line the transcript already has (a part played again, a sentence gone back to, a side explanation's)
+// is that line, said again: it is found by its words and lit, not written down twice.
+function saidAgain(text, uid) {
+  const p = [...log.querySelectorAll('p.said')].reverse().find((x) => x.textContent === text);
+  if (!p) return;
+  log.querySelectorAll(`p.said[data-uid="${uid}"]`).forEach((x) => delete x.dataset.uid);
+  p.dataset.uid = uid;
+  p.classList.remove('done');
+  p.querySelectorAll('.w').forEach((w) => w.classList.remove('on', 'now'));
+  p.scrollIntoView({ block: 'nearest' });
 }
 
 // ---- live: everything the stage and the tutor do arrives here
@@ -818,12 +852,13 @@ es.onmessage = (msg) => {
     return;
   }
   if (e.t === 'place') { info.player = e; playerBar(); return; }
-  if (e.t === 'explain') return explainEvent(e);
+  if (e.t === 'aside') return asideEvent(e);
+  if (e.t === 'say' && e.again) { saidAgain(e.text, e.uid); if (!info.speaking) { info.speaking = true; header(); } return; }
   if (!block) block = newBlock();
   if (e.t === 'say') { thinking(block, false); spokenLine(block, e.text, e.uid, false); if (!info.speaking) { info.speaking = true; header(); } }
   else if (e.t === 'idle') { info.speaking = false; header(); }
   else if (e.t === 'word') {
-    const p = block.lines.querySelector(`p[data-uid="${e.uid}"]`) || log.querySelector(`p.said[data-uid="${e.uid}"]:last-of-type`);
+    const p = [...log.querySelectorAll(`p.said[data-uid="${e.uid}"]`)].pop();
     if (p) p.querySelectorAll('.w').forEach((w, k) => { w.classList.toggle('on', k < e.i); w.classList.toggle('now', k === e.i); });
   } else if (e.t === 'end') log.querySelectorAll(`p.said[data-uid="${e.uid}"]`).forEach((p) => p.classList.add('done'));
   else if (e.t === 'memory') chip(block, 'mem', 'remembered');
@@ -910,7 +945,7 @@ form.onsubmit = (e) => {
   e.preventDefault();
   const t = input.value.trim(); if (!t && !pending.length && !cpicked.length) return;
   input.value = ''; input.style.height = ''; ready(); place();
-  if (t.startsWith('?') && !pending.length) { post('/api/explain', { text: t.slice(1).trim() }); return; } // about the paused moment, beside the lesson
+  if (t.startsWith('?') && !pending.length) { post('/api/again', { text: t.slice(1).trim() }); return; } // "?…": this moment explained again, with what is asked
   send(t);
 };
 $('#continue').onclick = () => send('Continue.');

@@ -111,14 +111,14 @@ server.registerTool('show', {
 });
 
 server.registerTool('ask', {
-  title: 'Ask about the paused stage',
-  description: 'A side question about what is on the stage right now ("why is that 6?"): the tutor pauses, answers in a second window from that exact moment, and the lesson stays where it was. Returns the answer\'s words.',
+  title: 'Ask about this moment of the lesson',
+  description: 'A side question about what is on the stage right now ("why is that 6?"): the lesson stops at its sentence, the tutor answers on the stage from that exact picture, and the lesson then goes on from that sentence. Returns the answer\'s words.',
   inputSchema: { question: z.string() },
 }, async ({ question }) => {
   await ensureTutor();
   const ctrl = new AbortController();
   const res = await fetch(BASE + '/api/events', { signal: ctrl.signal });
-  await postJson('/api/explain', { text: question });
+  await postJson('/api/again', { text: question });
   const reader = res.body.getReader(); const dec = new TextDecoder();
   let buf = '', spoken = null, state = '';
   const timer = setTimeout(() => ctrl.abort(), 4 * 60_000);
@@ -132,13 +132,13 @@ server.registerTool('ask', {
         const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
         const line = chunk.split('\n').find((l) => l.startsWith('data:'));
         let e; try { e = JSON.parse(line?.slice(5) || ''); } catch { continue; }
-        if (e.t === 'explain' && (e.state === 'playing' || e.state === 'failed')) { spoken = e.spoken || []; state = e.state; break; }
+        if (e.t === 'aside' && (e.state === 'playing' || e.state === 'failed')) { spoken = e.spoken || []; state = e.state; break; }
       }
       if (state) break;
     }
   } catch (e) { if (e.name !== 'AbortError') throw e; }
   finally { clearTimeout(timer); ctrl.abort(); }
-  return text(state === 'failed' ? 'The tutor could not answer that.' : spoken ? `The answer plays beside the lesson. It says:\n${spoken.join('\n')}` : 'No answer arrived in time.');
+  return text(state === 'failed' ? 'The tutor could not answer that.' : spoken ? `The answer is playing on the stage; the lesson goes on after it. It says:\n${spoken.join('\n')}` : 'No answer arrived in time.');
 });
 
 server.registerTool('stage', {

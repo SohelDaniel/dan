@@ -32,7 +32,7 @@ picture is the one the markup describes.
 | | |
 |---|---|
 | **Ask anything** | Type on the stage window or in the browser console. Claude plans the explanation, writes Dan one beat at a time, and the stage plays each line while the next is still being written. Formulas are typeset with LaTeX, with one step per sentence and a rest after it. |
-| **Pause and ask** | Press space, type a question about what is on screen, and get a spoken aside about the paused frame. |
+| **Explain again** | One button under the stage. The lesson stops at its sentence, that step is explained another way on the same picture, and the lesson goes on from the sentence it stopped at. |
 | **From any Claude chat** | The tutor is also an MCP server. In Claude Code or the Claude desktop app, say "show me this on the stage" and the chat's Claude hands a brief to the tutor, which explains it the way it always does. |
 | **Save a video** | One click renders the lesson to mp4 with the narration. |
 | **Write Dan yourself** | `tutor write` opens an editor beside the stage. What you type plays as you type it, with the lints and the readback alongside. |
@@ -222,7 +222,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
 | `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 34 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
-| `chat/explain.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | pause and ask; sandboxed python blocks; files the learner uploads |
+| `chat/aside.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | "Explain again"; sandboxed python blocks; files the learner uploads |
 | `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
 | `tests/` | doctest units (place, viz, parser, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, the chat's pieces and MCP |
 | `scripts/*.dan` | 39 example explanations |

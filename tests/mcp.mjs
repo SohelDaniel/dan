@@ -28,7 +28,7 @@ const stub = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(': hello\n\n'); clients.add(res); res.on('close', () => clients.delete(res));
     } else if (url.pathname === '/api/info') json({ session: 'stub-chat', busy: false, state: 'mark a dot v=1\n', lints: ['layout: a overlaps b'] });
     else if (url.pathname === '/api/send') { got.sends.push(b); json({ ok: true }); setTimeout(() => { emit({ t: 'say', uid: 1, text: 'First words.' }); emit({ t: 'say', uid: 2, text: 'More.' }); emit({ t: 'idle' }); }, 200); }
-    else if (url.pathname === '/api/explain') { got.explains.push(b); json({ ok: true }); setTimeout(() => emit({ t: 'explain', state: 'playing', q: b.text, spoken: ['Because six.'] }), 200); }
+    else if (url.pathname === '/api/again') { got.explains.push(b); json({ ok: true }); setTimeout(() => emit({ t: 'aside', state: 'playing', q: b.text, spoken: ['Because six.'] }), 200); }
     else json({ error: 'not found' });
   });
 });

@@ -54,16 +54,18 @@ Measured (Sonnet, muted): visuals in about 2.5–5 s, voice right after.
 | `toolbox.md` | the moves, by what they show; each a complete, checked scene (`tests/toolbox.mjs`) |
 | `exemplars/` | the earlier nine examples, kept as regression scenes (golden, append), no longer in the prompt |
 | `idioms.md`, `idioms/` | moves mined from 3Blue1Brown (`tools/mine`), kept as data and checked scenes |
-| `compute.mjs`, `explain.mjs` | python blocks; pause and ask |
+| `compute.mjs`, `aside.mjs` | python blocks; "Explain again" |
 | `sessions/<id>/` | `state.txt`, `turn.txt`, `live.txt`, `turns/NNN.txt`, `lesson.txt`, transcript |
 | `library/`, `memory/` | saved scenes, learner memory |
 
-## Pause and ask
+## Explain again
 
-Pause the lesson (space), then type a line starting with `?` on the stage (or in the browser): `?why is that 6`.
-The stage keeps what you see and the scene as of that moment; a fork of the lesson's Claude session answers with a short
-scene that continues from it, in a second window, while the lesson stays paused. Close the window and press space to go
-on; the lesson hears what you asked on its next turn. Code: `chat/explain.mjs`, `#!capture` / `#!pause` in `main.cpp`.
+The button at the right of the bar under the stage (or a line starting with `?` typed in the question box or on the
+stage: `?why is that 6`). The lesson stops at the sentence it is on; the stage writes down what you see and the scene
+as of that moment; a fork of the lesson's Claude conversation, thinking quickly, writes a short scene that explains
+that step another way and continues from that picture; it plays on the same stage, and the lesson then goes back to
+the sentence it was cut at. The lesson's tutor hears of it with your next message. Code: `chat/aside.mjs`,
+`explainAgain` in `chat/server.mjs`, `#!capture` / `#!pause` in `main.cpp`.
 
 ## Computing: python blocks
 

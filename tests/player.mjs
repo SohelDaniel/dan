@@ -82,7 +82,8 @@ check('a press that is none is nothing', same(press('rewind', at(3, 1)), {}));
   const server = fs.readFileSync(path.join(root, 'chat', 'server.mjs'), 'utf8');
   const pressed = [...page.matchAll(/press\('(\w+)'/g)].map((m) => m[1]);
   check('the page has back, play or pause, forward and a timeline', ['back', 'play', 'pause', 'forward', 'to'].every((w) => pressed.includes(w)), pressed);
-  check('and every press it sends is one the player knows', pressed.length > 0 && pressed.every((w) => Object.keys(press(w, at(3, 1), { turn: 1, say: 0 })).length > 0), pressed);
+  // ('leave' is the way back from a side explanation: chat/aside.mjs, tests/aside.mjs)
+  check('and every press it sends is one the player knows', pressed.length > 0 && pressed.every((w) => w === 'leave' || Object.keys(press(w, at(3, 1), { turn: 1, say: 0 })).length > 0), pressed);
   check('the server has the route, and tells the page where the lesson is', server.includes("url.pathname === '/api/player'") && server.includes("t: 'place'"));
   check('over the timeline the bar says the part and the sentence, and no tick is left to a browser tooltip',
     page.includes('id="peek"') && /onmousemove/.test(page) && !/class="tick[^>]*title=/.test(page));
