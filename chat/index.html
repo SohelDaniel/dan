@@ -116,14 +116,21 @@
   #player { flex: none; align-self: center; box-sizing: border-box; max-width: 100%; padding: 8px 0 0; /* as wide as the stage: fit() */ }
   body.web #player { align-self: stretch; padding: 8px 16px 0; }
   /* the parts' names keep to one line and shorten to fit (the one playing last of all): the bar's height never changes */
-  #player .top { position: relative; }
-  #player .chapters { display: flex; gap: 6px; align-items: center; padding: 0 2px 6px; overflow: hidden; }
+  #player .top { position: relative; display: flex; }
+  #player .chapters { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; padding: 0 2px 6px; overflow: hidden; }
+  /* cards: a tool this part leans on, up from the sentence that needs it; each opens a lesson on the tool by itself */
+  #cards { flex: none; display: flex; gap: 6px; padding: 0 2px 6px 10px; }
+  #cards:empty { display: none; }
+  .card { display: inline-flex; align-items: center; gap: 5px; height: 22px; max-width: 220px; padding: 0 10px 0 7px; border-radius: 11px; font-size: 12px; background: var(--select); color: var(--fg); }
+  .card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .ic { width: 13px; height: 13px; color: var(--accent); flex: none; }
+  .card:hover { filter: brightness(1.12); }
   /* over the timeline, the same row says what is under the pointer; it takes the chapters' place, so the bar keeps its height */
   #player .peek { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: var(--fg); white-space: nowrap; }
   #player .peek b { color: var(--accent); font-weight: 600; } #player .peek .nm { flex: none; }
   #player .peek .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
   #player .peek .n { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #player .top.peeking .chapters, #player .top.siding .chapters { visibility: hidden; }
+  #player .top.peeking .chapters, #player .top.siding .chapters, #player .top.peeking #cards, #player .top.siding #cards { visibility: hidden; }
   /* a side explanation ("Explain again") has the row while it is on: what it is, and the way back */
   #player .side { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; gap: 8px; padding: 0 2px 0 10px; font-size: 12px; color: var(--soft); white-space: nowrap; }
   #player .side b { color: var(--accent); font-weight: 600; flex: none; }
@@ -148,7 +155,7 @@
   #player .count { color: var(--muted); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
   #pAgain { margin-left: 8px; color: var(--soft); } #pAgain:disabled { opacity: .45; pointer-events: none; }
 
-  #f { padding: 12px 16px 14px; flex: none; }
+  #f { padding: 8px 16px 14px; flex: none; }
   #f.drop .composer { border-color: var(--accent); border-style: dashed; }
   .ask { display: flex; gap: 10px; align-items: flex-end; }
   .composer { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 5px 6px; }
@@ -159,13 +166,20 @@
   .pick select { position: absolute; inset: 0; opacity: 0; cursor: pointer; } /* the system's own menu, opened by the icon */
   .send { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--line); color: var(--soft); flex: none; }
   .send.ready { background: var(--accent); color: var(--dark); }
-  #continue { height: 42px; padding: 0 16px; }
+  /* the learner's turn: what the tutor asked can be answered with a tap, and Continue goes on; the row keeps its
+     height whether or not it holds anything, so the stage above never moves when a part ends */
+  #turnRow { display: flex; align-items: center; gap: 8px; height: 30px; margin-bottom: 8px; }
+  #turnRow .grow { flex: 1; }
+  #answers { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+  .answer { flex: 0 1 auto; min-width: 40px; height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); color: var(--fg); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .answer:hover { border-color: var(--accent); }
+  #continue { height: 28px; padding: 0 12px; flex: none; }
   #files, #cfiles { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
   #files:empty, #cfiles:empty { display: none; }
   .file { display: inline-flex; align-items: center; gap: 6px; background: var(--raised); border-radius: var(--r); padding: 3px 4px 3px 9px; font-size: 12px; color: var(--soft); }
   .file img { height: 22px; border-radius: 3px; }
   .file .ib { width: 22px; height: 22px; }
-  .hint { color: var(--muted); font-size: 11.5px; padding: 6px 4px 0; }
+  .hint { flex: none; color: var(--muted); font-size: 12px; padding: 0 4px; }
   .hint:empty { display: none; }
   .hint.turn { color: var(--accent); }
 
@@ -268,7 +282,7 @@
   <div id="show">
   <section id="stageWrap"><div id="canvas"><div id="trialCard" class="over" hidden><i data-ic="circle"></i><span>A card drawn over the lesson: click me</span></div></div></section>
   <div id="player" hidden>
-    <div class="top"><div class="chapters" id="chapters"></div><div class="side" id="sideRow" hidden></div><div class="peek" id="peek" hidden></div></div>
+    <div class="top"><div class="chapters" id="chapters"></div><div id="cards"></div><div class="side" id="sideRow" hidden></div><div class="peek" id="peek" hidden></div></div>
     <div class="bar">
       <button type="button" class="ib" id="pBack" title="Back a sentence (←)"><i data-ic="skip-back"></i></button>
       <button type="button" class="ib" id="pPlay"></button>
@@ -281,6 +295,8 @@
   </div>
   <div id="webLog"></div>
   <form id="f">
+    <div id="turnRow" hidden><div class="hint" id="hint"></div><div id="answers"></div><div class="grow"></div>
+      <button type="button" id="continue" class="btn primary" hidden title="Play the next step of this lesson">Continue<i data-ic="arrow-right"></i></button></div>
     <div id="files"></div>
     <div id="cfiles"></div>
     <div class="ask">
@@ -291,9 +307,7 @@
         <textarea id="in" rows="1" placeholder="Ask anything" autofocus></textarea>
         <button class="send" id="send" title="Ask"><i data-ic="arrow-up"></i></button>
       </div>
-      <button type="button" id="continue" class="btn primary" hidden title="Play the next step of this lesson">Continue<i data-ic="arrow-right"></i></button>
     </div>
-    <div class="hint" id="hint"></div>
   </form>
 </main>
 
@@ -452,7 +466,7 @@ function add(cls, html) {
 }
 function userMsg(text, source, files) {
   const att = (files || []).map((f) => `<span class="att">${esc(f.name)}</span>`).join('');
-  add('me', `<div class="bubble">${esc(text)}${att}</div>` + (source === 'stage' ? '<div class="src">typed on the stage</div>' : source === 'handoff' ? '<div class="src">handed over from another Claude chat</div>' : ''));
+  add('me', `<div class="bubble">${esc(text)}${att}</div>` + (source === 'stage' ? '<div class="src">typed on the stage</div>' : source === 'card' ? '<div class="src">a card in a lesson</div>' : source === 'handoff' ? '<div class="src">handed over from another Claude chat</div>' : ''));
 }
 function newBlock() {
   const b = add('ai', '<div class="chips"></div><div class="lines"></div><div class="tail"></div>');
@@ -609,7 +623,9 @@ $('#side .scroll').addEventListener('scroll', closeMenu);
 // ---- the header, and the lesson's question with its steps: said in full, so the learner always knows what all of this is for
 function header() {
   const c = info.course, parts = info.map?.parts || [], q = info.map?.question;
-  $('#where').innerHTML = (c ? `<a data-course="${esc(c.id)}">${esc(c.name)}</a><span class="sep">/</span>` : '') + esc(info.title || 'New chat');
+  const f = info.from; // a card's side lesson: the way back to the lesson, at the sentence the card came up at
+  $('#where').innerHTML = (f ? `<a data-back title="Back to this lesson, at the sentence you left it">${esc(f.title || 'the lesson')}</a><span class="sep">/</span>`
+    : c ? `<a data-course="${esc(c.id)}">${esc(c.name)}</a><span class="sep">/</span>` : '') + esc(info.title || 'New chat');
   $('#lesson').hidden = !q && !parts.length;
   $('#lq').textContent = q || '';
   const at = parts.findIndex((p) => p.state === 'now'), done = parts.filter((p) => p.state === 'done').length;
@@ -620,6 +636,11 @@ function header() {
   // the next step of a lesson waits for a word from the learner: Continue is that word
   // (not while it is still talking: a word then is an interruption, and it would start the step over)
   $('#continue').hidden = !parts.some((p) => p.state !== 'done') || !parts.some((p) => p.state === 'done' || p.state === 'now') || info.busy || info.speaking;
+  // and where the part ended on a question, the answers the tutor wrote for it can be tapped instead of typed
+  const made = info.player?.parts || [], on = info.player?.here, last = made[made.length - 1];
+  const asks = !info.busy && !info.speaking && !info.player?.aside && last && (!on || on.turn === last.turn) ? last.answers || [] : [];
+  $('#answers').innerHTML = asks.map((a) => `<button type="button" class="answer">${esc(a)}</button>`).join('');
+  $('#turnRow').hidden = !made.length;
   const files = c ? (info.courseFiles || []) : [];
   $('#cwrap').hidden = !files.length;
   $('#cpick').innerHTML = '<option value="">a file of this course…</option>' + files.map((f) => `<option>${esc(f.name)}</option>`).join('');
@@ -646,6 +667,10 @@ function playerBar() {
     todo.map((m) => `<span class="chap todo" title="Still to come: ${esc(m.text.replace(/^\d+\.\s*/, ''))}">${ic('circle')}</span>`).join('');
   $('#timeline').innerHTML = parts.map((x, i) => `<span class="seg" style="flex:${x.says}">` + Array.from({ length: x.says }, (_, s) =>
     `<i class="tick${now(x, s) ? ' now' : said(x, s) ? ' done' : ''}" data-turn="${x.turn}" data-say="${s}"></i>`).join('') + '</span>').join('');
+  // the cards of the part the lesson is in, each from the sentence that leans on its tool (the two newest)
+  const cur = here ? parts.find((x) => x.turn === here.turn) : parts[parts.length - 1];
+  $('#cards').innerHTML = (cur?.tools || []).filter((t) => !here || ended || t.say <= here.say).slice(-2).map((t) =>
+    `<button type="button" class="card" data-tool="${esc(t.name)}" data-turn="${cur.turn}" title="A lesson on this by itself. It brings you back to this sentence.">${ic('graduation-cap')}<span>${esc(t.name)}</span></button>`).join('');
   peek(); // the bar was drawn again under the pointer: its label stays
   // a side explanation: the lesson is held at the sentence it was cut at, and the bar plays the explanation
   const side = p.aside, asking = side?.state === 'asking';
@@ -663,6 +688,12 @@ function playerBar() {
   $('#pPlay').dataset.press = playing ? 'pause' : 'play';
 }
 $('#pAgain').onclick = () => post('/api/again').then(() => input.focus());
+$('#cards').onclick = async (e) => {
+  const c = e.target.closest('.card');
+  if (!c) return;
+  const r = await post('/api/card', { tool: c.dataset.tool, turn: +c.dataset.turn });
+  if (r.error) toast(r.error === 'busy' ? 'It is still writing this part: the card opens when it is done.' : r.error); else load();
+};
 $('#sideRow').onclick = (e) => { if (e.target.closest('#sideBack')) press('leave'); };
 $('#pPlay').onclick = () => ($('#pPlay').dataset.press === 'pause' ? press('pause') : press('play'));
 $('#pBack').onclick = () => press('back');
@@ -842,6 +873,7 @@ let turnMeta = {};
 es.onmessage = (msg) => {
   const e = JSON.parse(msg.data);
   if (e.t === 'course') { if (view === 'course' && courseOpen === e.id) coursePage(e.id); refresh(); return; }
+  if (e.t === 'opened') { if (e.session !== info.session) load(); return; } // another chat was opened from elsewhere: this page follows
   if (e.t === 'map') { info.map = e.map; info.course = e.course; header(); if (block) chip(block, 'mapped', 'map updated'); return; }
   if (e.t === 'user') {
     userMsg(e.text, e.source, e.files);
@@ -882,7 +914,7 @@ es.onmessage = (msg) => {
       if (isApp && !talkOn) $('#talkBtn').click(); // so the news is seen
     }
   } else if (e.t === 'state' && e.v === 'listening') {
-    $('#hint').textContent = 'Your turn: answer here, or on the stage.';
+    $('#hint').textContent = isApp ? 'Your turn' : 'Your turn: answer here, or on the stage.';
     $('#hint').classList.add('turn');
     input.focus();
   }
@@ -949,6 +981,7 @@ form.onsubmit = (e) => {
   send(t);
 };
 $('#continue').onclick = () => send('Continue.');
+$('#answers').onclick = (e) => { const a = e.target.closest('.answer'); if (a) send(a.textContent); };
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
 input.addEventListener('input', () => { input.style.height = ''; input.style.height = input.scrollHeight + 'px'; ready(); place(); });
 
@@ -986,7 +1019,11 @@ $('#side').onclick = async (e) => {
   else if (s) { if (s.dataset.id !== current || view !== 'chat') { await post('/api/open', { id: s.dataset.id }); show('chat'); load(); } }
   else if (c) coursePage(c.dataset.course);
 };
-$('#where').onclick = (e) => { const c = e.target.closest('[data-course]'); if (c) coursePage(c.dataset.course); };
+$('#where').onclick = async (e) => {
+  const c = e.target.closest('[data-course]');
+  if (c) return coursePage(c.dataset.course);
+  if (e.target.closest('[data-back]')) { const r = await post('/api/card', { back: true }); if (r.error) toast(r.error === 'busy' ? 'It is still answering: go back when it is done.' : r.error); else load(); }
+};
 // What a new user still has to see to, said where they will look: a line for each thing that is missing.
 function setupNotes(setup) {
   const missing = [];

@@ -2,9 +2,10 @@
 // and what each press means. No stage, no Claude.
 //   node tests/player.mjs
 import fs from 'node:fs';
+import vm from 'node:vm';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { sayCount, partName, partTools, lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from '../chat/player.mjs';
+import { sayCount, partName, partTools, partAnswers, lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from '../chat/player.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 let failed = 0;
@@ -34,6 +35,11 @@ check('a mark called part, or a word that begins with it, is no name', partName(
 check('a tool comes up at the sentence it was written after, once', same(partTools(told), [{ name: 'Area as a product', say: 1 }, { name: 'The dot product', say: 2 }]), partTools(told));
 check('before any sentence: at the part\'s start', same(partTools('tool "Vectors"\nSay: "x"\n'), [{ name: 'Vectors', say: -1 }]));
 check('the parts carry their tools', same(lessonParts([told, two]).map((p) => p.tools.length), [2, 0]));
+// the answers a learner may tap: written after the question a part ends on
+const asked = 'Say: "One."\nanswer "too early"\nSay: "Which way does it tip?"\nanswer "To the left"\nanswer "It stays level"   # the tempting one\nanswer "To the left"\n';
+check('a part that ends on a question offers the answers written after it, each once', same(partAnswers(asked), ['To the left', 'It stays level']), partAnswers(asked));
+check('an answer written before the last sentence is not one for the end', !partAnswers(asked).includes('too early') && same(partAnswers('answer "x"\nSay: "One."\n'), []));
+check('the parts carry their answers', same(lessonParts([told, asked]).map((p) => p.answers.length), [0, 2]));
 check('the lesson\'s title is the question on its first stage', lessonTitle([two, told, one]) === 'How worried should a positive test make me?' && lessonTitle([two]) === '', lessonTitle([two, told, one]));
 
 // where the stage is: the engine counts the spoken lines it holds, from 0
@@ -80,6 +86,9 @@ check('a press that is none is nothing', same(press('rewind', at(3, 1)), {}));
 {
   const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8');
   const server = fs.readFileSync(path.join(root, 'chat', 'server.mjs'), 'utf8');
+  // (a slip there leaves a window with nothing in it, and no test of a function would say so)
+  const parses = (() => { try { new vm.Script([...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n')); return true; } catch (e) { return String(e.message); } })();
+  check('the page\'s script is one a browser can read', parses === true, parses);
   const pressed = [...page.matchAll(/press\('(\w+)'/g)].map((m) => m[1]);
   check('the page has back, play or pause, forward and a timeline', ['back', 'play', 'pause', 'forward', 'to'].every((w) => pressed.includes(w)), pressed);
   // ('leave' is the way back from a side explanation: chat/aside.mjs, tests/aside.mjs)

@@ -30,6 +30,7 @@ import { beats } from './beats.mjs';
 import * as courses from './courses.mjs';
 import { pageTheme, stageSpec, lookOf } from './theme.mjs';
 import { cutAt, askText, writeAside, asidePress, asideNote } from './aside.mjs';
+import { cardOf, cardLesson, cardAsk, cardNote, backNote } from './cards.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { CLEAN_ENV, claudeArgs, chatHome, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
@@ -102,7 +103,7 @@ const file = (n) => path.join(S.dir, n.endsWith('.dan') ? n.slice(0, -4) + extOf
 const read = (n) => { try { return fs.readFileSync(file(n), 'utf8'); } catch { return ''; } };
 const saveMeta = () => fs.writeFileSync(file('session.json'),
   JSON.stringify({ sid: S.sid, home: S.home || undefined, turn: S.turn, title: S.title, named: S.named || undefined, subject: S.subject || undefined,
-    lints: S.lints, course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
+    from: S.from || undefined, lints: S.lints, course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
 const logMsg = (m) => fs.appendFileSync(file('messages.jsonl'), JSON.stringify({ ...m, ts: Date.now() }) + '\n');
 const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid || null, turn: meta.turn || 0,
   // where Claude Code keeps this chat's conversation (claude.mjs): the shared folder, or for a chat whose
@@ -110,6 +111,7 @@ const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid |
   home: meta.home || (meta.sid ? '' : 'shared'),
   title: meta.title || '', named: !!meta.named, // named: the learner gave the title; else it is the lesson's own, once it has one
   subject: meta.subject || '', // the field the lesson belongs to, as the tutor's plan said (the library files by it)
+  from: meta.from || null, // a card's side lesson: the lesson and the sentence it was opened at ({ chat, turn, say, tool })
   lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {},
   course: courses.course(meta.course) ? meta.course : null, // the course this chat belongs to, if any
   sent: meta.sent || [] }); // course files this chat's Claude has already been given
@@ -149,6 +151,7 @@ function switchTo(next) {
   stopClaude();
   aside = null; // a side explanation is the open chat's: it is not waited for from another
   S = next;
+  broadcast({ t: 'opened', session: S.id }); // every page shows the chat that is open, whoever opened it (another page, the MCP tools)
   // warm: the first message doesn't wait for start-up. With the thinking level: started without it, the warm one
   // never matched the first turn's and was thrown away every time
   claude = startClaude(defaultModel, defaultEffort);
@@ -665,7 +668,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (mapText.trim() || courseText.trim()) { msg.map = true; broadcast({ t: 'map', ...mapInfo() }); }
     // what the lesson says about itself: the question on its stage names the chat (until the learner names it), and
     // the plan's subject files it
-    const asked = S.named ? '' : chats.cleanTitle(lessonTitle(turnFiles()));
+    const asked = S.named || S.from ? '' : chats.cleanTitle(lessonTitle(turnFiles())); // (a card's lesson keeps its tool's name)
     if (asked) S.title = asked;
     if (!S.subject) S.subject = chats.subjectOf(msg.plan);
     msg.meta = { ...times };
@@ -807,6 +810,36 @@ async function player(b) {
   }
   return { ok: true };
 }
+// ------------------------------------------------------------ cards (chat/cards.mjs)
+// A card opens the side lesson on its tool: the one it already has, or a new chat that is asked for it.
+function openCard(b) {
+  const card = cardOf(lessonParts(turnFiles()), b.turn, b.tool);
+  if (!card) return { error: 'no such card' };
+  const origin = { chat: S.id, title: S.title, course: S.course, ...card };
+  const made = cardLesson(chats.list(SESSIONS), origin);
+  if (made) openSession(made.id);
+  else {
+    newSession(origin.course);
+    Object.assign(S, { title: card.name, from: { chat: origin.chat, turn: card.turn, say: card.say, tool: card.name }, note: cardNote(origin) });
+    saveMeta();
+    runTurn(cardAsk(card.name), 'card');
+  }
+  return { ok: true, session: S.id };
+}
+// The way back from a side lesson: the lesson it was opened from, at the sentence the card came up at.
+async function leaveCard() {
+  const from = S.from;
+  if (!from || !openSession(from.chat)) return { error: 'the lesson this came from is not there any more' };
+  S.note = (S.note ? S.note + '\n' : '') + backNote(from);
+  await showPart(from.turn, from.say);
+  return { ok: true, session: S.id };
+}
+// where a side lesson came from, for its way back (null: an ordinary chat, or the lesson is gone)
+const cameFrom = () => {
+  const m = S.from && chats.readMeta(SESSIONS, S.from.chat);
+  return m ? { ...S.from, title: m.title || '' } : null;
+};
+
 // the maps as the page shows them: this chat's lesson, and its course
 const mapInfo = () => {
   const c = S.course ? courses.course(S.course) : null;
@@ -837,7 +870,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/info') {
     return json(res, { setup: setup(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
-      busy: S.busy, speaking: speech.speaking, player: playerInfo(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
+      busy: S.busy, speaking: speech.speaking, player: playerInfo(), from: cameFrom(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
   if (req.method === 'GET' && url.pathname === '/api/theme') { // the page asks what to wear, and says whether the Mac is in its dark appearance
@@ -899,6 +932,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith(VIDEOS) && fs.existsSync(p)) spawn('open', ['-R', p], { stdio: 'ignore' });
     return json(res, { ok: true });
   }
+  if (url.pathname === '/api/card') return json(res, b.back ? await leaveCard() : openCard(b)); // a card under the stage, and the way back from its lesson
   if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
   if (url.pathname === '/api/chat') { const r = chatMenu(b); return json(res, { ...r, session: S.id }, r.error ? 409 : 200); }

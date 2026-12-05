@@ -691,7 +691,7 @@ int main(int argc, char **argv) {
           float p = 0.5f + 0.5f * std::sin(uiT * 5 - i * 0.7f);
           DrawCircleV({W / 2.f - 18 + i * 18.f, band + 64}, 4 + 2 * p, fade(col::ui, 0.35f + 0.65f * p));
         }
-      } else if (uiState == "listening") { // a check question was asked: your turn
+      } else if (uiState == "listening" && !app) { // a check question was asked: your turn (the app's page says so, with answers to tap)
         float p = 0.5f + 0.5f * std::sin(uiT * 2.5f);
         textBg("your turn  ·  just start typing", {W / 2.f, band + 86}, 17, fade(col::fg, 0.7f + 0.3f * p),
                fade(col::ui, 0.25f), 0.5f, 0.5f, 10);

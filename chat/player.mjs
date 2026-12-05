@@ -30,13 +30,19 @@ export function partTools(text) {
   }
   return tools;
 }
+// The answers a learner may tap when a part ends on a question (`answer "…"` lines): only those written after the
+// part's last spoken line, where the question is. Each one once.
+export function partAnswers(text) {
+  const lines = text.split('\n'), last = lines.findLastIndex((l) => /^\s*say[: ]/i.test(l));
+  return [...new Set(lines.slice(last + 1).map((l) => lineText(l, 'answer')).filter(Boolean))];
+}
 // a spoken line's words, as the learner hears them: its quotes, cue marks (|cue|) and pointers ([id] glued to a
 // word) are the stage's business
 export const spokenText = (line) => line.trim().replace(/^say[: ]\s*/i, '').replace(/^"|"$/g, '').replace(/\|[^|\s]*\|/g, '')
   .replace(/\[(?:[^\[\]\s]|\[[^\[\]\s]*\])*\](?=[\w{(])/g, '');
 // every part made so far, from each answer's scene: turn counts from 1. lines: what each spoken line says
 export const lessonParts = (turns) => turns.map((t, i) => ({ turn: i + 1, name: partName(t), says: sayCount(t),
-  lines: t.split('\n').filter((l) => /^\s*say[: ]/i.test(l)).map(spokenText), tools: partTools(t) }));
+  lines: t.split('\n').filter((l) => /^\s*say[: ]/i.test(l)).map(spokenText), tools: partTools(t), answers: partAnswers(t) }));
 // the lesson's title: the question on the stage where the lesson began (the first part that has one)
 export const lessonTitle = (turns) => turns.map(titleOf).find(Boolean) || '';
 

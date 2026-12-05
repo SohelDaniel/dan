@@ -605,7 +605,7 @@ static bool parseLine(const std::string &rawIn, int lineNo, Line &ln, std::strin
       {"focus", readFocus}, {"indicate", readIndicate}, {"point", readIndicate}, {"send", readSend},
       {"hide", readHideShow}, {"show", readHideShow}, {"wait", readWait},     {"pause", readPause},
       {"schema", readSchema}, {"camera", readCamera}, {"scene", readSceneTitle}, {"title", readSceneTitle},
-      {"part", readAbout},  {"tool", readAbout}};
+      {"part", readAbout},  {"tool", readAbout},    {"answer", readAbout}};
   auto it = readers.find(verb);
   if (it == readers.end()) { err = "unknown verb '" + toks[0] + "'"; return false; }
   Reading r{toks, verb, raw, ln, err};

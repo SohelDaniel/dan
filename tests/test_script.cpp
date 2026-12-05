@@ -87,6 +87,12 @@ TEST_CASE("what a lesson says about itself: a part's name and a tool it leans on
   CHECK(s.steps[2].main.kind == "tool");
   CHECK(s.steps[2].main.id == "The dot product");
   CHECK(s.steps[3].main.id == "the chain rule"); // unquoted: the rest of the line
+  Script q; // an answer the learner may tap, after the question a part ends on
+  REQUIRE(q.parse("Say: Which way does it tip?\nanswer \"To the left\"\nanswer \"It stays level\"\n"));
+  REQUIRE(q.steps.size() == 3);
+  CHECK(q.steps[1].main.verb == Verb::ABOUT);
+  CHECK(q.steps[1].main.kind == "answer");
+  CHECK(q.steps[2].main.id == "It stays level");
   Script bad;
   CHECK(!bad.parse("tool\n"));
   CHECK(!bad.parse("part \"\"\n"));

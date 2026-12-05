@@ -46,7 +46,8 @@ const Value *findProp(const Props &p, const std::string &k);
 Value *findProp(Props &p, const std::string &k);
 void setProp(Props &p, const std::string &k, const Value &v);
 
-// ABOUT: what a lesson says about itself, for whoever plays it (`part "…"`, `tool "…"`: kind is the word, id the text)
+// ABOUT: what a lesson says about itself, for whoever plays it (`part "…"`, `tool "…"`, `answer "…"`: kind is the
+// word, id the text)
 enum class Verb { MARK, LINK, GROUP, MORPH, FOCUS, SAY, WAIT, PAUSE, SCHEMA, TITLE, SCENE, INDICATE, CAMERA, SEND, ABOUT };
 
 struct SayWord {

@@ -36,7 +36,8 @@ function listIn(dir) {
   try { names = fs.readdirSync(dir); } catch {}
   return names.filter((d) => !d.startsWith('.')).flatMap((d) => {
     const m = readJson(path.join(dir, d, 'session.json'));
-    return m ? [{ id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0, course: m.course || null, subject: m.subject || '' }] : [];
+    return m ? [{ id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0, course: m.course || null, subject: m.subject || '',
+      from: m.from || null }] : []; // from: the lesson and the sentence a card's side lesson was opened at
   }).sort((a, b) => b.updated - a.updated);
 }
 export const list = (root) => listIn(root);

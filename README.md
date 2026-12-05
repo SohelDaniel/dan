@@ -538,6 +538,7 @@ wait 2s                    # a beat: nothing moves, nothing is said, the last wo
 pause                      # wait for space / →
 part "Count who tests positive"   # what this part of a lesson is called on the learner's timeline (a scene's first line)
 tool "The dot product"     # after the sentence that leans on it: a card comes up there, for a lesson on that tool
+answer "It stays level"    # after the question a part ends on: an answer the learner can tap instead of typing (two to four)
 ```
 
 `part` and `tool` are what a lesson says about itself: they draw nothing, and whoever plays the script (the bar under

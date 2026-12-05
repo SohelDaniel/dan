@@ -1848,7 +1848,7 @@ TEST_CASE("the frame fits a pane of any size, and the pointer is read back throu
 TEST_CASE("a part's name and a tool it leans on are the player's: the stage, the readback and the lints do not change") {
   const std::string scene = "title \"How do two lists become one number?\"\nmark a array items=[1,2,3] label=\"a\"\n"
                             "Say: Multiply them pair by pair, and add.\nmark s tex=\"1\\cdot 4 + 2\\cdot 5 = 14\"\n";
-  const std::string told = "part \"Pair by pair\"\n" + scene + "tool \"The dot product\"\n";
+  const std::string told = "part \"Pair by pair\"\n" + scene + "tool \"The dot product\"\nanswer \"It gets bigger\"\n";
   Engine plain(instant()), about(instant());
   played(plain, scene);
   played(about, told);
