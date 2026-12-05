@@ -35,6 +35,7 @@ import { startError, savedSession, lostSession, failure, modelHelp } from './cla
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
 import { lessonParts, placeOf, lineOn, press } from './player.mjs';
+import * as usage from './usage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -75,6 +76,7 @@ if (!fs.existsSync(MEMORY)) fs.writeFileSync(MEMORY, '# Learner\n\n(Nothing yet.
 // A fixed system prompt (so it caches): the protocol, worked examples, the toolbox and the language reference
 // (chat/system-prompt.mjs; --prompt, --examples, --toolbox for experiments)
 const SYSTEM = systemFromArgs(argv);
+const PROMPT_ID = usage.keepPrompt(SYSTEM); // each answer's line in the usage log names the prompt that made it
 const libraryNames = () => fs.readdirSync(LIBRARY).filter((f) => /\.(dan|txt)$/.test(f)).map((f) => f.slice(0, -4));
 const libraryFile = (n) => ['.dan', '.txt'].map((e) => path.join(LIBRARY, n + e)).find((f) => fs.existsSync(f)) || path.join(LIBRARY, n + '.dan');
 
@@ -315,7 +317,9 @@ function startClaude(model, effort) {
   const chat = S; // the chat this process belongs to: a late event must not write into a chat opened since
   if (chat.sid) args.push('--resume', chat.sid);
   const p = spawn('claude', args, { cwd: chat.dir, env: CLEAN_ENV });
-  const c = { p, model, effort, resumed: chat.sid || '', onEvent: null, err: '' };
+  const c = { p, model, effort, resumed: chat.sid || '', onEvent: null, err: '', call: null };
+  // every answer is written down with what it took (usage.mjs); the turn says what the call was for
+  const heard = usage.listener(() => ({ why: 'answer', chat: path.basename(chat.dir), model, effort, prompt: PROMPT_ID, ...c.call?.() }));
   let buf = '';
   p.stdout.on('data', (d) => {
     buf += d;
@@ -324,6 +328,7 @@ function startClaude(model, effort) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let e; try { e = JSON.parse(line); } catch { continue; }
       chat.sid = savedSession(e) || chat.sid; // only an id a conversation has been saved under (claude.mjs)
+      heard.event(e);
       c.onEvent?.(e);
     }
   });
@@ -338,6 +343,7 @@ function startClaude(model, effort) {
     tell?.({ type: 'closed', err: c.err, start: true });
   });
   p.on('close', () => {
+    heard.flush();
     if (claude === c) claude = null;
     c.onEvent?.({ type: 'closed', err: c.err });
   });
@@ -582,6 +588,8 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     // the model and the thinking level are fixed per process: a change starts a new one (the session carries on)
     if (!claude || claude.model !== model || claude.effort !== defaultEffort) { stopClaude(); claude = startClaude(model, defaultEffort); }
     const mine = claude;
+    const turn = S.turn + 1;
+    mine.call = () => ({ turn, source, first: times.first, cut: msg.cut || S.cut }); // cut: made, and not heard to its end
     S.memSent = memSent; // (a process started just now forgot the memory was sent; this message carries it)
     mine.onEvent = (e) => {
       if (e.type === 'stream_event') {

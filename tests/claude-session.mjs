@@ -13,6 +13,7 @@ fs.copyFileSync(path.join(HERE, 'fake-claude.mjs'), path.join(scratch, 'claude')
 fs.chmodSync(path.join(scratch, 'claude'), 0o755);
 process.env.PATH = scratch + path.delimiter + process.env.PATH;
 process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
+process.env.TUTOR_USAGE = path.join(scratch, 'usage'); // these calls are not the learner's: their lines stay out of the real log
 const { ask, savedSession, lostSession, failure, modelHelp } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
 
 let failed = 0;

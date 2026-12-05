@@ -11,6 +11,7 @@
 #   tutor restart         restart the tutor in the background (after an engine or prompt change)
 #   tutor stop            stop it
 #   tutor log             follow the background tutor's output
+#   tutor usage           what the tutor's calls to Claude have taken, and the weekly meter as Claude reports it
 #   tutor write [f.dan]   a playground: an editor in the browser, the stage beside it; what you type plays as you type
 #   tutor mcp install     Claude Code and the Claude desktop app get the tutor as tools (show, ask, stage)
 #   tutor <flags>         anything else goes to chat/server.mjs (--model fable, --effort max, --mute, ...)
@@ -99,12 +100,13 @@ case "$1" in
   restart) shift; stop; if has_app; then build; open_app -g; echo "tutor: the app is running again"; else background "$@"; fi ;;
   stop) stop ;;
   log) exec tail -f "$LOG" ;;
+  usage) cd "$REPO" && exec node chat/usage.mjs ;;
   write) shift; build; cd "$REPO" && exec node tools/write.mjs "$@" ;;
   mcp) shift; case "$1" in
     install) shift; exec node "$REPO/chat/mcp/install.mjs" "$@" ;;
     *) echo "tutor mcp install [-y]"; exit 1 ;;
   esac ;;
-  -h|--help|help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
   *)
     if has_app; then # the app is the tutor: open it, on a fresh chat if asked
       build

@@ -35,6 +35,8 @@ chat/library/
 chat/lectures/
 # courses: the learner's material, maps and chats
 chat/courses/
+# what each call to Claude took: the learner's own log
+chat/usage/
 # tutor write: your own scratch files
 playground/
 # machine-specific: paths to node and this checkout (tutor mcp install writes it)
