@@ -31,8 +31,7 @@ import * as courses from './courses.mjs';
 import { readTheme } from './theme.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
-import { lectureRoute } from './lecture/routes.mjs';
-import { startError, savedSession, lostSession, failure, modelHelp } from './lecture/claude.mjs';
+import { startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
 import { lessonParts, placeOf, lineOn, press } from './player.mjs';
@@ -727,7 +726,6 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && cm && !cm[2]) { const v = courseView(cm[1]); return v ? json(res, v) : json(res, { error: 'no such course' }, 404); }
   if (req.method === 'GET' && url.pathname === '/api/voices') return json(res, { voices: await voiceList() });
   if (req.method === 'GET' && url.pathname === '/api/memory') return json(res, { text: fs.readFileSync(MEMORY, 'utf8'), path: MEMORY });
-  if (await lectureRoute(req, res, url, body, json)) return;
   if (req.method !== 'POST') return json(res, { error: 'not found' }, 404);
   const b = await body(req);
 

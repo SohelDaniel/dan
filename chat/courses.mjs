@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kindOf, looksLikeText, pageCount, blocksFor, textOf } from './ingest.mjs';
-import { ask, fence } from './lecture/claude.mjs';
+import { ask, fence } from './claude.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const COURSES = process.env.TUTOR_COURSES || path.join(HERE, 'courses'); // a test points this at a scratch folder

@@ -13,7 +13,7 @@ fs.copyFileSync(path.join(HERE, 'fake-claude.mjs'), path.join(scratch, 'claude')
 fs.chmodSync(path.join(scratch, 'claude'), 0o755);
 process.env.PATH = scratch + path.delimiter + process.env.PATH;
 process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
-const { ask, savedSession, lostSession, failure, modelHelp } = await import('../chat/lecture/claude.mjs'); // (it reads the environment as it loads)
+const { ask, savedSession, lostSession, failure, modelHelp } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
 
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };

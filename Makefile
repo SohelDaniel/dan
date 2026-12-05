@@ -69,10 +69,9 @@ golden: tutor
 append: tutor
 	./tests/append.sh
 
-# packages from npm, each fetched once: MathJax for formulas (needed); the printer of notes as a PDF (an extra,
-# about 100 MB); the tools for other Claude chats (an extra: `tutor mcp install` fetches them too)
+# packages from npm, each fetched once: MathJax for formulas (needed); the tools for other Claude chats (an
+# extra: `tutor mcp install` fetches them too)
 tex: tools/tex/node_modules
-notes: tools/notes/node_modules
 mcp: chat/mcp/node_modules
 
 %/node_modules: %/package.json

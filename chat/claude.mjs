@@ -1,6 +1,7 @@
-// One Claude call for lecture mode: content blocks in (text, PDFs, images), the reply's text out.
-// Run with no tools on the subscription, as the chat does. A failed call says why, and a session or usage limit is
-// marked, so a long build stops cleanly and resumes later instead of saving an error as a part.
+// Claude Code as the tutor reaches it: one call outside a chat's own conversation (a course planned from its
+// files; `ask`: content blocks in, the reply's text out), and what the chat needs to read Claude Code's answers
+// (which session ids to keep, a session that is gone, what went wrong in words). Run with no tools on the
+// subscription. A failed call says why, and a session or usage limit is marked.
 import { spawn } from 'node:child_process';
 
 export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)

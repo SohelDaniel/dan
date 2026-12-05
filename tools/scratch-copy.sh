@@ -8,7 +8,7 @@ REPO=${0:A:h:h}
 BOX=${1:?usage: tools/scratch-copy.sh DIR}
 mkdir -p "$BOX"
 (cd "$REPO" && git ls-files -co --exclude-standard -z) | rsync -a --from0 --files-from=- "$REPO/" "$BOX/"
-for d in tools/tex tools/notes chat/mcp; do
+for d in tools/tex chat/mcp; do
   [[ -d "$REPO/$d/node_modules" && ! -e "$BOX/$d/node_modules" ]] && ln -s "$REPO/$d/node_modules" "$BOX/$d/node_modules"
 done
 [[ -f "$REPO/.inworld_key" && ! -e "$BOX/.inworld_key" ]] && ln -s "$REPO/.inworld_key" "$BOX/.inworld_key"

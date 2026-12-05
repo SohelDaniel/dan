@@ -57,4 +57,3 @@ if (fs.existsSync(path.dirname(DESKTOP))) {
     } else console.log('Claude desktop app: skipped');
   }
 } else console.log('Claude desktop app: not installed (no config folder)');
-console.log('claude.ai in the browser cannot reach this machine by itself: that path is `tutor mcp web on` (Tailscale Funnel).');

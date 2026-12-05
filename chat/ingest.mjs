@@ -1,5 +1,5 @@
-// Files the learner gives the tutor: what kind each is, how Claude reads it, and how long a lecture it is worth.
-// Shared by the chat (attachments) and lecture mode (sources).
+// Files the learner gives the tutor: what kind each is and how Claude reads it. Shared by the chat (attachments)
+// and courses (their files).
 //   images -> image blocks; PDFs -> document blocks (Claude sees the pages, figures too) and text by page;
 //   anything that reads as text (markdown, JSON, CSV, code, ...) -> a text block named after the file.
 import fs from 'node:fs';
@@ -72,10 +72,3 @@ export function blocksFor(file) {
 
 export const label = (file) => ({ pdf: 'PDF', image: 'image', text: 'text' })[kindOf(file.name, file.type)];
 
-// Spoken English runs ~150 words a minute, and a lecture says roughly a third as many words as it teaches from;
-// below 15 minutes it is not a lecture. The plan shows the number and the learner can change it.
-export const WORDS_PER_MINUTE = 150;
-export function suggestMinutes(sourceWords, images = 0) {
-  return Math.max(15, Math.round((sourceWords / 3 + images * 60) / WORDS_PER_MINUTE / 5) * 5);
-}
-export const wordCount = (text) => (text.match(/\S+/g) || []).length;

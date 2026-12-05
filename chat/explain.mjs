@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { expandReply } from './compute.mjs';
-import { lostSession } from './lecture/claude.mjs';
+import { lostSession } from './claude.mjs';
 
 const ASK = ({ question, heard, stage }) => `<pause>
 The learner paused the lesson here and asks about this moment: "${question || 'explain what is on screen right now'}"

@@ -12,9 +12,7 @@
 #   tutor stop            stop it
 #   tutor log             follow the background tutor's output
 #   tutor write [f.dan]   a playground: an editor in the browser, the stage beside it; what you type plays as you type
-#   tutor lecture ...     a long lecture prepared from your files (PDF, markdown, JSON, ...): tutor lecture help
-#   tutor mcp install     the Claude desktop app gets the tutor as tools (show, ask, notes, lecture); writes mcp.json
-#   tutor mcp web on|off  share the tools with claude.ai in the browser (Tailscale Funnel + a secret URL)
+#   tutor mcp install     Claude Code and the Claude desktop app get the tutor as tools (show, ask, stage)
 #   tutor <flags>         anything else goes to chat/server.mjs (--model fable, --effort max, --mute, ...)
 #
 # The voice and its speed chosen in Settings are remembered in chat/settings.json. The model is Opus with long
@@ -77,9 +75,7 @@ check() {
   else maybe "no Inworld key: the tutor plays without a voice, subtitles only" "get a key at https://inworld.ai and paste it in the app: Settings, Voice key"; fi
   if command -v ffmpeg >/dev/null 2>&1; then have "ffmpeg, for Save video"; else maybe "no ffmpeg: Save video will not work" "brew install ffmpeg"; fi
   if command -v pdftotext >/dev/null 2>&1; then have "poppler, for long PDFs"
-  else maybe "no poppler: a PDF of more than 100 pages given to a course or lecture may not be read" "brew install poppler"; fi
-  if [[ -d "$REPO/tools/notes/node_modules" ]]; then have "the printer of notes as a PDF"
-  else maybe "notes cannot be printed as a PDF yet (a lecture's notes, the notes tool)" "make -C \"$REPO\" notes   (about 100 MB; printing also needs Google Chrome)"; fi
+  else maybe "no poppler: a PDF of more than 100 pages given to a course may not be read" "brew install poppler"; fi
   if has_app; then have "the app is installed"; else maybe "the app is not installed" "$REPO/bin/tutor app install"; fi
   if (( missing )); then print "\nSomething is missing. Run the line under each MISSING, then check again."; return 1; fi
   print "\nEverything the tutor needs is here."
@@ -104,13 +100,11 @@ case "$1" in
   stop) stop ;;
   log) exec tail -f "$LOG" ;;
   write) shift; build; cd "$REPO" && exec node tools/write.mjs "$@" ;;
-  lecture) shift; build; exec node "$REPO/chat/lecture/cli.mjs" "$@" ;; # stays in your folder, so file paths work
   mcp) shift; case "$1" in
     install) shift; exec node "$REPO/chat/mcp/install.mjs" "$@" ;;
-    web) shift; exec zsh "$REPO/chat/mcp/web.sh" "$@" ;;
-    *) echo "tutor mcp install [-y] | web on|off|status"; exit 1 ;;
+    *) echo "tutor mcp install [-y]"; exit 1 ;;
   esac ;;
-  -h|--help|help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
   *)
     if has_app; then # the app is the tutor: open it, on a fresh chat if asked
       build

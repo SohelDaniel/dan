@@ -33,8 +33,7 @@ picture is the one the markup describes.
 |---|---|
 | **Ask anything** | Type on the stage window or in the browser console. Claude plans the explanation, writes Dan one beat at a time, and the stage plays each line while the next is still being written. Formulas are typeset with LaTeX, with one step per sentence and a rest after it. |
 | **Pause and ask** | Press space, type a question about what is on screen, and get a spoken aside about the paused frame. |
-| **Lectures from files** | Give it a paper, notes, code or a JSON file. It plans a lecture in parts of a few minutes, builds each part in a write, check, review, rewrite loop, fetches the voice ahead, and plays it on the stage with checks for understanding at the end of each part. It also writes notes to print: Markdown with LaTeX and mermaid, exported to PDF. |
-| **From any Claude chat** | The tutor is also an MCP server. In Claude Code, the Claude desktop app, or claude.ai in the browser, say "show me this on the stage" and the chat's Claude hands a brief to the tutor, which explains it the way it always does. |
+| **From any Claude chat** | The tutor is also an MCP server. In Claude Code or the Claude desktop app, say "show me this on the stage" and the chat's Claude hands a brief to the tutor, which explains it the way it always does. |
 | **Save a video** | One click renders the lesson to mp4 with the narration. |
 | **Write Dan yourself** | `tutor write` opens an editor beside the stage. What you type plays as you type it, with the lints and the readback alongside. |
 
@@ -74,13 +73,8 @@ checker decide where everything goes. See [Axioms, enforced](#axioms-enforced) f
   hysteresis. Drawing only reads the results, and the checker sees the same boxes.
 - **Voice.** Inworld's streaming TTS returns word timestamps. `|cue|` words in a `Say` line fire the next drawing
   line on the word itself, and a spoken number or name gets a pointer on the thing it names.
-- **Lectures.** A planner writes an outline and a bible of notation and running examples. A writer builds each
-  part. `--check` lints it (up to three fix rounds), a separate reviewer scores frames and the timeline, and the
-  part is rewritten below 4/5 (up to twice). The best version is kept. Research behind the loop is in
-  `research_notes/Lecture mode/`.
-- **MCP.** `chat/mcp/server.mjs` exposes `show`, `ask`, `stage`, `notes`, `lecture`, `lecture_status`,
-  `lecture_build` and `lecture_play` over stdio (Claude Code, the desktop app) and over Streamable HTTP
-  (`http.mjs`, for claude.ai through Tailscale Funnel on a secret path). The chat's Claude writes only a brief; the
+- **MCP.** `chat/mcp/server.mjs` exposes `show`, `ask` and `stage` over stdio (Claude Code, the desktop app).
+  The chat's Claude writes only a brief; the
   tutor's own Claude writes the scene, so the 67K-character teaching prompt never loads into the chat.
 
 ## Getting started
@@ -97,7 +91,7 @@ It runs on a Mac. You need about ten minutes and four things:
 ```sh
 # 1. the libraries
 brew install raylib pkg-config node
-brew install ffmpeg poppler    # optional: ffmpeg for "Save video", poppler for long PDFs in a course or lecture
+brew install ffmpeg poppler    # optional: ffmpeg for "Save video", poppler for long PDFs in a course
 
 # 2. Claude Code: install it from its page, then run it once and sign in
 claude
@@ -151,7 +145,6 @@ tutor write           # the Dan playground: an editor beside the stage
 - An answer says "Claude Code would not run the tutor's model": the Claude plan you are signed in to does not
   include Opus (`claude`, then `/model`, shows what it offers).
 - Formulas do not appear: `make tex`.
-- A lecture's notes say their printer's packages are missing: `make notes`.
 - No sound: there is no voice key yet (Settings says so), or voice is off in Settings.
 - Anything else: `./bin/tutor log` shows what the tutor is doing.
 
@@ -193,39 +186,14 @@ The engine by itself:
 Keys on the stage: `space` pause, `→` skip, `←` back a sentence, `shift ←/→` previous or next part, `R` restart,
 `D` the dictionary caption, `S` screenshot. Any other key opens the prompt bar.
 
-### Lectures
-
-```sh
-tutor lecture new paper.pdf notes.md --minutes 30 --ask "focus on the intuition"
-tutor lecture show        # the outline and the bible: read it, edit the JSON if you like
-tutor lecture build       # every part: write, check, review, rewrite; keeps the best version
-tutor lecture notes       # notes.md and notes.pdf (LaTeX + mermaid)
-tutor lecture play        # on the stage; type to ask, answer the check at the end of each part
-```
-
-The same from the browser at `/lectures`. Planning, building and playing need nothing more than the tutor does;
-the notes as a PDF need their printer once: `make notes` (about 100 MB of packages) and Google Chrome, which
-prints them. A build takes about four minutes per lecture minute at the default
-thinking level. The first lecture made this way, from the Transformer paper, was 8 parts and 35 minutes with
-33 pages of notes.
-
 ### From another Claude chat
 
 ```sh
 tutor claude --tools      # Claude Code with the tutor's tools, this session only
-tutor mcp install         # the Claude desktop app (once; then quit and reopen it)
-tutor mcp web on          # claude.ai in the browser: a Tailscale Funnel URL to add as a custom connector
-tutor mcp web off
+tutor mcp install         # Claude Code and the Claude desktop app (once; then quit and reopen the app)
 ```
 
 `tutor mcp install` fetches the tools' packages itself (`make mcp` fetches them and registers nothing).
-
-### Notes to PDF
-
-```sh
-make notes                                          # once: the printer's packages (it prints with Google Chrome)
-node tools/notes/notes-pdf.mjs notes.md out.pdf     # Markdown with $LaTeX$ and ```mermaid blocks, A4
-```
 
 ## Layout of the repository
 
@@ -246,11 +214,10 @@ node tools/notes/notes-pdf.mjs notes.md out.pdf     # Markdown with $LaTeX$ and 
 | `chat/courses.mjs`, `chat/course-prompt.md`, `chat/theme.mjs` | courses (files, the map, planning a course from its files) and the interface's colours |
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
 | `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 33 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
-| `chat/lecture/` | lecture mode: store, plan, build, package, player, routes, CLI, and the prompts |
-| `chat/mcp/` | the MCP server (stdio and HTTP), the desktop app registration, Funnel on and off |
+| `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
 | `chat/explain.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | pause and ask; sandboxed python blocks; files the learner uploads |
-| `tools/write.*`, `tools/notes/`, `tools/eval/`, `tools/mine/` | the playground, notes to PDF, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
-| `tests/` | doctest units (place, viz, parser, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, lectures, notes and MCP |
+| `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
+| `tests/` | doctest units (place, viz, parser, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, the chat's pieces and MCP |
 | `scripts/*.dan` | 39 example explanations |
 | `docs/` | `HANDOFF.md` (the map for anyone working on it), `history.md` (what was tried and measured), `guide.html` |
 | `reports/`, `research_notes/` | research write-ups with sources: the axiom audit, overlap, pacing, spoken-but-not-shown, lecture mode |
@@ -262,8 +229,8 @@ make test        # unit tests: place, viz, parser, engine; then the Node tests o
 make check       # --check over every script in scripts/
 make golden      # layout score per script against tests/golden/*.json
 make append      # streamed playback == whole playback
-make notes mcp   # once: the packages the next line's last two tests need (and Google Chrome, for the notes)
-node tests/toolbox.mjs && node tests/lecture.mjs && node tests/notes.mjs && node tests/mcp.mjs
+make mcp         # once: the packages the next line's last test needs
+node tests/toolbox.mjs && node tests/mcp.mjs
 ```
 
 `make append` reports four differences on two 3D scripts (`space-saddle`, `space-downhill`): a known artefact of
