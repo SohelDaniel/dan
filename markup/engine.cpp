@@ -1633,7 +1633,9 @@ void Engine::fireHook(const std::string &name) {
         execStep(i);
         Mark *m = mark(baseId(ln.id));
         bool slider = m && effectiveKind(*m) == "param"; // a slider turned on a word: the eye belongs on what it changes
-        if ((ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) && !slider)
+        // a thing sent away (`hide`) is not brought: the hand does not go to what is being rubbed out
+        bool away = ln.verb == Verb::MORPH && ln.prop == "opacity" && ln.to.type == Value::NUM && ln.to.num < 1;
+        if ((ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) && !slider && !away)
           changed.insert(cells ? cellsChanged(ln.id, items, colors) : baseId(ln.id));
       }
     // One thing that arrives or changes on a word is what the voice is on: the pointer goes with it. A crowd is not

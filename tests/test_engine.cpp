@@ -1627,6 +1627,21 @@ TEST_CASE("the pointer's way is the thing's shape: along an arrow, under a long 
   }
 }
 
+TEST_CASE("a thing a word sends away does not take the pointer; one a word brings back does") {
+  initFonts();
+  std::string start = "schema numberline prop=won range=[-2,5]\nmark a dot won=-1 label=\"first\"\nmark b dot won=4 label=\"second\"\n";
+  Engine away(live()); // the hand does not go to what is being rubbed out (it circled a ghost for three seconds)
+  REQUIRE(away.loadText(start + "Say: \"Look at [a]this one for now, and keep looking at it for a while.\"\n"
+                                "Say: \"Then that other dot |x|goes away again, as quietly as it came, while we watch.\"\n@x hide b\n"));
+  REQUIRE(until(away, "Then that", 3.0f));
+  CHECK(away.pointerOn().empty());
+  Engine back(live());
+  REQUIRE(back.loadText(start + "hide b\nSay: \"Look at [a]this one for now, and keep looking at it for a while.\"\n"
+                                "Say: \"Then that other dot |x|comes back again, right where it stood, while we watch.\"\n@x show b\n"));
+  REQUIRE(until(back, "Then that", 3.0f));
+  CHECK(back.pointerOn() == "b");
+}
+
 // ---- the pointer on the user's first lesson (2026-11-28, "completely off"): a shuffle of 1 to 8 in a grid, its
 // count X in a formula, piles of dots. Each fault below is one that lesson showed.
 
