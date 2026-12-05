@@ -3,6 +3,7 @@
 // Code with a SessionStart hook does: events that carry a session id arrive the moment it starts, before any
 // message is saved; and --resume of a session that was never saved fails with "No conversation found".
 // $FAKE_SESSIONS names a JSON file of the sessions it has "saved": { id: how many turns }.
+// $FAKE_REPLY, when set, names a file whose text is the answer to every message ("{n}" in it is the turn's number).
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -13,7 +14,8 @@ const store = process.env.FAKE_SESSIONS;
 const saved = () => { try { return JSON.parse(fs.readFileSync(store, 'utf8')); } catch { return {}; } };
 const out = (e) => process.stdout.write(JSON.stringify(e) + '\n');
 // the reply is a small lesson, so the chat server can play it; the turn's number shows what the session remembers
-const reply = (n) => '```plan\nask: a test\n```\n```scene\nmark a box label="turn ' + n + '"\nSay: "This is turn ' + n + ' of this conversation."\n```\n';
+const small = (n) => '```plan\nask: a test\n```\n```scene\nmark a box label="turn ' + n + '"\nSay: "This is turn ' + n + ' of this conversation."\n```\n';
+const reply = (n) => (process.env.FAKE_REPLY ? fs.readFileSync(process.env.FAKE_REPLY, 'utf8').replaceAll('{n}', n) : small(n));
 
 const started = crypto.randomUUID(); // this process's own id: nothing is saved under it until a message is answered
 for (const subtype of ['hook_started', 'hook_response'])

@@ -31,6 +31,20 @@ check('an empty name changes nothing', chats.rename(root, '20260101-100000', '  
 check('a long name is cut', chats.rename(root, '20260102-100000', 'x'.repeat(500)).title.length === 120);
 check('a chat that is not there has no name to change', chats.rename(root, 'nope', 'x') === null && chats.rename(root, '../' + path.basename(root), 'x') === null);
 
+check('a name the learner gave is theirs from then on', named.named === true, named);
+
+// what a chat is filed under: the subject the tutor's plan names
+check('the plan names the subject, kept in lower case',
+  chats.subjectOf('ask: why ; level: some\nsubject: Linear Algebra\nshape: one picture') === 'linear algebra', chats.subjectOf('subject: Linear Algebra'));
+check('a few plain words: no punctuation, no line of prose', chats.cleanSubject('  C++ / systems!!  ') === 'c++ systems' && chats.cleanSubject('x'.repeat(90)).length === 40, chats.cleanSubject('  C++ / systems!!  '));
+check('no subject line, or none, is no subject', chats.subjectOf('ask: fact') === '' && chats.subjectOf('subject: none') === '' && chats.subjectOf('subject:') === '' && chats.subjectOf(undefined) === '');
+make('20260103-100000', { title: 'a', updated: 300, subject: 'probability' });
+make('20260104-100000', { title: 'b', updated: 400, subject: 'linear algebra' });
+make('20260105-100000', { title: 'c', updated: 500, subject: 'probability' });
+check('a chat says its subject', chats.list(root)[0].subject === 'probability' && chats.list(root).at(-1).subject === '', chats.list(root));
+check('the subjects in use, the one with the most chats first', chats.subjects(root).join() === 'probability,linear algebra', chats.subjects(root));
+for (const id of ['20260103-100000', '20260104-100000', '20260105-100000']) fs.rmSync(path.join(root, id), { recursive: true });
+
 // into a course, and out
 const moved = chats.move(root, '20260101-100000', 'linear-algebra');
 check('a chat moves to another course, and forgets which of the old course\'s files it was given', moved.course === 'linear-algebra' && moved.sent.length === 0, moved);

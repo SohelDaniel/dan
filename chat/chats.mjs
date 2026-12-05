@@ -11,6 +11,13 @@ const metaFile = (root, id) => path.join(root, one(id), 'session.json');
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 export const cleanTitle = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+// What a chat is filed under in the library: the field its lesson belongs to, as the tutor names it in its plan
+// (`subject: linear algebra`). Lower case and a few words, so that one field has one name; '' when none is said.
+export const cleanSubject = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}'&+#-]+/gu, ' ').trim().slice(0, 40).trim();
+export function subjectOf(plan) {
+  const s = cleanSubject((/^\s*subject\s*:(.*)$/im.exec(String(plan ?? '')) || [])[1]);
+  return s === 'none' ? '' : s;
+}
 
 export const readMeta = (root, id) => (one(id) && !one(id).startsWith('.') ? readJson(metaFile(root, id)) : null);
 // Change what a chat's session.json says. `updated` is left alone: a new name is not a new lesson, and the
@@ -29,16 +36,23 @@ function listIn(dir) {
   try { names = fs.readdirSync(dir); } catch {}
   return names.filter((d) => !d.startsWith('.')).flatMap((d) => {
     const m = readJson(path.join(dir, d, 'session.json'));
-    return m ? [{ id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0, course: m.course || null }] : [];
+    return m ? [{ id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0, course: m.course || null, subject: m.subject || '' }] : [];
   }).sort((a, b) => b.updated - a.updated);
 }
 export const list = (root) => listIn(root);
 export const listTrash = (root) => listIn(path.join(root, TRASH));
+// The subjects in use, the one with the most chats first: the tutor is shown them, so a field keeps its name.
+export function subjects(root) {
+  const n = new Map();
+  for (const s of list(root)) if (s.subject) n.set(s.subject, (n.get(s.subject) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([s]) => s);
+}
 
-// A name the learner gave: kept as typed, on one line. An empty one changes nothing.
+// A name the learner gave: kept as typed, on one line, and from then on theirs (`named`: the lesson's own title
+// no longer replaces it). An empty one changes nothing.
 export function rename(root, id, title) {
   const t = cleanTitle(title);
-  return t ? edit(root, id, { title: t }) : null;
+  return t ? edit(root, id, { title: t, named: true }) : null;
 }
 // Into a course (its id), or out of any (null). The files the chat's Claude was given were another course's.
 export const move = (root, id, course) => edit(root, id, { course: course || undefined, sent: [] });

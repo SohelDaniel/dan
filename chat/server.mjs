@@ -34,7 +34,7 @@ import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
-import { lessonParts, placeOf, lineOn, press, spokenText } from './player.mjs';
+import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from './player.mjs';
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
 
@@ -101,10 +101,13 @@ const extOf = (dir) => (fs.existsSync(path.join(dir, 'state.txt')) ? '.txt' : '.
 const file = (n) => path.join(S.dir, n.endsWith('.dan') ? n.slice(0, -4) + extOf(S.dir) : n);
 const read = (n) => { try { return fs.readFileSync(file(n), 'utf8'); } catch { return ''; } };
 const saveMeta = () => fs.writeFileSync(file('session.json'),
-  JSON.stringify({ sid: S.sid, turn: S.turn, title: S.title, lints: S.lints, course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
+  JSON.stringify({ sid: S.sid, turn: S.turn, title: S.title, named: S.named || undefined, subject: S.subject || undefined, lints: S.lints,
+    course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
 const logMsg = (m) => fs.appendFileSync(file('messages.jsonl'), JSON.stringify({ ...m, ts: Date.now() }) + '\n');
 const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid || null, turn: meta.turn || 0,
-  title: meta.title || '', lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {},
+  title: meta.title || '', named: !!meta.named, // named: the learner gave the title; else it is the lesson's own, once it has one
+  subject: meta.subject || '', // the field the lesson belongs to, as the tutor's plan said (the library files by it)
+  lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {},
   course: courses.course(meta.course) ? meta.course : null, // the course this chat belongs to, if any
   sent: meta.sent || [] }); // course files this chat's Claude has already been given
 
@@ -158,7 +161,7 @@ function chatMenu(b) {
   const id = path.basename(String(b.id || '')), open = id === S.id;
   if (b.do === 'rename') {
     const m = chats.rename(SESSIONS, id, b.title);
-    if (m && open) S.title = m.title;
+    if (m && open) { S.title = m.title; S.named = true; }
     return { ok: !!m };
   }
   if (b.do === 'move') {
@@ -472,6 +475,8 @@ function contextFor(text, attached = []) {
   // the map goes with every question, whole: a frame that lives only in the conversation is lost in a long one
   if (S.course) parts.push(courses.courseContext(S.course));
   parts.push(`<map>\n${read('map.md').trim() || '(none yet)'}\n</map>`);
+  const fields = S.subject ? [] : chats.subjects(SESSIONS); // a chat not yet filed: the names its subject can take
+  if (fields.length) parts.push(`<subjects>${fields.join(', ')}</subjects>`);
   const lib = libraryNames();
   if (lib.length) parts.push(`<library>${lib.join(', ')}</library>`);
   const said = text.toLowerCase();
@@ -601,6 +606,11 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (mapText.trim()) fs.writeFileSync(file('map.md'), mapText.trim() + '\n');
     if (courseText.trim() && S.course) courses.writeMap(S.course, courseText);
     if (mapText.trim() || courseText.trim()) { msg.map = true; broadcast({ t: 'map', ...mapInfo() }); }
+    // what the lesson says about itself: the question on its stage names the chat (until the learner names it), and
+    // the plan's subject files it
+    const asked = S.named ? '' : chats.cleanTitle(lessonTitle(turnFiles()));
+    if (asked) S.title = asked;
+    if (!S.subject) S.subject = chats.subjectOf(msg.plan);
     msg.meta = { ...times };
     broadcast({ t: 'meta', ...times, plan: msg.plan.trim() });
     logMsg(msg);

@@ -76,6 +76,22 @@ TEST_CASE("{expr} in a Say: one word however it is spaced; a plain {id} points a
   CHECK(!w[0].ref);
 }
 
+TEST_CASE("what a lesson says about itself: a part's name and a tool it leans on are lines of their own") {
+  Script s;
+  REQUIRE(s.parse("part \"Count who tests positive\"   # the timeline's name for this part\nSay: A dot product is a weighted sum.\n"
+                  "tool \"The dot product\"\ntool the chain rule\n"));
+  REQUIRE(s.steps.size() == 4);
+  CHECK(s.steps[0].main.verb == Verb::ABOUT);
+  CHECK(s.steps[0].main.kind == "part");
+  CHECK(s.steps[0].main.id == "Count who tests positive");
+  CHECK(s.steps[2].main.kind == "tool");
+  CHECK(s.steps[2].main.id == "The dot product");
+  CHECK(s.steps[3].main.id == "the chain rule"); // unquoted: the rest of the line
+  Script bad;
+  CHECK(!bad.parse("tool\n"));
+  CHECK(!bad.parse("part \"\"\n"));
+}
+
 TEST_CASE("stagger= on indicate and send: a duration, anything else is an error") {
   Script s;
   REQUIRE(s.parse("indicate a[0:4] stagger=0.45s\nsend a[0:2] -> t stagger=300ms 0.8s\n"));

@@ -6,7 +6,9 @@
 # The finger: a sentence about something on the stage points at it on its word (`[a]`, and `[weighing]` for the
 # three as a pile); "this one" is said only with the pointer on the thing; a sentence said to the learner (the
 # question, the guess) points at nothing.
+# The part's name is what the learner will look for on the timeline: what happens in it, in plain words.
 title "When your numbers disagree, what's the best answer?"
+part "One number, weighed three times"
 schema numberline prop=kg range=[69,73]
 Say: "Least squares answers one simple question: when your measurements disagree, what's the best single answer? Everything from here is to answer that, in four small steps."
 mark a dot weighing kg=70 label="70"

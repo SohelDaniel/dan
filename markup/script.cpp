@@ -539,17 +539,30 @@ static bool readCamera(Reading &r) {
   return true;
 }
 
+// the text a line gives after its verb: the quoted text if quoted (so a trailing # comment is dropped), else the
+// rest of the line
+static std::string textAfterVerb(const Reading &r) {
+  auto &toks = r.toks;
+  if (toks.size() > 1 && toks[1].front() == '"') return stripQuotes(toks[1]);
+  std::string rest;
+  for (size_t i = 1; i < toks.size(); i++) rest += (i > 1 ? " " : "") + toks[i];
+  return toks.size() > 1 ? rest : trim(r.raw.substr(r.verb.size()));
+}
+
 static bool readSceneTitle(Reading &r) {
-  auto &[toks, verb, raw, ln, err] = r;
-  ln.verb = verb == "scene" ? Verb::SCENE : Verb::TITLE;
-  // the quoted text if quoted (so a trailing # comment is dropped), else the rest of the line
-  if (toks.size() > 1 && toks[1].front() == '"') ln.id = stripQuotes(toks[1]);
-  else {
-    std::string rest;
-    for (size_t i = 1; i < toks.size(); i++) rest += (i > 1 ? " " : "") + toks[i];
-    ln.id = toks.size() > 1 ? rest : trim(raw.substr(5));
-  }
+  r.ln.verb = r.verb == "scene" ? Verb::SCENE : Verb::TITLE;
+  r.ln.id = textAfterVerb(r);
   return true;
+}
+
+// What a lesson says about itself, for whoever plays it (the bar under the stage, the library: chat/player.mjs).
+// `part "…"` names the part that starts here; `tool "…"` names a thing the sentence before it leaned on that has
+// a lesson of its own. Neither changes the stage.
+static bool readAbout(Reading &r) {
+  r.ln.verb = Verb::ABOUT;
+  r.ln.kind = r.verb;
+  r.ln.id = textAfterVerb(r);
+  return r.ln.id.empty() ? r.fail(r.verb + " needs its name: " + r.verb + " \"…\"") : true;
 }
 
 static bool parseLine(const std::string &rawIn, int lineNo, Line &ln, std::string &err) {
@@ -591,7 +604,8 @@ static bool parseLine(const std::string &rawIn, int lineNo, Line &ln, std::strin
       {"mark", readMark},   {"link", readLink},     {"group", readGroup},       {"morph", readMorph},
       {"focus", readFocus}, {"indicate", readIndicate}, {"point", readIndicate}, {"send", readSend},
       {"hide", readHideShow}, {"show", readHideShow}, {"wait", readWait},     {"pause", readPause},
-      {"schema", readSchema}, {"camera", readCamera}, {"scene", readSceneTitle}, {"title", readSceneTitle}};
+      {"schema", readSchema}, {"camera", readCamera}, {"scene", readSceneTitle}, {"title", readSceneTitle},
+      {"part", readAbout},  {"tool", readAbout}};
   auto it = readers.find(verb);
   if (it == readers.end()) { err = "unknown verb '" + toks[0] + "'"; return false; }
   Reading r{toks, verb, raw, ln, err};

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { sayCount, partName, lessonParts, placeOf, lineOn, press, spokenText } from '../chat/player.mjs';
+import { sayCount, partName, partTools, lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from '../chat/player.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 let failed = 0;
@@ -24,6 +24,17 @@ check('and no pointers, at a thing, a cell of a grid or a part of a formula',
   spokenText('Say: "Take [p[0]]one and [M[1][0]]two, so [rules[win]]six wins, and [game]five games."'));
 check('a line that only mentions Say is not one', sayCount('mark a card label="Say: no"\n# Say: no\nsaying nothing\n') === 0);
 check('a scene with no name has none', partName('scene\nSay: "x"\n') === '');
+
+// what a lesson says about itself, in its own script: a part's name, the tools it leans on, its question
+const told = 'title "How worried should a positive test make me?"\npart "Count who tests positive"   # the chapter\nmark a box\nSay: "One."\n' +
+  'Say: "A share is an area: width times height."\ntool "Area as a product"\nSay: "Three."\ntool area as a product\ntool The dot product\n';
+check('a part names itself with a part line', partName(told) === 'Count who tests positive', partName(told));
+check('which wins over the scene it opens with', partName('scene "Fresh"\npart "The easy version"\n') === 'The easy version');
+check('a mark called part, or a word that begins with it, is no name', partName('mark part box\nparticle "x"\nSay: "part of it"\n') === '');
+check('a tool comes up at the sentence it was written after, once', same(partTools(told), [{ name: 'Area as a product', say: 1 }, { name: 'The dot product', say: 2 }]), partTools(told));
+check('before any sentence: at the part\'s start', same(partTools('tool "Vectors"\nSay: "x"\n'), [{ name: 'Vectors', say: -1 }]));
+check('the parts carry their tools', same(lessonParts([told, two]).map((p) => p.tools.length), [2, 0]));
+check('the lesson\'s title is the question on its first stage', lessonTitle([two, told, one]) === 'How worried should a positive test make me?' && lessonTitle([two]) === '', lessonTitle([two, told, one]));
 
 // where the stage is: the engine counts the spoken lines it holds, from 0
 check('nothing of the lesson on the stage (a chat just opened): nowhere', placeOf(parts, [], -1) === null);

@@ -42,6 +42,21 @@ hide wk
 with hide wk2
 ```
 
+### A tool with a lesson of its own: a card
+Use when a sentence leans on something worth a lesson by itself (the dot product, the chain rule), after you have
+said what this answer needs of it. Rare: most parts have none.
+Tools: `tool "Name"` on the line after that sentence: a card comes up there, which opens a lesson on the tool and
+brings the learner back. `part "…"`, a scene's first line, names the part on their timeline. Neither draws anything.
+```
+part "Two lists, one number"
+mark a array items=[1,2,3] label="a"
+mark b array items=[4,5,6] label="b"
+Say: "Multiply them pair by pair, [a]these with [b]these, and add: that's a dot product, a weighted sum."
+tool "The dot product"
+mark s tex tex="1\cdot 4 + 2\cdot 5 + 3\cdot 6 = 32"
+Say: "Here it comes to 32."
+```
+
 ### Rule something out, or confirm it
 Use for a wrong guess, a misconception, a case that fails; and for the one that works.
 Tools: `cross of=`, `check of=`. Keep the crossed thing visible: the learner should see what was wrong.

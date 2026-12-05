@@ -1239,6 +1239,7 @@ void Engine::execLine(const Line &ln) {
     if (!opt_.instant) emit("part " + std::to_string(currentPart()));
     break;
   }
+  case Verb::ABOUT: break; // a part's name, a tool it leans on: the player's to show, nothing on the stage
   }
 }
 

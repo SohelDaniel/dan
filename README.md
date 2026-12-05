@@ -220,7 +220,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `chat/courses.mjs`, `chat/course-prompt.md`, `chat/chats.mjs` | courses (files, the map, planning a course from its files); the chats as folders, and what a chat's menu does to one |
 | `themes/`, `chat/theme.mjs`, `tools/palette/` | the looks: one theme file for the stage and the page, the page's colours made from the engine's reading of it, and the check that a look's colours stay apart |
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
-| `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 33 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
+| `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 34 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
 | `chat/explain.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | pause and ask; sandboxed python blocks; files the learner uploads |
 | `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
@@ -536,7 +536,12 @@ scene "Part 2"             # fade the stage out and start a fresh one (ids, colo
 schema free | numberline [prop=score range=[0,100] bin=5] | axes [x=[a,b] y=[c,d] zero=false] | timeline | graph | sequence
 wait 2s                    # a beat: nothing moves, nothing is said, the last words stay up (after a step that matters)
 pause                      # wait for space / →
+part "Count who tests positive"   # what this part of a lesson is called on the learner's timeline (a scene's first line)
+tool "The dot product"     # after the sentence that leans on it: a card comes up there, for a lesson on that tool
 ```
+
+`part` and `tool` are what a lesson says about itself: they draw nothing, and whoever plays the script (the bar under
+the stage, the library) reads them from it.
 
 **Views: two pictures of one thing.** Name a schema and it becomes a view: the marks after it are laid out together, by that schema, in their own part of the stage. Views sit side by side in the order they are declared (stacked when one is a number line or timeline). A bare `schema net` selects a view again, for marks added later.
 

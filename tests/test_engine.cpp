@@ -1845,6 +1845,18 @@ TEST_CASE("the frame fits a pane of any size, and the pointer is read back throu
 
 // ---- the stage's colours are a theme's: a whole look, read from a few lines; Slate is what is built in
 
+TEST_CASE("a part's name and a tool it leans on are the player's: the stage, the readback and the lints do not change") {
+  const std::string scene = "title \"How do two lists become one number?\"\nmark a array items=[1,2,3] label=\"a\"\n"
+                            "Say: Multiply them pair by pair, and add.\nmark s tex=\"1\\cdot 4 + 2\\cdot 5 = 14\"\n";
+  const std::string told = "part \"Pair by pair\"\n" + scene + "tool \"The dot product\"\n";
+  Engine plain(instant()), about(instant());
+  played(plain, scene);
+  played(about, told);
+  CHECK(about.readback(false) == plain.readback(false));
+  CHECK(about.readback(false).find("Pair by pair") == std::string::npos);
+  CHECK(about.lintMessages() == plain.lintMessages());
+}
+
 TEST_CASE("a theme sets every colour of the stage, and a thing's colour follows it without being made again") {
   auto is = [](Color c, int r, int g, int b) { return c.r == r && c.g == g && c.b == b && c.a == 255; };
   CHECK(is(rm::col::bg, 22, 27, 38)); // Slate, with nothing asked for
