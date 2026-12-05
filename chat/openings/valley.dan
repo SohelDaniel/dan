@@ -1,0 +1,11 @@
+# A new chat's opening (chat/opening.mjs): a question and its picture, silent, until the learner asks their own.
+title "How does a ball find the bottom of a valley?"
+schema plane x=[-3,3] y=[-1.9,1.9] grid=false axes=false
+wait 1.6s
+mark clock param value=0
+mark C contour fn={x^2 + 4*y^2} label=""
+mark a dot x={-2.7*exp(-0.3*clock)} y={1.5*exp(-1.2*clock)} trail=all label=""
+mark b dot x={2.6*exp(-0.3*clock)} y={-1.2*exp(-1.2*clock)} trail=all label=""
+mark d dot x={1.2*exp(-0.3*clock)} y={1.7*exp(-1.2*clock)} trail=all label=""
+wait 1s
+morph clock.value 0 -> 6 11s ease=linear

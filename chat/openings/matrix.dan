@@ -1,0 +1,22 @@
+# A new chat's opening (chat/opening.mjs): a question and its picture, silent, until the learner asks their own.
+title "What does a matrix do to space?"
+schema plane x=[-4,4] y=[-2.5,2.5] grid=false axes=false
+wait 1.6s
+mark G grid m=[1,0,0,1] label=""
+mark i vector x=0 y=0 to=[1,0] color=teal label=""
+mark j vector x=0 y=0 to=[0,1] color=orange label=""
+wait 1.2s
+morph G.m -> [1,1,0,1] 2.5s
+with morph j.to -> [1,1] 2.5s
+wait 1.4s
+morph G.m -> [0,-1,1,0] 2.5s
+with morph i.to -> [0,1] 2.5s
+with morph j.to -> [-1,0] 2.5s
+wait 1.4s
+morph G.m -> [2,0,0,0.5] 2.5s
+with morph i.to -> [2,0] 2.5s
+with morph j.to -> [0,0.5] 2.5s
+wait 1.4s
+morph G.m -> [1,0,0,1] 2.5s
+with morph i.to -> [1,0] 2.5s
+with morph j.to -> [0,1] 2.5s

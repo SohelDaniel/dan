@@ -178,6 +178,8 @@
   #answers { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
   .answer { flex: 0 1 auto; min-width: 40px; height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); color: var(--fg); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .answer:hover { border-color: var(--accent); }
+  /* a new chat: the question its opening is drawn for, to tap. The words before it say it is an example, not a lesson begun */
+  #answers.eg::before { content: 'For example'; flex: none; align-self: center; color: var(--muted); font-size: 12px; padding: 0 4px; }
   #continue { height: 28px; padding: 0 12px; flex: none; }
   #files, #cfiles { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
   #files:empty, #cfiles:empty { display: none; }
@@ -344,7 +346,7 @@
   </div>
   <div id="webLog"></div>
   <form id="f">
-    <div id="turnRow" hidden><div class="hint" id="hint"></div><div id="answers"></div><div class="grow"></div>
+    <div id="turnRow"><div class="hint" id="hint"></div><div id="answers"></div><div class="grow"></div>
       <button type="button" id="continue" class="btn primary" hidden title="Play the next step of this lesson">Continue<i data-ic="arrow-right"></i></button></div>
     <div id="files"></div>
     <div id="cfiles"></div>
@@ -702,8 +704,11 @@ function header() {
   // and where the part ended on a question, the answers the tutor wrote for it can be tapped instead of typed
   const made = info.player?.parts || [], on = info.player?.here, last = made[made.length - 1];
   const asks = !info.busy && !info.speaking && !info.player?.aside && last && (!on || on.turn === last.turn) ? last.answers || [] : [];
-  $('#answers').innerHTML = asks.map((a) => `<button type="button" class="answer">${esc(a)}</button>`).join('');
-  $('#turnRow').hidden = !made.length;
+  // in a chat nobody has asked anything in, the question its opening is drawn for can be tapped: it is then the learner's own
+  const eg = !info.busy && !made.length && info.opening ? [info.opening.ask] : [];
+  $('#answers').innerHTML = [...asks, ...eg].map((a) => `<button type="button" class="answer">${esc(a)}</button>`).join('');
+  $('#answers').classList.toggle('eg', eg.length > 0);
+  input.placeholder = made.length || info.busy ? 'Ask anything' : 'What do you want to understand?';
   const files = c ? (info.courseFiles || []) : [];
   $('#cwrap').hidden = !files.length;
   $('#cpick').innerHTML = '<option value="">a file of this course…</option>' + files.map((f) => `<option>${esc(f.name)}</option>`).join('');
@@ -828,7 +833,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 function emptyState() {
-  log.innerHTML = `<div class="empty"><p>Ask anything.</p><p>The tutor answers on the stage: it speaks, and draws what it is talking about as it says it. What it says is kept here as text.</p></div>`;
+  log.innerHTML = `<div class="empty"><p>What do you want to understand?</p><p>Ask it in your own words. The tutor answers out loud and draws what it is talking about as it says it: a lesson in short parts, yours to stop, send back or ask about at any sentence. What it says is kept here as text.</p></div>`;
 }
 async function load() {
   info = await get('/api/info');

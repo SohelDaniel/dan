@@ -34,6 +34,7 @@ import { cardOf, cardLesson, cardAsk, cardNote, backNote } from './cards.mjs';
 import { GO_ON, METER_HIGH, nextWanted, aheadNote, fits, playedNote, guard } from './ahead.mjs';
 import { turnsOf, lessonOf, page as lessonsPage } from './lessons.mjs';
 import { covers } from './covers.mjs';
+import { openings, pick, named } from './opening.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
@@ -122,7 +123,8 @@ const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid |
   course: courses.course(meta.course) ? meta.course : null, // the course this chat belongs to, if any
   sent: meta.sent || [] }); // course files this chat's Claude has already been given
 
-function newSession(course = null) {
+// `name`: a chat made for one thing (a card's side lesson) opens on that thing's name, not on an opening
+function newSession(course = null, name = '') {
   let id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   for (let n = 2; fs.existsSync(path.join(SESSIONS, id)); n++) id = id.slice(0, 15) + '-' + n; // two in one second
   const dir = path.join(SESSIONS, id);
@@ -130,7 +132,7 @@ function newSession(course = null) {
   for (const f of ['state.dan', 'turn.dan', 'messages.jsonl']) fs.writeFileSync(path.join(dir, f), '');
   switchTo(sessionOf(dir, { course }));
   saveMeta();
-  loadStage('title "Ask me anything"\n');
+  if (name) loadStage(named(name)); else showOpening();
 }
 
 // sessions from the first version of this server had no session.json (and no transcript): adopt them
@@ -149,7 +151,7 @@ function openSession(id) {
   if (!fs.existsSync(path.join(dir, 'session.json'))) return false;
   switchTo(sessionOf(dir, JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8'))));
   const state = read('state.dan');
-  loadStage(state.trim() ? state : 'title "Ask me anything"\n');
+  if (state.trim()) loadStage(state); else showOpening();
   return true;
 }
 
@@ -157,6 +159,7 @@ function switchTo(next) {
   stopClaude();
   aside = null; // a side explanation is the open chat's: it is not waited for from another
   S = next;
+  speech.lastText = ''; // what was last said was said in another chat: a question it ended on is not this chat's to answer
   broadcast({ t: 'opened', session: S.id }); // every page shows the chat that is open, whoever opened it (another page, the MCP tools)
   // warm: the first message doesn't wait for start-up. With the thinking level: started without it, the warm one
   // never matched the first turn's and was thrown away every time
@@ -327,6 +330,7 @@ function onStageEvent(ev) {
 function loadStage(text, turns = []) {
   onStage = turns;
   sideOnStage = false;
+  opening = null;
   firstTime.left = 0; firstTime.seen.clear();
   stagePlace = { at: -1, state: 'ended' };
   fs.writeFileSync(file('live.dan'), text);
@@ -426,6 +430,21 @@ function stopClaude() { if (claude) { claude.onEvent = null; claude.p.kill(); cl
 // this stage from the picture as it stands, and the lesson goes back to that sentence.
 let aside = null; // { dir, from: { turn, say, ended }, q, line, state: 'asking' | 'playing', name, spoken, began }
 let sideOnStage = false; // the stage holds a side explanation's script, not the lesson's
+// ------------------------------------------------------------ a new chat's opening (chat/opening.mjs)
+// A chat nobody has asked anything in shows one of the scenes in chat/openings/: a question and its picture. It is
+// the stage's alone (state.dan stays empty), it stays while the tutor thinks about the first question, and the
+// answer's first words take its place (`runTurn`).
+const OPENINGS = openings(path.join(HERE, 'openings'));
+let opening = null; // the one on the stage: { name, ask, text }
+let lastOpening = ''; // so that the next chat opens on another
+function showOpening() {
+  const o = pick(OPENINGS, S.id, lastOpening);
+  loadStage(o ? o.text : '');
+  opening = o;
+  if (o) lastOpening = o.name;
+}
+// what the stage holds when nothing is being played: the lesson as it stands, or the chat's opening
+const atRest = () => read('state.dan') || opening?.text || '';
 const captureWaiters = new Map(); // dir -> resolve: the stage wrote that frame and its state
 const captured = (dir) => new Promise((resolve) => {
   const done = () => { captureWaiters.delete(dir); resolve(); };
@@ -647,8 +666,14 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   fs.writeFileSync(file('turn.dan'), '');
   // an earlier part was being played again, or a side explanation: the answer goes on the stage as the lesson left it
   if (sideOnStage || (onStage.length && onStage[onStage.length - 1] !== S.turn)) loadStage(read('state.dan'));
-  if (!onStage.includes(S.turn + 1)) onStage.push(S.turn + 1);
-  fs.appendFileSync(file('live.dan'), `# --- turn ${S.turn + 1} ---\n`);
+  const begin = () => {
+    if (!onStage.includes(S.turn + 1)) onStage.push(S.turn + 1);
+    fs.appendFileSync(file('live.dan'), `# --- turn ${S.turn + 1} ---\n`);
+  };
+  begin();
+  // a new chat's opening has stayed while the tutor thought, as a lesson's picture would: the answer's first words
+  // (the first sentence announced, or the first line shown) get an empty stage
+  const clearOpening = () => { if (opening) { loadStage(read('state.dan')); begin(); } };
   let mode = 'none', partial = '', memText = '', mapText = '', courseText = '';
   // python blocks run as they close; scene lines wait in order behind them, then get their data written in
   let block = null, ready = Promise.resolve();
@@ -671,6 +696,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   };
   const toStage = (lines) => {
     if (!lines.length || S.cut) return; // after an interrupt, nothing more is shown
+    clearOpening();
     if (times.stage === null) { times.stage = S.turnAt(); broadcast({ t: 'drawing' }); }
     const chunk = lines.join('\n') + '\n';
     fs.appendFileSync(file('turn.dan'), chunk); // the record is what was actually shown
@@ -678,7 +704,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     appendStage(chunk);
   };
   // a sentence's audio starts as soon as it is written; its beat follows when complete (beats.mjs)
-  const scene = beats({ announce: (say) => { if (!S.cut) stageSend('#!voice ' + say); }, send: toStage });
+  const scene = beats({ announce: (say) => { if (!S.cut) { clearOpening(); stageSend('#!voice ' + say); } }, send: toStage });
   const fullLine = (line) => {
     const t = line.trim();
     if (mode === 'none') {
@@ -907,7 +933,7 @@ function openCard(b) {
   const made = cardLesson(chats.list(SESSIONS), origin);
   if (made) openSession(made.id);
   else {
-    newSession(origin.course);
+    newSession(origin.course, card.name);
     Object.assign(S, { title: card.name, from: { chat: origin.chat, turn: card.turn, say: card.say, tool: card.name }, note: cardNote(origin) });
     saveMeta();
     runTurn(cardAsk(card.name), 'card');
@@ -978,7 +1004,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/info') {
     return json(res, { setup: setup(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
-      busy: S.busy, speaking: speech.speaking, player: playerInfo(), from: cameFrom(), usage: usageInfo(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
+      busy: S.busy, speaking: speech.speaking, opening: opening && { ask: opening.ask }, player: playerInfo(), from: cameFrom(), usage: usageInfo(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
   if (req.method === 'GET' && url.pathname === '/api/theme') { // the page asks what to wear, and says whether the Mac is in its dark appearance
@@ -1055,7 +1081,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/speed') { const r = setSpeed(b); return json(res, r, r.error ? 400 : 200); }
   if (url.pathname === '/api/voice') { // on/off, which voice: the stage restarts on the current scene
     choose({ on: b.on, voice: b.voice });
-    fs.writeFileSync(file('live.dan'), read('state.dan'));
+    fs.writeFileSync(file('live.dan'), atRest());
     onStage = [];
     restartStage();
     return json(res, { mute, voice });
@@ -1066,7 +1092,7 @@ const server = http.createServer(async (req, res) => {
     const saved = await saveVoiceKey(KEY_FILE, b.inworld);
     if (saved.error) return json(res, saved, 400);
     voices = null; // the list is asked for again, with the new key
-    fs.writeFileSync(file('live.dan'), read('state.dan'));
+    fs.writeFileSync(file('live.dan'), atRest());
     restartStage(); // the stage reads the key as its voice is set
     return json(res, saved);
   }

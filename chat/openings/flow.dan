@@ -1,0 +1,5 @@
+# A new chat's opening (chat/opening.mjs): a question and its picture, silent, until the learner asks their own.
+title "Why does water spin as it drains?"
+schema plane x=[-3,3] y=[-1.9,1.9] grid=false axes=false
+wait 1.6s
+mark E field vx={-y - 0.3*x} vy={x - 0.3*y} style=flow label=""

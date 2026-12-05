@@ -227,6 +227,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
 | `chat/aside.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | "Explain again"; sandboxed python blocks; files the learner uploads |
 | `chat/lessons.mjs`, `chat/covers.mjs` | the Lessons page: a chat read as a lesson, what goes on top and on which shelf; a lesson's cover, drawn by the engine in the background |
+| `chat/opening.mjs`, `chat/openings/` | a new chat's opening: a question and its picture, playing silently on the stage until the learner asks their own |
 | `chat/cards.mjs`, `chat/ahead.mjs`, `chat/usage.mjs` | a card and the side lesson it opens; the next part, written while this one plays, and the guard on it; what every call to Claude took (`tutor usage`) |
 | `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
 | `tests/` | doctest units (place, viz, parser, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, the chat's pieces and MCP |

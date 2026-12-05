@@ -1,0 +1,18 @@
+# A new chat's opening (chat/opening.mjs): a question and its picture, silent, until the learner asks their own.
+title "How does a computer sort a list?"
+wait 1.6s
+mark a array items=[5,2,8,1,9,3] label=""
+wait 1.2s
+mark a array items=[2,5,8,1,9,3]
+wait 0.9s
+mark a array items=[2,5,1,8,9,3]
+wait 0.9s
+mark a array items=[2,1,5,8,9,3]
+wait 0.9s
+mark a array items=[1,2,5,8,9,3]
+wait 0.9s
+mark a array items=[1,2,5,8,3,9]
+wait 0.9s
+mark a array items=[1,2,5,3,8,9]
+wait 0.9s
+mark a array items=[1,2,3,5,8,9]

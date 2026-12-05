@@ -1,0 +1,12 @@
+# A new chat's opening (chat/opening.mjs): a question and its picture, silent, until the learner asks their own.
+title "Why does every curve look straight up close?"
+schema plane x=[-3.2,3.2] y=[-0.4,3.6] grid=false axes=false
+wait 1.6s
+mark f path fn={0.35*x^2} label=""
+mark p dot x=1.6 y={0.35*1.6^2} label=""
+wait 1.4s
+camera zoom=6 on=p
+wait 1.6s
+camera zoom=60 on=p
+wait 3s
+camera reset

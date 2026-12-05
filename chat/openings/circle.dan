@@ -1,0 +1,12 @@
+# A new chat's opening (chat/opening.mjs): a question and its picture, silent, until the learner asks their own.
+title "Why does going round a circle draw a wave?"
+schema plane x=[-1.5,7.5] y=[-1.5,1.5] grid=false axes=false
+wait 1.6s
+mark clock param value=0
+mark c circle x=0 y=0 r=1 label=""
+mark r vector x=0 y=0 dx={cos(clock)} dy={sin(clock)} label=""
+mark wave path fn={sin(clock - (x - 1.4))} domain=[1.4,7.5] label=""
+mark h line x1={cos(clock)} y1={sin(clock)} x2=1.4 y2={sin(clock)} label=""
+mark w dot x=1.4 y={sin(clock)} label=""
+wait 0.8s
+morph clock.value 0 -> 251.33 360s ease=linear
