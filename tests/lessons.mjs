@@ -104,6 +104,9 @@ check('a request for a cover never waits for the drawing, and the page fills the
 const code = web.slice(web.indexOf('// ---- the Lessons page'), web.indexOf("// ---- a course's page"));
 check('the page has the Lessons page: covers from the engine, a lesson opened as a chat, never a video',
   web.includes('id="lessonsRow"') && code.includes("get('/api/lessons')") && code.includes('/api/cover?chat=') && code.includes("post('/api/open', { id })") && !/mp4|video/i.test(code));
+check('a lesson\'s tile carries the chat\'s own menu (rename, move, delete), and the page is drawn again after a change',
+  /class="ib more" data-more="\$\{esc\(l\.id\)\}"/.test(code) && code.includes('if (more) return openMenu(more);') &&
+  web.includes("if (view === 'lessons') lessonsPage();") && web.includes('menuOn?.btn === btn'));
 check('a tool not opened yet is made as its card would make it', web.includes("post('/api/card', { tool: make.dataset.make, turn: Number(make.dataset.turn) })"));
 check('the pane lists the lesson\'s parts beside the transcript', web.includes('id="tabParts"') && web.includes('id="partsList"') && web.includes("press('to', { turn: Number(b.dataset.turn), say: 0 })"));
 check('the icon is a file of the icon set', fs.existsSync(path.join(HERE, 'chat', 'icons', 'library.svg')));
