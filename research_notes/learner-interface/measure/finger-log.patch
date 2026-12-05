@@ -1,0 +1,30 @@
+--- a/markup/finger.cpp
++++ b/markup/finger.cpp
+@@ -22,6 +22,8 @@
+ #include "engine.hpp"
+ #include <algorithm>
+ #include <cmath>
++#include <cstdio>
++#include <cstdlib>
+ #include <functional>
+ 
+ namespace mk {
+@@ -302,9 +304,18 @@
+     }
+ }
+ 
++namespace {
++// measuring only (scratch build): where the pointer is, every frame
++struct FingerLog { FILE *f = nullptr; FingerLog() { if (const char *p = std::getenv("TUTOR_FINGER_LOG")) f = std::fopen(p, "w"); } };
++FingerLog flog;
++}
+ void Engine::tickFinger(float dt) {
+   Finger &f = finger_;
+   if (opt_.instant) return;
++  struct AtExit { std::function<void()> fn; ~AtExit() { fn(); } } logAtExit{[&] {
++    if (flog.f) std::fprintf(flog.f, "%.3f %d %d %.1f %.1f %.3f %d %.2f %s\n", clock_, (int)say_.active, (int)say_.uid, finger_.pos.x, finger_.pos.y,
++                             finger_.show, finger_.fly < 1 ? 1 : 0, finger_.on, finger_.ref.empty() ? "-" : finger_.ref.c_str());
++  }};
+   if (!f.want.empty()) { // has it a place by now?
+     std::string want = f.want;
+     if ((f.wanted += dt) > 0.5f) f.want.clear();
