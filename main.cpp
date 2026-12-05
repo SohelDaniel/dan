@@ -56,6 +56,7 @@ static int usage() {
   std::fprintf(stderr,
                "usage: tutor <script.dan> [--mute] [--voice-id Tyler] [--speed 1.0] [--model inworld-tts-2]\n"
                "             [--inworld-key KEY] [--record out.mp4] [--readback] [--check] [--prepare-voice] [--font file.ttf]\n"
+               "             [--theme NAME[:day|:night]]\n"
                "voice: Inworld TTS; key from --inworld-key, $INWORLD_API_KEY or ./.inworld_key\n");
   return 2;
 }
@@ -73,7 +74,7 @@ static void wakeDisplay() {}
 #endif
 
 int main(int argc, char **argv) {
-  std::string path, record, font, key, snapshot, at = "end", layoutReport;
+  std::string path, record, font, key, snapshot, at = "end", layoutReport, themeSpec;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
   bool readbackOnly = false, check = false, live = false, prepareVoice = false, app = false;
@@ -102,6 +103,7 @@ int main(int argc, char **argv) {
     else if (a == "--layout-report" && i + 1 < argc) layoutReport = argv[++i];
     else if (a == "--placer" && i + 1 < argc) opt.newPlacer = std::string(argv[++i]) != "old";
     else if (a == "--font" && i + 1 < argc) font = argv[++i];
+    else if (a == "--theme" && i + 1 < argc) themeSpec = argv[++i];
     else if (a == "--window-pos" && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &windowX, &windowY);
     else if (a == "-h" || a == "--help") return usage();
     else if (path.empty() && a[0] != '-') path = a;
@@ -113,6 +115,10 @@ int main(int argc, char **argv) {
   // written in the app's Info.plist reaches it only when it is opened with `open`)
   if (const char *p = std::getenv("TUTOR_PATH"); app && p && *p) setenv("PATH", p, 1);
   if (path.empty() && !app) return usage();
+  if (!themeSpec.empty()) { // the stage in another look: a file, or a name in themes/, then :day or :night
+    std::string err;
+    if (!rm::loadTheme(themeSpec, err)) { std::fprintf(stderr, "theme: %s\n", err.c_str()); return 2; }
+  }
   // the app is started by the Dock, from nowhere: its home (the key file, the caches, the server) is given to it
   if (const char *home = std::getenv("TUTOR_HOME"); app && home && *home && chdir(home) != 0) {
     std::fprintf(stderr, "tutor: cannot open its home %s\n", home);
@@ -529,6 +535,9 @@ int main(int argc, char **argv) {
           float rate = 1;
           if (std::sscanf(l.c_str() + 12, "%7s %f %127s", on, &rate, id) >= 2)
             eng.setVoice(std::string(on) == "on", *id ? id : voiceDefault, rate);
+        } else if (l.rfind("#!theme ", 0) == 0) { // "#!theme NAME[:day|:night]": the stage in another look, from the next frame
+          std::string err;
+          if (!rm::loadTheme(l.substr(8), err)) std::fprintf(stderr, "theme: %s\n", err.c_str());
         } else if (l == "#!interrupt") {
           eng.interrupt();
         } else if (eng.playerLine(l)) { // play, pause, a sentence back or on, a sentence gone to: the player's bar
@@ -665,7 +674,7 @@ int main(int argc, char **argv) {
       const float band = H;
       if (typing) { // the prompt bar
         Rectangle bar{170, band + 22, 940, 50};
-        roundedBox(bar, 14, 2, col::blue, fade(col::bg, 0.96f));
+        roundedBox(bar, 14, 2, col::ui, fade(col::bg, 0.96f));
         std::string shown = typed;
         while (measure(shown, 24).x > bar.width - 60 && !shown.empty()) shown.erase(0, 1);
         text(shown, {bar.x + 20, bar.y + bar.height / 2}, 24, col::fg, 0, 0.5f);
@@ -677,12 +686,12 @@ int main(int argc, char **argv) {
         if (!echo.empty()) text("\u201c" + echo + "\u201d", {W / 2.f, band + 28}, 22, fade(col::muted, 0.9f), 0.5f, 0.5f);
         for (int i = 0; i < 3; i++) {
           float p = 0.5f + 0.5f * std::sin(uiT * 5 - i * 0.7f);
-          DrawCircleV({W / 2.f - 18 + i * 18.f, band + 64}, 4 + 2 * p, fade(col::blue, 0.35f + 0.65f * p));
+          DrawCircleV({W / 2.f - 18 + i * 18.f, band + 64}, 4 + 2 * p, fade(col::ui, 0.35f + 0.65f * p));
         }
       } else if (uiState == "listening") { // a check question was asked: your turn
         float p = 0.5f + 0.5f * std::sin(uiT * 2.5f);
         textBg("your turn  ·  just start typing", {W / 2.f, band + 86}, 17, fade(col::fg, 0.7f + 0.3f * p),
-               fade(col::blue, 0.25f), 0.5f, 0.5f, 10);
+               fade(col::ui, 0.25f), 0.5f, 0.5f, 10);
       }
     }
     rm::endFrame();

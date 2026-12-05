@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -28,27 +30,120 @@ Vector2 smoothApproach(Vector2 cur, Vector2 target, float dt, float speed) {
 }
 
 // ================================================================ colors
+// Slate is built in, and set before anything runs: these are constants to the compiler, so no other file's
+// start-up can read a colour before it is there.
+static constexpr Theme kSlate{};
+static Theme gTheme = kSlate;
 namespace col {
-const Color bg{22, 27, 38, 255};
-const Color fg{232, 236, 243, 255};
-const Color muted{128, 138, 156, 255};
-const Color grid{48, 56, 72, 255};
-const Color blue{88, 166, 255, 255};
-const Color orange{240, 138, 76, 255};
-const Color green{106, 204, 130, 255};
-const Color red{238, 98, 98, 255};
-const Color yellow{240, 204, 92, 255};
-const Color purple{176, 136, 245, 255};
-const Color teal{72, 204, 204, 255};
-const Color pink{238, 128, 192, 255};
-const Color brown{196, 150, 104, 255};
-const Color lime{190, 224, 90, 255};
+Color bg = kSlate.bg, fg = kSlate.fg, muted = kSlate.muted, grid = kSlate.grid, band = kSlate.band, well = kSlate.well;
+Color accent = kSlate.accent, ui = kSlate.ui, good = kSlate.good, bad = kSlate.bad;
+Color blue = kSlate.named[0], orange = kSlate.named[1], green = kSlate.named[2], red = kSlate.named[3], yellow = kSlate.named[4];
+Color purple = kSlate.named[5], teal = kSlate.named[6], pink = kSlate.named[7], brown = kSlate.named[8], lime = kSlate.named[9];
 } // namespace col
 
-static const Color kPalette[] = {col::blue, col::orange, col::green, col::purple, col::yellow,
-                                 col::teal, col::pink, col::red, col::brown, col::lime};
-Color categorical(int i) { return kPalette[((i % 10) + 10) % 10]; }
-int categoricalCount() { return 10; }
+void setTheme(const Theme &t) {
+  gTheme = t;
+  gTheme.count = std::clamp(t.count, 1, 10);
+  col::bg = t.bg; col::fg = t.fg; col::muted = t.muted; col::grid = t.grid; col::band = t.band; col::well = t.well;
+  col::accent = t.accent; col::ui = t.ui; col::good = t.good; col::bad = t.bad;
+  Color *named[10] = {&col::blue, &col::orange, &col::green, &col::red, &col::yellow,
+                      &col::purple, &col::teal, &col::pink, &col::brown, &col::lime};
+  for (int i = 0; i < 10; i++) *named[i] = t.named[i];
+}
+const Theme &theme() { return gTheme; }
+Color categorical(int i) { return gTheme.hues[((i % gTheme.count) + gTheme.count) % gTheme.count]; }
+int categoricalCount() { return gTheme.count; }
+
+static bool hexColor(const std::string &s, Color &out) {
+  if (s.size() != 7 || s[0] != '#' || s.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) return false;
+  unsigned v = (unsigned)std::stoul(s.substr(1), nullptr, 16);
+  out = {(unsigned char)(v >> 16), (unsigned char)(v >> 8 & 255), (unsigned char)(v & 255), 255};
+  return true;
+}
+bool readTheme(const std::string &text, bool night, Theme &out, std::string &err) {
+  // a look with one version gives that one, whichever was asked for
+  bool hasDay = text.find("[day]") != std::string::npos, hasNight = text.find("[night]") != std::string::npos;
+  std::string want = hasDay && hasNight ? (night ? "night" : "day") : hasNight ? "night" : "day";
+  Theme t;
+  struct Key { const char *name; Color *to; bool got; };
+  Key keys[] = {{"ground", &t.bg, false}, {"ink", &t.fg, false},   {"soft", &t.muted, false}, {"grid", &t.grid, false},
+                {"band", &t.band, false}, {"well", &t.well, false}, {"accent", &t.accent, false}, {"ui", &t.ui, false},
+                {"good", &t.good, false}, {"bad", &t.bad, false}};
+  bool named[10] = {}, hues = false;
+  std::string section;
+  std::istringstream in(text);
+  std::string line;
+  for (int n = 1; std::getline(in, line); n++) {
+    std::istringstream words(line);
+    std::string key, v;
+    if (!(words >> key) || key[0] == '#') continue;
+    auto bad = [&](const std::string &why) { err = "line " + std::to_string(n) + ": " + why; return false; };
+    if (key == "[day]" || key == "[night]") { section = key.substr(1, key.size() - 2); continue; }
+    if (key[0] == '[') return bad("a version is [day] or [night], not " + key);
+    if (!section.empty() && section != want) continue;
+    if (key == "name") continue; // for people
+    if (key == "hues") {
+      t.count = 0;
+      while (words >> v) {
+        if (t.count == 10) return bad("more than ten hues");
+        if (!hexColor(v, t.hues[t.count++])) return bad("not a colour: " + v);
+      }
+      if (!t.count) return bad("hues needs at least one colour");
+      hues = true;
+      continue;
+    }
+    Color *to = nullptr;
+    for (auto &k : keys) if (key == k.name) { to = k.to; k.got = true; }
+    for (int i = 0; i < 10; i++) if (key == kColorNames[i]) { to = &t.named[i]; named[i] = true; }
+    if (!to) return bad("unknown key: " + key);
+    if (!(words >> v) || !hexColor(v, *to)) return bad(key + " needs a colour like #1F1B16");
+  }
+  if (!keys[0].got || !keys[1].got || !hues) { err = "a theme needs ground, ink and hues"; return false; }
+  // what is left out comes from what was given
+  auto got = [&](const char *k) { for (auto &x : keys) if (std::string(x.name) == k) return x.got; return false; };
+  if (!got("soft")) t.muted = lerpColor(t.fg, t.bg, 0.45f);
+  if (!got("grid")) t.grid = lerpColor(t.bg, t.fg, 0.12f);
+  if (!got("band")) t.band = t.bg;
+  if (!got("well")) t.well = lerpColor(t.bg, t.fg, 0.05f);
+  if (!got("accent")) t.accent = t.hues[0];
+  if (!got("ui")) t.ui = t.accent;
+  // a colour's name the theme does not give means the hue of its own nearest, round the colour circle, to what the
+  // name means in Slate (by lightness, a light blue would be nearer a light green than a dark blue)
+  auto nearest = [&](Color c) {
+    int best = 0;
+    float bestD = 1e9f, h = ColorToHSV(c).x;
+    for (int i = 0; i < t.count; i++) {
+      float d = std::fabs(ColorToHSV(t.hues[i]).x - h);
+      d = std::min(d, 360 - d);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return t.hues[best];
+  };
+  for (int i = 0; i < 10; i++) if (!named[i]) t.named[i] = nearest(kSlate.named[i]);
+  if (!got("good")) t.good = t.named[2];
+  if (!got("bad")) t.bad = t.named[3];
+  out = t;
+  return true;
+}
+bool loadTheme(const std::string &spec, std::string &err) {
+  std::string path = spec;
+  bool night = false, said = false;
+  for (const char *m : {":day", ":night"})
+    if (path.size() > std::strlen(m) && path.compare(path.size() - std::strlen(m), std::string::npos, m) == 0) {
+      night = std::string(m) == ":night"; said = true;
+      path.resize(path.size() - std::strlen(m));
+    }
+  if (path == "slate") { setTheme(kSlate); return true; }
+  if (path.find('/') == std::string::npos && path.find('.') == std::string::npos) path = "themes/" + path + ".theme";
+  std::ifstream f(path);
+  if (!f) { err = "cannot read " + path; return false; }
+  std::stringstream ss;
+  ss << f.rdbuf();
+  Theme t;
+  if (!readTheme(ss.str(), said ? night : false, t, err)) { err = path + ": " + err; return false; }
+  setTheme(t);
+  return true;
+}
 Color fade(Color c, float a) {
   a = std::clamp(a, 0.f, 1.f);
   return {c.r, c.g, c.b, (unsigned char)(c.a * a)};
@@ -60,7 +155,7 @@ Color lerpColor(Color a, Color b, float t) {
 }
 bool colorByName(const std::string &n, Color &out) {
   struct E { const char *n; Color c; };
-  static const E table[] = {{"blue", col::blue},     {"orange", col::orange}, {"green", col::green},
+  const E table[] = {{"blue", col::blue},     {"orange", col::orange}, {"green", col::green}, // (read each time: a theme may change)
                             {"red", col::red},       {"yellow", col::yellow}, {"purple", col::purple},
                             {"teal", col::teal},     {"pink", col::pink},     {"brown", col::brown},
                             {"lime", col::lime},     {"white", col::fg},      {"grey", col::muted},

@@ -452,7 +452,7 @@ void Engine::drawAnnotation(const Mark &m) {
   float al = alphaOf(m);
   if (!a.ok || al <= 0.003f) return;
   std::string k = effectiveKind(m);
-  Color c = k == "cross" ? col::red : k == "check" ? col::green : col::yellow;
+  Color c = k == "cross" ? col::bad : k == "check" ? col::good : col::accent;
   if (auto cv = findProp(m.props, "color"); cv && cv->type == Value::STR) colorByName(cv->str, c);
   float grow = std::clamp(m.appear * 1.4f, 0.f, 1.f); // drawn on, like a stroke
   c = fade(c, al);

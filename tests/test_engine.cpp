@@ -1842,3 +1842,59 @@ TEST_CASE("the frame fits a pane of any size, and the pointer is read back throu
   CHECK(same.x == 77);
   CHECK(same.y == 99);
 }
+
+// ---- the stage's colours are a theme's: a whole look, read from a few lines; Slate is what is built in
+
+TEST_CASE("a theme sets every colour of the stage, and a thing's colour follows it without being made again") {
+  auto is = [](Color c, int r, int g, int b) { return c.r == r && c.g == g && c.b == b && c.a == 255; };
+  CHECK(is(rm::col::bg, 22, 27, 38)); // Slate, with nothing asked for
+  CHECK(rm::categoricalCount() == 10);
+  Engine e(instant());
+  played(e, "mark a box cat label=\"a\"\nmark b box dog label=\"b\"\nmark c box cat label=\"c\"\n");
+  CHECK(is(e.colorFor("a"), 88, 166, 255));
+  CHECK(is(e.colorFor("b"), 240, 138, 76));
+
+  rm::Theme t;
+  std::string err;
+  const std::string look = "# a look in two versions\nname Paper\nink #1F1B16\n[day]\nground #F4EFE4\nhues #023E70 #C10746 #2F8573\nred #C10746\n"
+                           "[night]\nground #1C1915\nink #EDE6D6\naccent #F2C230\nhues #8FB8F0 #E9407B\n";
+  REQUIRE(rm::readTheme(look, false, t, err));
+  CHECK(is(t.bg, 0xF4, 0xEF, 0xE4));
+  CHECK(is(t.fg, 0x1F, 0x1B, 0x16)); // what stands before both versions belongs to both
+  CHECK(t.count == 3);
+  CHECK(is(t.band, 0xF4, 0xEF, 0xE4));     // left out: the caption band is the ground, one surface
+  CHECK(is(t.accent, 0x02, 0x3E, 0x70));   // left out: the first hue
+  CHECK(is(t.named[3], 0xC1, 0x07, 0x46)); // "red" as the theme gives it
+  CHECK(is(t.named[0], 0x02, 0x3E, 0x70)); // "blue", not given: the theme's own hue nearest to what blue means
+  CHECK(is(t.named[2], 0x2F, 0x85, 0x73)); // and "green"
+  CHECK(is(t.bad, 0xC1, 0x07, 0x46));      // a cross is the theme's red
+  rm::setTheme(t);
+  CHECK(is(rm::col::bg, 0xF4, 0xEF, 0xE4));
+  CHECK(rm::categoricalCount() == 3);
+  CHECK(is(e.colorFor("a"), 0x02, 0x3E, 0x70)); // the same thing, the new look's first hue
+  CHECK(is(e.colorFor("b"), 0xC1, 0x07, 0x46));
+  CHECK(sameColor(e.colorFor("a"), e.colorFor("c")));
+  Color named;
+  CHECK(rm::colorByName("red", named));
+  CHECK(is(named, 0xC1, 0x07, 0x46)); // a script's "red" is the look's red
+
+  REQUIRE(rm::readTheme(look, true, t, err)); // the night version of the same look
+  CHECK(is(t.bg, 0x1C, 0x19, 0x15));
+  CHECK(is(t.fg, 0xED, 0xE6, 0xD6));
+  CHECK(t.count == 2);
+  CHECK(is(t.accent, 0xF2, 0xC2, 0x30));
+  REQUIRE(rm::readTheme("ground #101010\nink #F0F0F0\nhues #3F86F0\n", true, t, err)); // one version: that one, whichever is asked for
+  CHECK(is(t.bg, 0x10, 0x10, 0x10));
+
+  CHECK_FALSE(rm::readTheme("ground #101010\nink #F0F0F0\n", false, t, err)); // no hues
+  CHECK_FALSE(rm::readTheme("ground #101010\nink #F0F0F0\nhues #3F86F0\ngrund #000000\n", false, t, err));
+  CHECK(err.find("line 4") != std::string::npos); // a key spelt wrong is said, with its line
+  CHECK_FALSE(rm::readTheme("ground 101010\nink #F0F0F0\nhues #3F86F0\n", false, t, err));
+  CHECK_FALSE(rm::readTheme("ground #101010\nink #F0F0F0\nhues #3F86F0 #12\n", false, t, err));
+
+  rm::setTheme(rm::Theme{}); // Slate again, for whatever runs next
+  CHECK(is(rm::col::bg, 22, 27, 38));
+  CHECK(is(rm::col::accent, 240, 204, 92));
+  CHECK(is(rm::col::band, 15, 18, 26));
+  CHECK(is(e.colorFor("a"), 88, 166, 255));
+}

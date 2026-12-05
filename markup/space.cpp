@@ -328,7 +328,7 @@ Engine::SpaceShape Engine::spaceShape(const Mark &m) {
     V3 q[8];
     for (int i = 0; i < 8; i++) q[i] = T(i & 1, (i >> 1) & 1, (i >> 2) & 1);
     static const int faces[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
-    Color cube = col::yellow;
+    Color cube = col::accent;
     for (auto &f : faces) {
       sh.tris.push_back({q[f[0]], q[f[1]], q[f[2]], cube, 0.22f});
       sh.tris.push_back({q[f[0]], q[f[2]], q[f[3]], cube, 0.22f});

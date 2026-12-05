@@ -82,7 +82,7 @@ void Engine::drawTex(const Mark &m) {
   if (undecided && pc.isNew) return;
   TexPtr now = texNow(m);
   if (!now) { text("…", m.pos, 22, fade(col::muted, a0), 0.5f, 0.5f); return; }
-  if (!now->ok) { textBg("TeX: " + now->error, m.pos, 16, fade(col::red, a0), fade(col::bg, 0.9f)); return; }
+  if (!now->ok) { textBg("TeX: " + now->error, m.pos, 16, fade(col::bad, a0), fade(col::bg, 0.9f)); return; }
   // over a field or heat map, a formula gets a plate (the field covers the whole plane: there is no free spot)
   if (isAxes(schemaNow()))
     for (auto &id : order_)
@@ -123,7 +123,7 @@ void Engine::drawTex(const Mark &m) {
   }
 
   // what a change brings in (the new step, the term that changed) is lit while it arrives and a moment after
-  auto lit = [&](Color c, float k) { return k > 0 ? lerpColor(c, fade(col::yellow, c.a / 255.f), 0.85f * k) : c; };
+  auto lit = [&](Color c, float k) { return k > 0 ? lerpColor(c, fade(col::accent, c.a / 255.f), 0.85f * k) : c; };
   // a formula the voice is writing (pace.cpp): a glyph held for its word is not there yet; it arrives in a quarter
   // of a second, and what the voice names stays lit for a moment, like chalk just put down
   bool pacing = pc.planned && pc.layout == now;
@@ -341,7 +341,7 @@ void Engine::drawBlock(const Mark &m) {
     return;
   }
   if (k == "code") {
-    roundedBox(r, 10, 1.5f, fade(c, a * 0.6f), fade(Color{14, 16, 22, 255}, a));
+    roundedBox(r, 10, 1.5f, fade(c, a * 0.6f), fade(col::well, a));
     y = r.y + 12;
     if (lv) { text(lv->str, {r.x + 14, y}, 17, fade(col::muted, a), 0, 0); y += 26; }
     std::vector<std::string> lines;
@@ -352,8 +352,8 @@ void Engine::drawBlock(const Mark &m) {
     double cur = num(m, "line", &hasLine); // 1-based, eased when morphed: the highlight glides
     if (hasLine && std::isfinite(cur) && cur >= 1) {
       float hy = y + (float)(cur - 1) * 27 - 2;
-      DrawRectangleRounded({r.x + 6, hy, r.width - 12, 27}, 0.3f, 6, fade(col::yellow, a * 0.16f));
-      DrawRectangleRec({r.x + 6, hy, 3, 27}, fade(col::yellow, a));
+      DrawRectangleRounded({r.x + 6, hy, r.width - 12, 27}, 0.3f, 6, fade(col::accent, a * 0.16f));
+      DrawRectangleRec({r.x + 6, hy, 3, 27}, fade(col::accent, a));
     }
     for (size_t li = 0; li < lines.size(); li++) {
       bool on = hasLine && std::fabs(cur - (double)(li + 1)) < 0.5;
@@ -448,13 +448,13 @@ void Engine::drawPulses() {
     Rectangle said;
     if (m.pulseQuiet && refBox(pointRef(m.pulseRef.empty() ? id : m.pulseRef), said)) // a name said in passing: a line under it
       DrawLineEx({said.x - 2, said.y + said.height + 4}, {said.x + said.width + 2, said.y + said.height + 4}, 2.5f,
-                 fade(col::yellow, 0.55f * m.pulse * stageFade_));
+                 fade(col::accent, 0.55f * m.pulse * stageFade_));
     size_t part = m.pulseRef.find("[~");
     if (part == std::string::npos) continue;
     for (Rectangle t : texTwinBoxes(m, m.pulseRef.substr(part + 1, m.pulseRef.find(']') - part - 1))) {
       t.x += m.pos.x - m.tpos.x; // measured where the formula is going
       t.y += m.pos.y - m.tpos.y;
-      DrawLineEx({t.x - 2, t.y + t.height + 4}, {t.x + t.width + 2, t.y + t.height + 4}, 2.5f, fade(col::yellow, 0.55f * m.pulse * stageFade_));
+      DrawLineEx({t.x - 2, t.y + t.height + 4}, {t.x + t.width + 2, t.y + t.height + 4}, 2.5f, fade(col::accent, 0.55f * m.pulse * stageFade_));
     }
   }
 }
@@ -520,13 +520,13 @@ void Engine::drawFlights() {
         if (g.color != part) continue;
         Vector2 at = o + g.at * px;                      // where the glyph's origin is in the source
         Vector2 rel = at - ca;                           // relative to the part's centre
-        tex::drawGlyph(*L, g, c + rel * s - g.at * px * s, px * s, fade(col::yellow, alpha));
+        tex::drawGlyph(*L, g, c + rel * s - g.at * px * s, px * s, fade(col::accent, alpha));
       }
     } else if (kind == "array" && b != std::string::npos) { // the cells' values
       std::string t;
       const Value *iv = findProp(src->props, "items");
       for (int i : cellsOf(*src, a.prop)) if (iv && i < (int)iv->list.size()) t += (t.empty() ? "" : " ") + iv->list[i];
-      text(t, c, 24 * s, fade(col::yellow, alpha), 0.5f, 0.5f);
+      text(t, c, 24 * s, fade(col::accent, alpha), 0.5f, 0.5f);
     } else { // the thing itself, drawn where the copy is
       Mark copy = *src;
       copy.pos = c;
@@ -812,10 +812,10 @@ void Engine::drawSubtitle() {
       bool spoken = !say_.active || i < say_.nextWord;
       bool current = say_.active && i + 1 == say_.nextWord;
       Color c = spoken ? col::fg : fade(col::fg, 0.32f);
-      if (current) c = col::yellow;
+      if (current) c = col::accent;
       text(sw.text, {x, y}, size, fade(c, alpha), 0, 0);
       float ww = measure(sw.text, size).x;
-      if (!sw.hooks.empty() && spoken) DrawLineEx({x, y + size + 2}, {x + ww, y + size + 2}, 2, fade(col::yellow, alpha * 0.6f));
+      if (!sw.hooks.empty() && spoken) DrawLineEx({x, y + size + 2}, {x + ww, y + size + 2}, 2, fade(col::accent, alpha * 0.6f));
       x += ww + space;
     }
     y += size + 8;
@@ -824,7 +824,7 @@ void Engine::drawSubtitle() {
 
 // the strip under the video frame: a shade darker than the stage, with a hairline where the frame ends
 void Engine::drawCaptionBand() {
-  DrawRectangle(0, H, W, kCaptionBand, lerpColor(col::bg, BLACK, 0.3f));
+  DrawRectangle(0, H, W, kCaptionBand, col::band);
   DrawRectangle(0, H, W, 1, fade(col::muted, 0.3f));
 }
 
@@ -837,7 +837,7 @@ void Engine::drawHud() {
   if (opt_.keyHints) text("space pause   → skip   R restart   D dictionary   S screenshot", {W - 14.f, 12}, 14, fade(col::muted, 0.7f), 1, 0);
   // progress
   float p = script_.steps.empty() ? 1.f : (float)cursor_ / script_.steps.size();
-  DrawRectangle(0, kWindowH - 3, (int)(W * p), 3, fade(col::blue, 0.6f));
+  DrawRectangle(0, kWindowH - 3, (int)(W * p), 3, fade(col::ui, 0.6f));
   if (paused_) textBg("paused", {W / 2.f, 40}, 22, col::fg, fade(col::grid, 0.9f));
   else if (waitingPause_) textBg("press → to continue", {W / 2.f, 40}, 20, col::fg, fade(col::grid, 0.9f));
 }

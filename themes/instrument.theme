@@ -1,0 +1,32 @@
+# Instrument: an instrument's screen. A neutral black panel, off-white legends, colour only where something maps
+# to something, one signal orange for "now". A candidate, not chosen: research_notes/one-app/visual-identity.md.
+name Instrument
+
+[night]
+ground #141414
+ink    #ECE9E2
+soft   #9A968E
+grid   #262626
+accent #FF5B1F
+ui     #ECE9E2
+hues   #3F86F0 #30BD8D #F2D04B #F474B2 #B9F1F5 #B4A8EE #8E877C
+blue   #3F86F0
+green  #30BD8D
+yellow #F2D04B
+pink   #F474B2
+purple #B4A8EE
+
+[day]
+ground #E8E6E1
+ink    #161616
+soft   #5C5A55
+grid   #D6D3CC
+accent #E8480C
+ui     #161616
+hues   #2F6FD0 #006D54 #9A7E4E #BE4579 #04929A #674B8C #423E3D
+blue   #2F6FD0
+green  #006D54
+brown  #9A7E4E
+pink   #BE4579
+teal   #04929A
+purple #674B8C

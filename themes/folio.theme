@@ -1,0 +1,34 @@
+# Folio: cream paper, ink, and figures whose colours are their names (after Byrne's Euclid, 1847).
+# A candidate, not chosen: research_notes/one-app/visual-identity.md, section 5. Colours only so far: the look
+# also asks for names set in ink with a mark of colour, square boxes and its own way of lighting 3D.
+name Folio
+
+[day]
+ground #F4EFE4
+ink    #1F1B16
+soft   #5E564B
+grid   #DDD5C5
+accent #E8B400
+ui     #023E70
+hues   #023E70 #C10746 #B08058 #2F8573 #715370 #DE57AA #6A2A1E
+blue   #023E70
+red    #C10746
+brown  #B08058
+green  #2F8573
+purple #715370
+pink   #DE57AA
+
+[night]
+ground #1C1915
+ink    #EDE6D6
+soft   #A89F8F
+grid   #332E27
+accent #F2C230
+ui     #8FB8F0
+hues   #8FB8F0 #E9407B #C1A199 #60C0B4 #D9BBD1 #B57692 #DD8280
+blue   #8FB8F0
+red    #E9407B
+brown  #C1A199
+green  #60C0B4
+purple #D9BBD1
+pink   #B57692

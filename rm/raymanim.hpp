@@ -36,10 +36,38 @@ float smoothApproach(float cur, float target, float dt, float speed = 10.f);
 Vector2 smoothApproach(Vector2 cur, Vector2 target, float dt, float speed = 10.f);
 
 // ---------------------------------------------------------------- colors
+// The stage's colours are a theme's: a whole look. What is built in is Slate, the tutor's first; setTheme puts
+// another in its place (--theme, #!theme). Nothing else in the engine holds a colour of its own.
 namespace col {
-extern const Color bg, fg, muted, grid, blue, orange, green, red, yellow, purple, teal, pink, brown, lime;
+extern Color bg, fg, muted, grid;        // the ground, ink, soft ink (captions, axis numbers), grid lines
+extern Color band, well;                 // the caption band under the stage; the ground of a recessed box (code)
+extern Color accent, ui;                 // here and now (the pointer, a pulse, the word being said); the stage's own controls
+extern Color good, bad;                  // a check, a cross
+extern Color blue, orange, green, red, yellow, purple, teal, pink, brown, lime; // what a script's colour names mean
 }
-Color categorical(int i);                // 10 well separated hues
+struct Theme {
+  Color bg{22, 27, 38, 255}, fg{232, 236, 243, 255}, muted{128, 138, 156, 255}, grid{48, 56, 72, 255};
+  Color band{15, 18, 26, 255}, well{14, 16, 22, 255};
+  Color accent{240, 204, 92, 255}, ui{88, 166, 255, 255}, good{106, 204, 130, 255}, bad{238, 98, 98, 255};
+  // by name, in the order of kColorNames
+  Color named[10] = {{88, 166, 255, 255}, {240, 138, 76, 255}, {106, 204, 130, 255}, {238, 98, 98, 255}, {240, 204, 92, 255},
+                     {176, 136, 245, 255}, {72, 204, 204, 255}, {238, 128, 192, 255}, {196, 150, 104, 255}, {190, 224, 90, 255}};
+  // the hues that tell kinds of thing apart, in the order they are given out (1 to 10 of them)
+  Color hues[10] = {{88, 166, 255, 255}, {240, 138, 76, 255}, {106, 204, 130, 255}, {176, 136, 245, 255}, {240, 204, 92, 255},
+                    {72, 204, 204, 255}, {238, 128, 192, 255}, {238, 98, 98, 255}, {196, 150, 104, 255}, {190, 224, 90, 255}};
+  int count = 10;
+};
+inline constexpr const char *kColorNames[10] = {"blue", "orange", "green", "red", "yellow", "purple", "teal", "pink", "brown", "lime"};
+void setTheme(const Theme &t);
+const Theme &theme();
+// A theme as text: "key #RRGGBB" lines (ground, ink, soft, grid, band, well, accent, ui, good, bad, a colour's
+// name), "hues" with up to ten colours, "#" comment lines, and "[day]" / "[night]" before the lines of each of a
+// look's two versions (what stands before both belongs to both). night: which version is wanted; a look with
+// one version gives that one. What a file leaves out is worked out from what it gives, never taken from Slate:
+// a colour's name it does not give is its own hue nearest to that name.
+bool readTheme(const std::string &text, bool night, Theme &out, std::string &err);
+bool loadTheme(const std::string &spec, std::string &err); // FILE or a name in themes/, then ":day" or ":night" if wanted
+Color categorical(int i);                // the theme's hues, in order, round and round
 int categoricalCount();
 Color fade(Color c, float alpha);        // multiply alpha
 Color lerpColor(Color a, Color b, float t);

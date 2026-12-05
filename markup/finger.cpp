@@ -360,10 +360,10 @@ void Engine::drawFinger() {
   if (f.ref.empty() || a <= 0.01f) return;
   for (size_t i = 1; i < f.tail.size(); i++) { // the tail thins and fades the older it is
     float k = 1 - (clock_ - f.tail[i].second) / kTail;
-    DrawLineEx(f.tail[i - 1].first, f.tail[i].first, 1.2f + 3.2f * k, fade(col::yellow, (0.05f + 0.6f * k) * a));
+    DrawLineEx(f.tail[i - 1].first, f.tail[i].first, 1.2f + 3.2f * k, fade(col::accent, (0.05f + 0.6f * k) * a));
   }
-  DrawCircleV(f.pos, 12, fade(col::yellow, 0.16f * a));
-  DrawCircleV(f.pos, 7, fade(col::yellow, 0.34f * a));
+  DrawCircleV(f.pos, 12, fade(col::accent, 0.16f * a));
+  DrawCircleV(f.pos, 7, fade(col::accent, 0.34f * a));
   DrawCircleV(f.pos, 4.2f, fade(Color{255, 242, 196, 255}, a));
 }
 
