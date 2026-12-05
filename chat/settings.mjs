@@ -1,18 +1,24 @@
-// What is chosen in Settings: the model, how long it thinks, the voice on or off, which voice and how fast. Kept
-// in chat/settings.json (ignored by git). A choice is kept when it is made: the model and the thinking level
-// used to be kept only when the next question was sent, so a choice not followed by one was gone at the next
-// chat, and the voice turned off was back on at the next start.
+// What is chosen in Settings: the voice on or off, which voice and how fast. Kept in chat/settings.json (ignored
+// by git). A choice is kept when it is made, not when the next question is sent.
 import fs from 'node:fs';
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+// The tutor's model and how long it thinks are not the learner's to choose: Opus with long thinking, what every
+// habit in the prompt was written and measured on (a friend's first lessons ran on a model nobody had tuned,
+// because Settings offered it). A model chosen there before, still in the file, is not read. For the developer:
+// the flags --model and --effort, or "developer": { "model", "effort" } in the file, which the app reads too.
+export function modelOf(saved, flag) {
+  const dev = saved?.developer || {};
+  const effort = flag('--effort', dev.effort || 'high');
+  return { model: flag('--model', dev.model || 'opus'), effort: EFFORTS.includes(effort) ? effort : 'high' };
+}
 export const readSettings = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { return {}; } };
 export const writeSettings = (file, s) => fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
 
 // What a request changes: only the fields it carries, and only values that mean something.
 export function choices(b) {
   const c = {};
-  if (typeof b?.model === 'string' && b.model.trim() && b.model.length <= 80) c.model = b.model.trim();
-  if (EFFORTS.includes(b?.effort)) c.effort = b.effort;
   if (typeof b?.on === 'boolean') c.mute = !b.on;
   if (typeof b?.voice === 'string') c.voice = b.voice;
   if (Number(b?.speed) >= 0.5 && Number(b?.speed) <= 1.5) c.speed = Number(b.speed);

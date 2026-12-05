@@ -23,6 +23,13 @@ export const lostSession = (e) =>
   e?.type === 'result' && !!e.is_error && [...(e.errors || []), e.result].some((t) => /No conversation found/i.test(String(t ?? '')));
 // What went wrong, in Claude Code's own words: the text of a failed result is in `errors`, and `result` is empty.
 export const failure = (e) => String(e.result || (e.errors || []).join('; ') || e.subtype || 'failed');
+// Claude Code would not run the tutor's model: the plan signed in to has none of it, or the name is not one it
+// knows. Its own words end "Run --model to pick a different model", which nobody in the app can do, and the
+// tutor has one model on purpose: said for a learner instead.
+const NO_MODEL = /issue with the selected model|not have access to (it|this model|that model)/i;
+export const modelHelp = (err, model) => (NO_MODEL.test(err)
+  ? `Claude Code would not run the tutor's model (${model}) on this account. The tutor teaches with that one model: check that the Claude plan you are signed in to includes it (in a terminal, \`claude\` and then /model shows what it offers).`
+  : err);
 
 export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code could not be started: ${e.message}`);
 

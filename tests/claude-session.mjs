@@ -13,7 +13,7 @@ fs.copyFileSync(path.join(HERE, 'fake-claude.mjs'), path.join(scratch, 'claude')
 fs.chmodSync(path.join(scratch, 'claude'), 0o755);
 process.env.PATH = scratch + path.delimiter + process.env.PATH;
 process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
-const { ask, savedSession, lostSession, failure } = await import('../chat/lecture/claude.mjs'); // (it reads the environment as it loads)
+const { ask, savedSession, lostSession, failure, modelHelp } = await import('../chat/lecture/claude.mjs'); // (it reads the environment as it loads)
 
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
@@ -27,6 +27,11 @@ check("an assistant's message is saved under its id", savedSession({ type: 'assi
 check('and so is a result that did not fail', savedSession({ type: 'result', is_error: false, session_id: 'abc' }) === 'abc');
 check('a resume that finds no conversation is known for what it is', lostSession(lost) && !lostSession({ type: 'result', is_error: true, errors: ['rate limited'] }) && !lostSession(hook));
 check('what went wrong is said in Claude Code\'s words, not as "error_during_execution"', failure(lost) === 'No conversation found with session ID: 1111', failure(lost));
+// what Claude Code answers for a model it will not run (read off the real one, 2026-12-05)
+const noModel = "There's an issue with the selected model (opus). It may not exist or you may not have access to it. Run --model to pick a different model.";
+check('a model Claude Code will not run is said in words a learner can act on, with no flag to type',
+  /would not run the tutor's model \(opus\)/.test(modelHelp(noModel, 'opus')) && !/--model/.test(modelHelp(noModel, 'opus')), modelHelp(noModel, 'opus'));
+check('and any other failure is left as it is', modelHelp(failure(lost), 'opus') === failure(lost) && modelHelp("You've hit your usage limit", 'opus') === "You've hit your usage limit");
 
 // ---- a call, with the stand-in: a start-up hook, and sessions that may be gone
 const say = (text) => [{ type: 'text', text }];

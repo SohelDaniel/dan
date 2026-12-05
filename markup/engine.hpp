@@ -296,6 +296,11 @@ public:
   std::string sayingNow();                  // the sentence being said ("" between sentences)
   size_t resumeStep() const { return say_.active ? sayStep_ : cursor_; } // where to pick up after a detour: this sentence
   size_t stepAtLine(int lineNo) const;      // the first step on or after a line of the script
+  // a player's controls (the bar under the stage in the app): where the lesson is, counted in spoken lines
+  struct Place { int says = 0, at = -1; bool paused = false, waiting = false, ended = false; };
+  Place place() const;                      // says: the script's spoken lines; at: the one playing or last begun (-1: none yet)
+  void seekSay(int n);                      // to the start of the n-th spoken line (from 0), then on from there
+  bool playerLine(const std::string &l);    // "#!play", "#!pause", "#!back", "#!forward", "#!say N": true when it was one
   float sayingFor() const { return say_.active ? say_.t : 0; } // seconds into it
 
   std::string readback(bool withComments = true);
@@ -607,6 +612,8 @@ private:
   bool anySay_ = false;        // a sentence has been spoken in this scene (set-up formulas before the first need no rest)
   bool readbackPrinted_ = false;
   bool idleSent_ = false;
+  std::string placeTold_;                   // the last "@ev place" sent: said again only when it changes
+  void tellPlace();
 
   // prescan: stable scales across a scene (Structure preservation); one per scene, the current one active
   std::map<std::string, double> maxAbs_;

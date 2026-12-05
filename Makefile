@@ -45,6 +45,7 @@ test: tests/test_place tests/test_viz tests/test_script tests/test_engine
 	node tests/beats.mjs
 	node tests/courses.mjs
 	node tests/talk.mjs
+	node tests/player.mjs
 	node tests/claude-session.mjs
 
 tests/bench_place: tests/bench_place.cpp $(PLACE_SRC) markup/place/*.hpp

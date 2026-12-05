@@ -16,7 +16,8 @@
 //   sessions/<id>/session.json     Claude's session id, so the conversation resumes with context
 //   memory/learner.md              how Claude has learned to teach this learner, kept across chats
 //
-// Settings chosen in the browser (model, thinking, voice, speed) are kept in chat/settings.json; flags win.
+// Settings chosen in the browser (the voice, its speed) are kept in chat/settings.json; flags win. The model is
+// not chosen there (chat/settings.mjs).
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,9 +32,10 @@ import { readTheme } from './theme.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { lectureRoute } from './lecture/routes.mjs';
-import { startError, savedSession, lostSession, failure } from './lecture/claude.mjs';
+import { startError, savedSession, lostSession, failure, modelHelp } from './lecture/claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
-import { EFFORTS, readSettings, writeSettings, choices } from './settings.mjs';
+import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
+import { lessonParts, placeOf, lineOn, press } from './player.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -53,19 +55,14 @@ let mute = voiceOff || argv.includes('--mute');
 const APP = argv.includes('--app'); // started by the app (tutor --app): its window holds the stage, reached over descriptors 3, 4, 5
 let voice = flag('--voice', saved.voice || process.env.TUTOR_VOICE || ''); // an Inworld voice id; empty: the engine's default
 let speed = Number(flag('--speed', saved.speed || 0.95)); // the engine takes 0.5 .. 1.5; a new install starts at the author's pace
-let defaultModel = flag('--model', saved.model || 'sonnet');
-// how long Claude thinks before it answers: low is quickest (the default); the console can raise it per turn
-const effortFlag = flag('--effort', saved.effort || 'low');
-let defaultEffort = EFFORTS.includes(effortFlag) ? effortFlag : 'low';
-// A choice made in Settings, or carried by a question, takes effect and is kept at once (chat/settings.mjs).
+const { model: defaultModel, effort: defaultEffort } = modelOf(saved, flag); // one tutor, not a choice in Settings
+// A choice made in Settings takes effect and is kept at once (chat/settings.mjs).
 function choose(b) {
   const c = choices(b);
-  if (c.model) defaultModel = c.model;
-  if (c.effort) defaultEffort = c.effort;
   if ('mute' in c) mute = voiceOff = c.mute;
   if ('voice' in c) voice = c.voice;
   if (c.speed) speed = c.speed;
-  writeSettings(SETTINGS, { model: defaultModel, effort: defaultEffort, voice, speed, mute: voiceOff });
+  writeSettings(SETTINGS, { voice, speed, mute: voiceOff, ...(saved.developer ? { developer: saved.developer } : {}) });
 }
 // what the stage (and a side explanation's window) is told about the voice
 const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
@@ -153,6 +150,10 @@ function listSessions() {
 // ------------------------------------------------------------ the stage (tutor --stdin) and what it says
 let stage = null;
 const speech = { lines: [], current: null, speaking: false, lastText: '' }; // what the learner has heard this turn
+// the player's bar: the parts (answers, by number) whose spoken lines the stage holds, in order, and what the stage
+// last said of where it is among them
+let onStage = [];
+let stagePlace = { at: -1, state: 'ended' };
 let stageLints = []; // what the stage itself reported while playing (a scale that moved under the learner): the check, which sees the whole text, cannot
 const stageAlive = () => stage && stage.exitCode === null && !stage.killed;
 function stageSend(line) {
@@ -230,6 +231,10 @@ function onStageEvent(ev) {
     // it asked something: the learner's turn
     if (!S.busy && /\?\s*$/.test(speech.lastText)) { stageSend('#!state listening'); broadcast({ t: 'state', v: 'listening' }); }
     broadcast({ t: 'idle' });
+  } else if (kind === 'place') { // "<spoken lines> <at> <playing|paused|waiting|ended>": the bar under the stage follows it
+    const [, at, state] = rest.split(' ');
+    stagePlace = { at: Number(at), state };
+    broadcast({ t: 'place', ...playerInfo() });
   } else if (kind === 'input') {
     submit(JSON.parse(rest), 'stage');
   } else if (kind === 'explain') { // "?…" typed on the paused stage: a side answer about this moment
@@ -244,8 +249,10 @@ function onStageEvent(ev) {
     broadcast({ t: 'set', id, v: +v });
   }
 }
-// show this text from scratch (session open, replay)
-function loadStage(text) {
+// show this text from scratch (session open, a part played again); `turns`: the parts whose spoken lines are in it
+function loadStage(text, turns = []) {
+  onStage = turns;
+  stagePlace = { at: -1, state: 'ended' };
   fs.writeFileSync(file('live.dan'), text);
   if (stageAlive()) stageSend(`#!load ${file('live.dan')}`);
   else spawnStage();
@@ -458,6 +465,9 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   // ---- the reply stream: a fence parser (plan / python / scene / memory), then beats to the stage
   const stateBefore = read('state.dan');
   fs.writeFileSync(file('turn.dan'), '');
+  // an earlier part was being played again: the answer goes on the stage as the lesson left it, not on that part
+  if (onStage.length && onStage[onStage.length - 1] !== S.turn) loadStage(read('state.dan'));
+  if (!onStage.includes(S.turn + 1)) onStage.push(S.turn + 1);
   fs.appendFileSync(file('live.dan'), `# --- turn ${S.turn + 1} ---\n`);
   let mode = 'none', partial = '', memText = '', mapText = '', courseText = '';
   // python blocks run as they close; scene lines wait in order behind them, then get their data written in
@@ -583,7 +593,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
         // The conversation this chat was to carry on is not there (its id was never saved, or Claude Code has
         // cleaned it away): the chat lets go of the id and asks the same thing once more, as a new conversation
         if (!again && mine.resumed && lostSession(e)) { S.sid = null; saveMeta(); stopClaude(); return ask(true); }
-        finish(e.is_error ? failure(e) : null);
+        finish(e.is_error ? modelHelp(failure(e), model) : null);
       } else if (e.type === 'closed') {
         finish(e.start ? e.err : 'Claude stopped: ' + (e.err.trim().split('\n').pop() || 'process exited'));
       }
@@ -651,6 +661,34 @@ const body = (req) => new Promise((r) => { let s = ''; req.on('data', (d) => (s 
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const messages = () => read('messages.jsonl').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 const turnFiles = () => fs.readdirSync(path.join(S.dir, 'turns')).sort().map((f) => fs.readFileSync(path.join(S.dir, 'turns', f), 'utf8'));
+
+// ------------------------------------------------------------ the player: the bar under the stage
+// The lesson's parts are its answers, each kept as the scene that was shown (and the one being written, as far as
+// it has been shown).
+const partTexts = () => [...turnFiles(), ...(S.busy && onStage.includes(S.turn + 1) && read('turn.dan').trim() ? [read('turn.dan')] : [])];
+function playerInfo() {
+  const parts = lessonParts(partTexts());
+  return { parts, here: placeOf(parts, onStage, stagePlace.at), state: stagePlace.state };
+}
+// A spoken line of a part, on the stage. A part that is not there is put there the way it was first seen: the stage
+// as it stood before that answer, then the answer. Only that part's voice is asked for, from the cache.
+async function showPart(turn, say) {
+  const n = lineOn(lessonParts(partTexts()), onStage, turn, say);
+  if (n >= 0) return stageSend(`#!say ${n}`);
+  if (S.busy) return; // the answer being written is on the stage, and stays
+  const turns = turnFiles();
+  loadStage((await readback(turns.slice(0, turn - 1).join('\n'))) + turns[turn - 1], [turn]);
+  if (say > 0) stageSend(`#!say ${say}`);
+}
+async function player(b) {
+  const what = press(String(b.do || ''), playerInfo(), b);
+  if (what.line) stageSend(what.line);
+  else if (what.show) {
+    if (S.busy && lineOn(lessonParts(partTexts()), onStage, what.show, what.say) < 0) return { error: 'busy' };
+    await showPart(what.show, what.say);
+  }
+  return { ok: true };
+}
 // the maps as the page shows them: this chat's lesson, and its course
 const mapInfo = () => {
   const c = S.course ? courses.course(S.course) : null;
@@ -681,7 +719,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/info') {
     return json(res, { setup: setup(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
-      busy: S.busy, speaking: speech.speaking, messages: messages(), sessions: listSessions(), library: libraryNames(), app: APP, ...mapInfo(),
+      busy: S.busy, speaking: speech.speaking, player: playerInfo(), messages: messages(), sessions: listSessions(), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
   if (req.method === 'GET' && url.pathname === '/api/theme') return json(res, readTheme());
@@ -695,7 +733,6 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/page-error') { console.error('page:', String(b.error || '').slice(0, 500)); return json(res, { ok: true }); } // (tutor log shows it)
   if (url.pathname === '/api/send') {
-    choose({ model: b.model, effort: b.effort });
     submit(b.text, b.handoff ? 'handoff' : 'browser', b.files, !!b.handoff, b.courseFiles);
     return json(res, { ok: true });
   }
@@ -724,22 +761,13 @@ const server = http.createServer(async (req, res) => {
     }
     return json(res, { error: 'not found' }, 404);
   }
+  if (url.pathname === '/api/player') return json(res, await player(b)); // the bar under the stage: play, pause, back, forward, a line gone to
   if (url.pathname === '/api/map') { fs.writeFileSync(file('map.md'), String(b.text ?? '').trim() + '\n'); broadcast({ t: 'map', ...mapInfo() }); return json(res, mapInfo()); }
   if (S.busy) return json(res, { error: 'busy' }, 409);
-  if (url.pathname === '/api/replay-turn') {
-    // the stage as it was before that answer (the last one, unless `turn` names another), then the answer plays again:
-    // every answer's scene is kept, so an old lesson is on the stage at once, with its voice from the cache
-    const turns = turnFiles();
-    const n = Math.min(Math.max(1, Number(b.turn) || turns.length), turns.length);
-    loadStage(turns.length ? (await readback(turns.slice(0, n - 1).join('\n'))) + turns[n - 1] : read('state.dan'));
+  if (url.pathname === '/api/replay-turn') { // "again" on an answer in the transcript: that part from its start
+    const n = Math.min(Math.max(1, Number(b.turn) || S.turn), S.turn);
+    if (S.turn) await showPart(n, 0);
     return json(res, { ok: true, turn: n });
-  }
-  if (url.pathname === '/api/replay-all') {
-    // the turns are deltas from an empty stage, so in order they are the whole lesson
-    const all = turnFiles().map((t, i) => `# --- turn ${i + 1} ---\n` + t).join('\n');
-    fs.writeFileSync(file('lesson.dan'), all);
-    loadStage(all || read('state.dan'));
-    return json(res, { ok: true, path: file('lesson.dan') });
   }
   if (url.pathname === '/api/video') { // the whole lesson as an mp4, rendered off screen, for later
     const all = turnFiles().map((t, i) => `# --- turn ${i + 1} ---\n` + t).join('\n');
@@ -753,13 +781,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
-  if (url.pathname === '/api/settings') { // the model and how long it thinks, when they are chosen: the next question uses them
-    choose({ model: b.model, effort: b.effort });
-    return json(res, { model: defaultModel, effort: defaultEffort });
-  }
   if (url.pathname === '/api/voice') { // on/off, which voice, how fast: the stage restarts on the current scene
     choose({ on: b.on, voice: b.voice, speed: b.speed });
     fs.writeFileSync(file('live.dan'), read('state.dan'));
+    onStage = [];
     restartStage();
     return json(res, { mute, voice, speed });
   }

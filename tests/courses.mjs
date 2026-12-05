@@ -121,28 +121,36 @@ check('a theme that is not colours is not worn', readTheme(rice).name === 'stage
   if (was !== undefined) process.env.INWORLD_API_KEY = was;
 }
 
-// ---- what is chosen in Settings is kept when it is chosen (chat/settings.mjs; a friend chose a model, opened
-// another chat, and it was gone: it was only kept when a question was sent)
+// ---- what is chosen in Settings is kept when it is chosen (chat/settings.mjs), and the model is not among it:
+// one tutor, Opus with long thinking (a friend's first lessons ran on a model nobody had tuned, because Settings
+// offered it and a new install started on it)
 {
-  const { choices, readSettings, writeSettings } = await import('../chat/settings.mjs');
+  const { choices, readSettings, writeSettings, modelOf } = await import('../chat/settings.mjs');
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  check('a model and a thinking level are taken as chosen', same(choices({ model: ' opus ', effort: 'high' }), { model: 'opus', effort: 'high' }), choices({ model: ' opus ', effort: 'high' }));
+  const none = (name, def) => def, flags = (given) => (name, def) => given[name] ?? def;
+  check('a new install starts on Opus with long thinking', same(modelOf({}, none), { model: 'opus', effort: 'high' }), modelOf({}, none));
+  check('a model chosen in Settings before is not read any more', same(modelOf({ model: 'sonnet', effort: 'medium' }, none), { model: 'opus', effort: 'high' }), modelOf({ model: 'sonnet', effort: 'medium' }, none));
+  check('the developer\'s own, written in the file, is', same(modelOf({ developer: { model: 'sonnet', effort: 'low' } }, none), { model: 'sonnet', effort: 'low' }));
+  check('and a flag wins over it', same(modelOf({ developer: { model: 'sonnet' } }, flags({ '--model': 'fable', '--effort': 'max' })), { model: 'fable', effort: 'max' }));
+  check('a thinking level that is none is the built-in one', modelOf({}, flags({ '--effort': 'forever' })).effort === 'high');
+  check('a request cannot change the model', same(choices({ model: 'sonnet', effort: 'low' }), {}), choices({ model: 'sonnet', effort: 'low' }));
   check('what means nothing changes nothing', same(choices({ model: '', effort: 'forever', on: 'yes', voice: 7, speed: 9 }), {}) && same(choices(undefined), {}), choices({ model: '', effort: 'forever', on: 'yes', voice: 7, speed: 9 }));
   check('the voice turned off is a choice, and so is its speed', same(choices({ on: false, speed: '0.95' }), { mute: true, speed: 0.95 }) && choices({ on: true }).mute === false, choices({ on: false, speed: '0.95' }));
   const kept = path.join(scratch, 'settings.json');
   check('no settings file is no choices yet, not an error', same(readSettings(kept), {}));
-  writeSettings(kept, { model: 'opus', effort: 'high', voice: 'Tyler', speed: 0.95, mute: true });
-  check('and what was written is what the next start reads', same(readSettings(kept), { model: 'opus', effort: 'high', voice: 'Tyler', speed: 0.95, mute: true }), readSettings(kept));
+  writeSettings(kept, { voice: 'Tyler', speed: 0.95, mute: true });
+  check('and what was written is what the next start reads', same(readSettings(kept), { voice: 'Tyler', speed: 0.95, mute: true }), readSettings(kept));
   // the page: each thing to choose in the Settings dialog has a line that sends it as it changes
   const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8');
   const dialog = (/<dialog id="setDlg">([\s\S]*?)<\/dialog>/.exec(page) || [])[1] || '';
   const toChoose = [...dialog.matchAll(/<(?:select|input type="checkbox") id="(\w+)"/g)].map((m) => m[1]);
   const unsent = toChoose.filter((id) => !page.includes(`$('#${id}').onchange =`));
-  check('every choice in Settings is sent when it is made, not with the next question', toChoose.length >= 5 && !unsent.length, { toChoose, unsent });
+  check('every choice in Settings is sent when it is made, not with the next question', toChoose.length >= 3 && !unsent.length, { toChoose, unsent });
+  check('the model and how long it thinks are not among them', !toChoose.includes('model') && !toChoose.includes('effort') && !/model:|effort:/.test(page.match(/post\('\/api\/send'[^\n]*/)?.[0] || ''), toChoose);
   const server = fs.readFileSync(path.join(root, 'chat', 'server.mjs'), 'utf8');
   const routes = [...page.matchAll(/onchange = [^\n]*?post\('(\/api\/\w+)'/g)].map((m) => m[1]);
-  check('and the server has the place each is sent to', routes.length >= 4 && routes.every((r) => server.includes(`url.pathname === '${r}'`)), routes);
+  check('and the server has the place each is sent to', routes.length >= 3 && routes.every((r) => server.includes(`url.pathname === '${r}'`)), routes);
 }
 
 fs.rmSync(scratch, { recursive: true, force: true });

@@ -535,6 +535,7 @@ void Engine::reset() {
   waitingPause_ = false;
   readbackPrinted_ = false;
   idleSent_ = false;
+  placeTold_.clear(); // a script loaded, or a sentence gone to: where it is now is said afresh
   quiet_ = 0;
   restDue_ = false;
   sayAhead_ = 0;
@@ -1937,6 +1938,49 @@ void Engine::togglePause() {
   if (tts_) tts_->setPaused(paused_);
 }
 
+// ================================================================ a player's controls
+// The app's bar under the stage: play and pause, a sentence back or on, a click on its timeline. The unit is the
+// spoken line: the voice, the picture and the pointer are all cut that way, and a jump by seconds is what people
+// overshoot.
+Engine::Place Engine::place() const {
+  Place p;
+  for (size_t i = 0; i < script_.steps.size(); i++)
+    if (script_.steps[i].main.verb == Verb::SAY) {
+      p.says++;
+      if (i < cursor_) p.at++;
+    }
+  p.paused = paused_;
+  p.waiting = waitingPause_;
+  p.ended = finished();
+  return p;
+}
+
+void Engine::seekSay(int n) {
+  int k = 0;
+  for (size_t i = 0; i < script_.steps.size(); i++)
+    if (script_.steps[i].main.verb == Verb::SAY && k++ == n) { seekStep(i); return; }
+}
+
+bool Engine::playerLine(const std::string &l) {
+  if (l == "#!pause") { if (!paused_) togglePause(); }
+  else if (l == "#!play") { if (waitingPause_) resume(); else if (paused_) togglePause(); }
+  else if (l == "#!back") backSentence();
+  else if (l == "#!forward") { if (paused_) togglePause(); skip(); } // on to the next sentence: a held one would stay held
+  else if (l.rfind("#!say ", 0) == 0) seekSay(std::atoi(l.c_str() + 6));
+  else return false;
+  return true;
+}
+
+// "@ev place <spoken lines> <at> <playing|paused|waiting|ended>", whenever it is no longer what was last said
+void Engine::tellPlace() {
+  if (!opt_.events || opt_.instant) return;
+  Place p = place();
+  std::string now = std::to_string(p.says) + " " + std::to_string(p.at) + (p.paused ? " paused" : p.waiting ? " waiting" : p.ended ? " ended" : " playing");
+  if (now == placeTold_) return;
+  placeTold_ = now;
+  emit("place " + now);
+}
+
 bool Engine::finished() const {
   return cursor_ >= script_.steps.size() && actives_.empty() && !say_.active && !waitingPause_;
 }
@@ -1947,6 +1991,7 @@ bool Engine::stageEmpty() {
 }
 
 void Engine::update(float dt) {
+  tellPlace();
   if (paused_) return;
   clock_ += dt;
   frameDt_ = dt;

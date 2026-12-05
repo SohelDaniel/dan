@@ -31,6 +31,11 @@
   .ib:hover { background: var(--raised); color: var(--fg); }
   .ib.on { color: var(--accent); }
   .ib:disabled { opacity: .4; cursor: default; }
+  /* a button of the header: its icon and its word (an icon alone was not understood) */
+  .hb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border-radius: var(--r); color: var(--muted); font-size: 12.5px; white-space: nowrap; flex: none; }
+  .hb:hover { background: var(--raised); color: var(--fg); }
+  .hb.on { color: var(--accent); }
+  @media (max-width: 700px) { .hb span { display: none; } }
   .btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: var(--r); color: var(--soft); border: 1px solid var(--line); white-space: nowrap; }
   .btn:hover { color: var(--fg); border-color: var(--muted); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--dark); font-weight: 600; }
@@ -72,14 +77,35 @@
   #lesson { padding: 2px 16px 10px; flex: none; }
   #lesson .q { font-size: 15px; line-height: 1.4; color: var(--fg); font-weight: 600; }
   #lesson .steps { display: flex; align-items: center; gap: 10px; margin-top: 6px; color: var(--muted); min-width: 0; }
-  #lesson .dots { display: flex; gap: 5px; flex: none; }
-  .dot { display: inline-flex; color: var(--muted); }
-  .dot.done { color: var(--ok); } .dot.now { color: var(--accent); }
   #lesson .nowtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
   #lesson .nowtext b { color: var(--muted); font-weight: 400; }
-  #stageWrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px; }
+  /* the stage with its bar under it, one thing, in the middle of the room the ask line leaves */
+  #show { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+  #stageWrap { flex: none; display: flex; justify-content: center; padding: 0 16px; }
   #canvas { background: rgb(22, 27, 38); /* the stage's own ground; sized by fit() to the stage's shape */ }
-  body.web #stageWrap { display: none; }
+  body.web #show { flex: none; } body.web #stageWrap { display: none; }
+  /* the player: under the stage, in the shape of a video player's bar. A tick is a spoken line, a group of them a part */
+  #player { flex: none; align-self: center; box-sizing: border-box; max-width: 100%; padding: 8px 0 0; /* as wide as the stage: fit() */ }
+  body.web #player { align-self: stretch; padding: 8px 16px 0; }
+  /* the parts' names keep to one line and shorten to fit (the one playing last of all): the bar's height never changes */
+  #player .chapters { display: flex; gap: 6px; align-items: center; padding: 0 2px 6px; overflow: hidden; }
+  .chap { flex: 0 1 auto; min-width: 26px; display: block; height: 22px; line-height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chap b { font-weight: 600; color: var(--muted); }
+  button.chap:hover { background: var(--raised); color: var(--fg); }
+  .chap.now { background: var(--raised); color: var(--fg); flex-shrink: 0.2; } .chap.now b { color: var(--accent); }
+  .chap.todo { flex: none; min-width: 0; display: inline-flex; align-items: center; padding: 0 2px; } .chap.todo .ic { width: 13px; height: 13px; }
+  #player .bar { display: flex; align-items: center; gap: 2px; }
+  #player .bar .ib { width: 32px; height: 32px; color: var(--soft); } #player .bar .ib .ic { width: 17px; height: 17px; }
+  #player .bar #pPlay { color: var(--fg); } #player .bar #pPlay .ic { width: 19px; height: 19px; }
+  #timeline { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; height: 32px; margin: 0 10px; }
+  #timeline .seg { display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
+  #timeline .tick { flex: 1; min-width: 2px; height: 100%; display: flex; align-items: center; cursor: pointer; }
+  #timeline .tick::before { content: ''; width: 100%; height: 4px; border-radius: 2px; background: var(--line); }
+  #timeline .tick:first-child::before { height: 12px; } /* where a part starts */
+  #timeline .tick.done::before { background: var(--soft); }
+  #timeline .tick.now::before { background: var(--accent); height: 8px; } #timeline .tick.now:first-child::before { height: 12px; }
+  #timeline .tick:hover::before { background: var(--fg); }
+  #player .count { color: var(--muted); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 
   #f { padding: 12px 16px 14px; flex: none; }
   #f.drop .composer { border-color: var(--accent); border-style: dashed; }
@@ -194,14 +220,24 @@
     <button class="ib" id="toggle" title="Show the sidebar"><i data-ic="panel-left"></i></button>
     <div class="where" id="where"></div>
     <div class="grow"></div>
-    <button class="ib" id="replay" title="Play the last answer again"><i data-ic="rotate-ccw"></i></button>
-    <button class="ib" id="replayAll" title="Play this whole chat from the start, as one lesson"><i data-ic="list-video"></i></button>
-    <button class="ib" id="video" title="Save this lesson as a video with its narration (in Movies/Tutor)"><i data-ic="video"></i></button>
-    <button class="ib" id="save" title="Keep what is on the stage now, to load again by name"><i data-ic="bookmark"></i></button>
-    <button class="ib" id="talkBtn" title="What was said, as text"><i data-ic="panel-right"></i></button>
+    <button class="hb" id="video" title="Save this lesson as a video with its narration (in Movies/Tutor)"><i data-ic="video"></i><span>Save video</span></button>
+    <button class="hb" id="save" title="Keep what is on the stage now, to load again by name"><i data-ic="bookmark"></i><span>Keep picture</span></button>
+    <button class="hb" id="talkBtn" title="What was said, as text"><i data-ic="panel-right"></i><span>Transcript</span></button>
   </header>
-  <div id="lesson" hidden><div class="q" id="lq"></div><div class="steps"><span class="dots" id="dots"></span><span class="nowtext" id="nowtext"></span></div></div>
+  <div id="lesson" hidden><div class="q" id="lq"></div><div class="steps"><span class="nowtext" id="nowtext"></span></div></div>
+  <div id="show">
   <section id="stageWrap"><div id="canvas"></div></section>
+  <div id="player" hidden>
+    <div class="chapters" id="chapters"></div>
+    <div class="bar">
+      <button type="button" class="ib" id="pBack" title="Back a sentence (←)"><i data-ic="skip-back"></i></button>
+      <button type="button" class="ib" id="pPlay"></button>
+      <button type="button" class="ib" id="pFwd" title="On to the next sentence (→)"><i data-ic="skip-forward"></i></button>
+      <div id="timeline"></div>
+      <span class="count" id="pCount"></span>
+    </div>
+  </div>
+  </div>
   <div id="webLog"></div>
   <form id="f">
     <div id="files"></div>
@@ -233,8 +269,6 @@
 <dialog id="setDlg">
   <h2>Settings</h2>
   <div id="setup"></div>
-  <label>Model <select id="model"><option value="sonnet">Sonnet · fast</option><option value="opus">Opus · best</option><option value="haiku">Haiku · fastest</option><option value="fable">Fable · newest</option></select></label>
-  <label>How long it thinks first <select id="effort"><option value="low">quick</option><option value="medium">medium</option><option value="high">long</option><option value="xhigh">longer</option><option value="max">longest</option></select></label>
   <label>Voice <input type="checkbox" id="voice"></label>
   <label>Which voice <select id="voiceId"></select></label>
   <label>Speed <select id="speed"><option value="0.85">slower</option><option value="0.95">a little slower</option><option value="1">normal</option><option value="1.1">a bit faster</option><option value="1.25">faster</option></select></label>
@@ -299,12 +333,16 @@ window.addEventListener('focus', wear);
 
 // ---- the stage's place: the app puts the stage's own view over #canvas, and has to be told where that is
 let shown = null;
-// the largest box of the stage's own shape (1280 x 830) that the room above the ask line leaves
+// the largest box of the stage's own shape (1280 x 830) that the room above the ask line leaves, once the bar
+// under it has its height; the bar is as wide as the stage it plays
 function fit() {
-  const w = $('#stageWrap'), cs = getComputedStyle(w);
-  const k = Math.min((w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 1280, w.clientHeight / 830);
-  $('#canvas').style.width = Math.max(0, Math.floor(1280 * k)) + 'px';
+  const w = $('#stageWrap'), bar = $('#player'), cs = getComputedStyle(w);
+  const wide = w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const k = Math.min(wide / 1280, ($('#show').clientHeight - bar.offsetHeight) / 830);
+  const cw = Math.max(0, Math.floor(1280 * k));
+  $('#canvas').style.width = cw + 'px';
   $('#canvas').style.height = Math.max(0, Math.floor(830 * k)) + 'px';
+  bar.style.width = Math.max(cw, Math.min(wide, 420)) + 'px';
 }
 function place() {
   if (!isApp) return;
@@ -416,7 +454,6 @@ function header() {
   $('#lesson').hidden = !q && !parts.length;
   $('#lq').textContent = q || '';
   const at = parts.findIndex((p) => p.state === 'now'), done = parts.filter((p) => p.state === 'done').length;
-  $('#dots').innerHTML = parts.map((p) => `<span class="dot ${p.state}" title="${esc(p.text)}">${ic(p.state === 'done' ? 'circle-check' : p.state === 'now' ? 'circle-dot' : 'circle')}</span>`).join('');
   const clean = (t) => t.replace(/^\d+\.\s*/, '');
   $('#nowtext').innerHTML = !parts.length ? '' : at >= 0 ? `<b>step ${at + 1} of ${parts.length}</b> · ${esc(clean(parts[at].text))}`
     : done === parts.length ? `<b>all ${parts.length} steps done</b>` : `<b>${done} of ${parts.length} steps done</b> · next: ${esc(clean(parts[done]?.text || ''))}`;
@@ -427,8 +464,58 @@ function header() {
   const files = c ? (info.courseFiles || []) : [];
   $('#cwrap').hidden = !files.length;
   $('#cpick').innerHTML = '<option value="">a file of this course…</option>' + files.map((f) => `<option>${esc(f.name)}</option>`).join('');
+  playerBar();
   place(); // the lesson's lines came or went: the stage's pane moved
 }
+// ---- the player: the bar under the stage, in the shape of a video player's. The lesson's parts are its answers; the
+// timeline has a tick for each spoken line (stepping is by sentence: the voice, the picture and the pointer are cut
+// that way), a taller one where a part starts. The stage holds one part at a time and says where it is in it.
+const press = (what, to) => post('/api/player', { do: what, ...to }).then(() => input.focus());
+function playerBar() {
+  const p = info.player || { parts: [] }, parts = p.parts.filter((x) => x.says), here = p.here;
+  const was = $('#player').hidden;
+  $('#player').hidden = !parts.length;
+  if (was !== $('#player').hidden) place(); // the bar came or went: the stage above it has more or less room
+  if (!parts.length) return;
+  // a chat just opened shows the lesson as it was left: nothing of it is on the stage, and it is at its end
+  const ended = p.state === 'ended' || !here, playing = !ended && p.state === 'playing';
+  const said = (x, s) => !here || x.turn < here.turn || (x.turn === here.turn && (ended || s < here.say));
+  const now = (x, s) => !ended && x.turn === here.turn && s === here.say;
+  const todo = (info.map?.parts || []).filter((m) => m.state === 'todo');
+  $('#chapters').innerHTML = parts.map((x, i) =>
+    `<button type="button" class="chap${here && x.turn === here.turn ? ' now' : ''}" data-turn="${x.turn}" title="Play this part from its start"><b>${i + 1}</b>${x.name ? ' ' + esc(x.name) : ''}</button>`).join('') +
+    todo.map((m) => `<span class="chap todo" title="Still to come: ${esc(m.text.replace(/^\d+\.\s*/, ''))}">${ic('circle')}</span>`).join('');
+  $('#timeline').innerHTML = parts.map((x, i) => `<span class="seg" style="flex:${x.says}">` + Array.from({ length: x.says }, (_, s) =>
+    `<i class="tick${now(x, s) ? ' now' : said(x, s) ? ' done' : ''}" data-turn="${x.turn}" data-say="${s}" title="${esc(x.name || 'Part ' + (i + 1))} · sentence ${s + 1} of ${x.says}"></i>`).join('') + '</span>').join('');
+  const part = here && parts.find((x) => x.turn === here.turn);
+  $('#pCount').textContent = part && !ended ? `${Math.max(1, here.say + 1)} / ${part.says}` : '';
+  const more = here && here.turn < parts[parts.length - 1].turn;
+  const [icon, tip] = playing ? ['pause', 'Pause (space)'] : !ended ? ['play', 'Play (space)'] : more ? ['play', 'Play the next part (space)'] : ['rotate-ccw', `Play ${here ? 'this' : 'the last'} part again (space)`];
+  $('#pPlay').innerHTML = ic(icon); $('#pPlay').title = tip;
+  $('#pPlay').dataset.press = playing ? 'pause' : 'play';
+}
+$('#pPlay').onclick = () => ($('#pPlay').dataset.press === 'pause' ? press('pause') : press('play'));
+$('#pBack').onclick = () => press('back');
+$('#pFwd').onclick = () => press('forward');
+$('#timeline').onclick = (e) => { const t = e.target.closest('.tick'); if (t) press('to', { turn: +t.dataset.turn, say: +t.dataset.say }); };
+$('#chapters').onclick = (e) => { const c = e.target.closest('button.chap'); if (c) press('to', { turn: +c.dataset.turn, say: 0 }); };
+// The keys of a video player. Space and the arrows are not text, so they work while the question box is empty; the
+// letters J, K and L only when nothing is being typed into (a question may begin with any of them).
+document.addEventListener('keydown', (e) => {
+  if (view !== 'chat' || $('#player').hidden || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || document.querySelector('dialog[open]')) return;
+  const el = document.activeElement, field = !!el && (/^(TEXTAREA|INPUT|SELECT)$/.test(el.tagName) || el.isContentEditable);
+  if (field && (el !== input || input.value)) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, letter = (c) => !field && k === c;
+  const here = info.player?.here;
+  if (e.shiftKey && (k === 'ArrowLeft' || k === 'ArrowRight')) { // the part before, the part after
+    const turns = (info.player?.parts || []).filter((x) => x.says).map((x) => x.turn);
+    const at = here ? turns.indexOf(here.turn) : turns.length - 1, to = turns[at + (k === 'ArrowLeft' ? -1 : 1)];
+    e.preventDefault();
+    if (to) press('to', { turn: to, say: 0 });
+  } else if (k === ' ' || letter('k')) { e.preventDefault(); $('#pPlay').click(); }
+  else if (k === 'ArrowLeft' || letter('j')) { e.preventDefault(); press('back'); }
+  else if (k === 'ArrowRight' || letter('l')) { e.preventDefault(); press('forward'); }
+});
 function emptyState() {
   log.innerHTML = `<div class="empty"><p>Ask anything.</p><p>The tutor answers on the stage: it speaks, and draws what it is talking about as it says it. What it says is kept here as text.</p></div>`;
 }
@@ -437,7 +524,7 @@ async function load() {
   flagSetup();
   current = info.session;
   if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
-  $('#model').value = info.model; $('#effort').value = info.effort || 'low'; $('#voice').checked = !info.mute;
+  $('#voice').checked = !info.mute;
   voicePicker(info.voice || 'Tyler', info.speed || 1);
   sidebar(); header();
   log.innerHTML = ''; block = null;
@@ -559,6 +646,7 @@ es.onmessage = (msg) => {
     $('#hint').textContent = ''; $('#hint').classList.remove('turn');
     return;
   }
+  if (e.t === 'place') { info.player = e; playerBar(); return; }
   if (e.t === 'explain') return explainEvent(e);
   if (!block) block = newBlock();
   if (e.t === 'say') { thinking(block, false); spokenLine(block, e.text, e.uid, false); if (!info.speaking) { info.speaking = true; header(); } }
@@ -645,7 +733,7 @@ function send(text) {
   pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = [];
   const courseFiles = cpicked; cpicked = [];
   showFiles();
-  post('/api/send', { text, files, courseFiles, model: $('#model').value, effort: $('#effort').value });
+  post('/api/send', { text, files, courseFiles });
 }
 form.onsubmit = (e) => {
   e.preventDefault();
@@ -659,8 +747,6 @@ input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey)
 input.addEventListener('input', () => { input.style.height = ''; input.style.height = input.scrollHeight + 'px'; ready(); place(); });
 
 // ---- buttons
-$('#replay').onclick = () => post('/api/replay-turn');
-$('#replayAll').onclick = () => post('/api/replay-all');
 $('#video').onclick = async () => { const r = await post('/api/video'); if (r.error) alert(r.error); };
 $('#save').onclick = async () => {
   const name = await askFor({ title: 'Save the stage as', note: 'Say "load the <name> scene" later to bring it back.' }); if (!name) return;
@@ -717,8 +803,7 @@ $('#keySave').onclick = async () => {
 };
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
-// every choice here is sent when it is made: the model and the thinking level used to wait for the next question
-$('#model').onchange = $('#effort').onchange = () => post('/api/settings', { model: $('#model').value, effort: $('#effort').value });
+// every choice here is sent when it is made
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
 $('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value) });

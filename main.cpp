@@ -531,8 +531,7 @@ int main(int argc, char **argv) {
             eng.setVoice(std::string(on) == "on", *id ? id : voiceDefault, rate);
         } else if (l == "#!interrupt") {
           eng.interrupt();
-        } else if (l == "#!pause") { // the learner asked about this moment: hold it
-          if (!eng.paused()) eng.togglePause();
+        } else if (eng.playerLine(l)) { // play, pause, a sentence back or on, a sentence gone to: the player's bar
         } else if (l.rfind("#!capture ", 0) == 0) {
           captureDir = l.substr(10);
         } else if (l.rfind("#!state ", 0) == 0) { // "#!state thinking <question>" | listening | idle

@@ -1,0 +1,74 @@
+// The player's bar (chat/player.mjs): the lesson's parts and their spoken lines, where the stage is among them,
+// and what each press means. No stage, no Claude.
+//   node tests/player.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { sayCount, partName, lessonParts, placeOf, lineOn, press } from '../chat/player.mjs';
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+let failed = 0;
+const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || got === undefined ? '' : '  got ' + JSON.stringify(got)}`); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const one = 'scene "The rule"\ntitle "Why does it work?"\nmark a dot v=2\nSay: "First."\nmark a v=5\nSay: "Then |a| it moves."\n';
+const two = 'mark b dot v=1\nsay: "A follow-up, with no scene line."\n';
+const three = 'scene "Where it bends"\nSay: "One."\nSay: "Two."\n  Say: "Three."\nwith Say: "not a line of its own"\n';
+const parts = lessonParts([one, two, three]);
+
+check('a part is an answer: its name is its scene\'s, its length its spoken lines', same(parts, [{ turn: 1, name: 'The rule', says: 2 }, { turn: 2, name: '', says: 1 }, { turn: 3, name: 'Where it bends', says: 3 }]), parts);
+check('a line that only mentions Say is not one', sayCount('mark a card label="Say: no"\n# Say: no\nsaying nothing\n') === 0);
+check('a scene with no name has none', partName('scene\nSay: "x"\n') === '');
+
+// where the stage is: the engine counts the spoken lines it holds, from 0
+check('nothing of the lesson on the stage (a chat just opened): nowhere', placeOf(parts, [], -1) === null);
+check('one part on the stage, before its first line', same(placeOf(parts, [3], -1), { turn: 3, say: -1 }));
+check('and at its second line', same(placeOf(parts, [3], 1), { turn: 3, say: 1 }));
+check('two answers given since the chat was opened: the second one\'s lines come after the first\'s', same(placeOf(parts, [2, 3], 2), { turn: 3, say: 1 }) && same(placeOf(parts, [2, 3], 0), { turn: 2, say: 0 }));
+check('more lines on the stage than the parts account for: the last line, not an error', same(placeOf(parts, [1], 7), { turn: 1, say: 1 }));
+check('a part being written, not yet among the parts, is skipped', same(placeOf(parts, [3, 4], 1), { turn: 3, say: 1 }));
+check('the engine\'s number for a line of a part on the stage', lineOn(parts, [2, 3], 3, 2) === 3 && lineOn(parts, [2, 3], 2, 0) === 0 && lineOn(parts, [3], 3, 0) === 0);
+check('a part that is not on the stage has none', lineOn(parts, [3], 1, 0) === -1 && lineOn(parts, [], 3, 0) === -1);
+check('a line past a part\'s end is its last', lineOn(parts, [3], 3, 99) === 2);
+
+// what a press means
+const at = (turn, say, state = 'playing') => ({ parts, here: { turn, say }, state });
+check('pause and play are lines for the stage while it plays', same(press('pause', at(3, 1)), { line: '#!pause' }) && same(press('play', at(3, 1, 'paused')), { line: '#!play' }) && same(press('play', at(3, 1, 'waiting')), { line: '#!play' }));
+check('back and forward too', same(press('back', at(3, 1)), { line: '#!back' }) && same(press('forward', at(3, 1)), { line: '#!forward' }));
+check('play at the end of a part: the next part that has been made', same(press('play', at(1, 1, 'ended')), { show: 2, say: 0 }));
+check('play at the end of the last part: that part again', same(press('play', at(3, 2, 'ended')), { show: 3, say: 0 }));
+check('play in a chat just opened: its last part, from the start', same(press('play', { parts, here: null, state: 'ended' }), { show: 3, say: 0 }));
+check('back in a chat just opened: the last thing that was said', same(press('back', { parts, here: null, state: 'ended' }), { show: 3, say: 2 }));
+check('forward at the end of a part goes on to the next, and at the end of the lesson nowhere', same(press('forward', at(2, 0, 'ended')), { show: 3, say: 0 }) && same(press('forward', at(3, 2, 'ended')), {}));
+check('a click on the timeline: that line of that part', same(press('to', at(3, 1), { turn: 1, say: 1 }), { show: 1, say: 1 }));
+check('a click past a part\'s end is its last line; a part that is not there is nothing', same(press('to', at(3, 1), { turn: 2, say: 9 }), { show: 2, say: 0 }) && same(press('to', at(3, 1), { turn: 8, say: 0 }), {}));
+check('an empty lesson has nothing to press', same(press('play', { parts: [], here: null, state: 'ended' }), {}));
+check('a press that is none is nothing', same(press('rewind', at(3, 1)), {}));
+
+// the server counts spoken lines as the engine does: over real scripts, the count here is the engine's
+{
+  const tutor = path.join(root, 'tutor');
+  const scripts = fs.readdirSync(path.join(root, 'scripts')).filter((f) => f.endsWith('.dan')).sort().filter((_, i) => i % 3 === 0);
+  const wrong = [];
+  for (const f of scripts) {
+    const text = fs.readFileSync(path.join(root, 'scripts', f), 'utf8');
+    const r = spawnSync(tutor, [path.join(root, 'scripts', f), '--layout-report', '-'], { encoding: 'utf8', cwd: root });
+    let engine = -1;
+    try { engine = JSON.parse(r.stdout).timeline.filter((l) => /^\S+ say /.test(l)).length; } catch { /* reported below */ }
+    if (engine !== sayCount(text)) wrong.push({ f, engine, here: sayCount(text) });
+  }
+  check(`spoken lines are counted as the engine counts them (${scripts.length} scripts)`, scripts.length >= 10 && !wrong.length, wrong);
+}
+
+// the page has the bar, and each of its buttons a press the server knows
+{
+  const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8');
+  const server = fs.readFileSync(path.join(root, 'chat', 'server.mjs'), 'utf8');
+  const pressed = [...page.matchAll(/press\('(\w+)'/g)].map((m) => m[1]);
+  check('the page has back, play or pause, forward and a timeline', ['back', 'play', 'pause', 'forward', 'to'].every((w) => pressed.includes(w)), pressed);
+  check('and every press it sends is one the player knows', pressed.length > 0 && pressed.every((w) => Object.keys(press(w, at(3, 1), { turn: 1, say: 0 })).length > 0), pressed);
+  check('the server has the route, and tells the page where the lesson is', server.includes("url.pathname === '/api/player'") && server.includes("t: 'place'"));
+  check('no icon in the header is without its word', !/<button class="ib" id="(video|save|talkBtn)"/.test(page));
+}
+
+process.exit(failed ? 1 : 0);

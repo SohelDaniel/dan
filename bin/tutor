@@ -17,7 +17,8 @@
 #   tutor mcp web on|off  share the tools with claude.ai in the browser (Tailscale Funnel + a secret URL)
 #   tutor <flags>         anything else goes to chat/server.mjs (--model fable, --effort max, --mute, ...)
 #
-# Model, thinking, voice and speed chosen in the browser are remembered in chat/settings.json.
+# The voice and its speed chosen in Settings are remembered in chat/settings.json. The model is Opus with long
+# thinking and not a setting: --model and --effort are for whoever works on the tutor.
 
 REPO=${0:A:h:h}
 PORT=4747

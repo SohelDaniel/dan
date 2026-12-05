@@ -116,11 +116,17 @@ fail. The installer from [nodejs.org](https://nodejs.org) works as well.
 Then open **Tutor** from Spotlight or Launchpad, type a question ("explain Bayes' theorem", or drop in a photo of
 a problem) and press return. The first answer takes up to a minute to start: Claude plans the lesson first.
 
+**Under the stage is the lesson's bar**: back a sentence, pause, on a sentence, and a timeline with a tick for
+every sentence and a name for every part. Click a tick or a part to hear the lesson from there. While the question
+box is empty, Space pauses and plays and the arrow keys step a sentence (with Shift, a part).
+
 **The voice.** Get a key at [inworld.ai](https://inworld.ai) (the long "Basic" key in its portal), open **Settings**
 in the tutor and paste it into **Voice key**. It is checked, saved on your Mac only (in `.inworld_key`, which git
-ignores), and the tutor speaks from its next sentence. Settings is also where you pick the model, how long it thinks
-before it answers, the voice and its speed (each is kept as you choose it), and where it says so if Claude Code
-is missing.
+ignores), and the tutor speaks from its next sentence. Settings is also where you pick the voice and its speed
+(each is kept as you choose it), and where it says so if Claude Code is missing.
+
+**The model is not a setting.** The tutor teaches with Claude Opus and long thinking, the one it was built and
+measured on, so the Claude plan you sign in to has to include Opus.
 
 **`tutor` from any folder** (optional): `mkdir -p ~/bin && ln -s "$PWD/bin/tutor" ~/bin/tutor`, with `~/bin` on
 your `PATH` (`echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc`, then open a new terminal).
@@ -142,6 +148,8 @@ tutor write           # the Dan playground: an editor beside the stage
   or the folder was moved. Run `./bin/tutor app install` again.
 - An answer says "Claude Code was not found": install Claude Code, run `claude` once to sign in, then
   `./bin/tutor app install` again.
+- An answer says "Claude Code would not run the tutor's model": the Claude plan you are signed in to does not
+  include Opus (`claude`, then `/model`, shows what it offers).
 - Formulas do not appear: `make tex`.
 - A lecture's notes say their printer's packages are missing: `make notes`.
 - No sound: there is no voice key yet (Settings says so), or voice is off in Settings.
@@ -234,6 +242,7 @@ node tools/notes/notes-pdf.mjs notes.md out.pdf     # Markdown with $LaTeX$ and 
 | `markup/tts.*`, `markup/tex.*`, `tools/tex/` | Inworld streaming TTS (48 kHz, word timings, disk cache); LaTeX through MathJax to glyph outlines |
 | `rm/raymanim.*` | a small Manim-style animation library on raylib: mobjects, `Create`, `Transform`, rate functions, trackers and updaters |
 | `chat/server.mjs`, `chat/index.html` | the chat: one persistent `claude -p` per chat, fences to beats, SSE transcript, interrupts, background `--check`; the interface (courses, chats, the stage's pane, a lesson's parts) |
+| `chat/player.mjs` | the lesson's bar under the stage: the parts and their spoken lines, where the stage is among them, what each press means |
 | `chat/courses.mjs`, `chat/course-prompt.md`, `chat/theme.mjs` | courses (files, the map, planning a course from its files) and the interface's colours |
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
 | `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 33 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |

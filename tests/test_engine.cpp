@@ -909,6 +909,71 @@ TEST_CASE("back a sentence: restart the one playing, or go to the one before whe
   CHECK(e.readback(false).find("v=2") != std::string::npos);
 }
 
+// The app's bar under the stage (2026-12-05: the first outside users could not find how to pause or go back).
+TEST_CASE("a player's controls: where the lesson is by spoken line, a sentence gone to, play and pause as lines") {
+  initFonts();
+  EngineOptions o = instant();
+  o.instant = false; // timed playback, estimated voice
+  Engine e(o);
+  REQUIRE(e.loadText(kLecture));
+  CHECK(e.place().says == 4);
+  CHECK(e.place().at == -1); // nothing said yet
+  CHECK(!e.place().ended);
+  auto playUntil = [&](const std::string &said, float into) {
+    for (int i = 0; i < 20000; i++) {
+      e.update(1.f / 30);
+      if (e.waiting()) e.resume();
+      if (e.sayingNow().find(said) != std::string::npos && e.sayingFor() >= into) return true;
+    }
+    return false;
+  };
+  REQUIRE(playUntil("Then it moves", 0.3f));
+  CHECK(e.place().at == 1);
+
+  CHECK(e.playerLine("#!pause"));
+  CHECK(e.place().paused);
+  float held = e.sayingFor();
+  for (int i = 0; i < 30; i++) e.update(1.f / 30);
+  CHECK(e.sayingFor() == held); // held: a second later it is where it was
+  CHECK(e.playerLine("#!pause")); // said twice, it is still held (the line is not a toggle)
+  CHECK(e.place().paused);
+  CHECK(e.playerLine("#!play"));
+  CHECK(!e.place().paused);
+  e.update(1.f / 30);
+  CHECK(e.sayingFor() > held);
+
+  CHECK(e.playerLine("#!say 3")); // a click on the timeline: the last sentence, in the second part
+  e.update(1.f / 30);
+  CHECK(e.place().at == 3);
+  CHECK(e.sayingNow().find("x leads to y") != std::string::npos);
+  CHECK(e.currentPart() == 2);
+  CHECK(e.readback(false).find("link xy") != std::string::npos); // with the picture that sentence is said over
+
+  CHECK(e.playerLine("#!pause"));
+  CHECK(e.playerLine("#!say 0")); // going to a sentence plays it, held or not
+  e.update(1.f / 30);
+  CHECK(!e.place().paused);
+  CHECK(e.place().at == 0);
+  CHECK(e.sayingNow().find("First a sits") != std::string::npos);
+
+  CHECK(e.playerLine("#!forward")); // on to the next one
+  REQUIRE(playUntil("Then it moves", 2.5f));
+  CHECK(e.place().at == 1);
+  CHECK(e.playerLine("#!back")); // well into it: the same sentence from its start
+  e.update(1.f / 30);
+  CHECK(e.place().at == 1);
+  CHECK(e.sayingFor() < 0.2f);
+
+  for (int i = 0; i < 20000 && !e.finished(); i++) { e.update(1.f / 30); if (e.waiting()) e.resume(); }
+  CHECK(e.place().ended);
+  CHECK(e.place().at == 3);
+  CHECK(e.playerLine("#!say 99")); // past the end: its line, and nothing moves
+  CHECK(e.place().ended);
+
+  CHECK(!e.playerLine("#!interrupt")); // not the player's
+  CHECK(!e.playerLine("mark a dot v=3"));
+}
+
 // ---- the picture leads (2026-11-16): room, landing, and an interrupt that always ends
 
 TEST_CASE("under a tall block a plot keeps most of the stage: the stage is drawn smaller, the plot is not squeezed") {
