@@ -1,0 +1,364 @@
+--- a/markup/area.cpp
++++ b/markup/area.cpp
+@@ -99,7 +99,7 @@
+     DrawRectangleRec(r, fade(c, a * (tinted ? 0.55f : 0.14f) * (lit ? 1 : 0.35f)));
+     DrawRectangleLinesEx(r, 2, fade(tinted ? c : col::muted, a * (lit ? 1 : 0.4f)));
+   };
+-  std::string fb = !focus_.empty() && baseId(focus_) == m.id ? focus_ : ""; // focus pop[1]: that part stays lit
++  std::string fb = !litRef().empty() && baseId(litRef()) == m.id ? litRef() : ""; // focus pop[1]: that part stays lit
+   auto lit = [&](int i, int j) {
+     if (fb.empty() || fb.find('[') == std::string::npos) return true;
+     int fi = std::atoi(fb.c_str() + fb.find('[') + 1), fj = -1;
+--- a/markup/engine.cpp
++++ b/markup/engine.cpp
+@@ -1079,7 +1079,7 @@
+ float Engine::entranceDelay() {
+   if (opt_.instant) return 0;
+   if (clock_ != staggerAt_) { staggerAt_ = clock_; staggerN_ = 0; }
+-  return std::min(1.f, 0.15f * staggerN_++);
++  return std::min(1.f, (motion().land ? 0.07f : 0.15f) * staggerN_++);
+ }
+ 
+ void Engine::execStep(size_t idx) {
+@@ -1596,6 +1596,15 @@
+     closeSentence();
+     say_.active = false;
+   }
++}
++
++const Motion &motion() {
++  static const Motion m = [] {
++    const char *e = std::getenv("TUTOR_MOTION");
++    std::string v = e ? e : "";
++    return Motion{v == "land" || v == "lean" || v == "zoom", v == "lean" || v == "zoom", v == "zoom"};
++  }();
++  return m;
+ }
+ 
+ void Engine::fireHook(const std::string &name) {
+@@ -1726,6 +1735,10 @@
+     say_.t += dt;
+   }
+   leadFinger();
++  if (motion().land) // what a cue brings is there on its word: it starts a moment before
++    for (size_t w = say_.nextWord; w < say_.words.size() && say_.start[w] - 0.2f <= say_.t; w++)
++      for (auto &h : say_.words[w].hooks)
++        if (h.rfind("@pt:", 0) != 0) fireHook(h);
+   while (say_.nextWord < say_.words.size() && say_.start[say_.nextWord] <= say_.t) {
+     for (auto &h : say_.words[say_.nextWord].hooks) fireHook(h);
+     emit("word " + std::to_string(say_.uid) + " " + std::to_string(say_.nextWord));
+@@ -1764,6 +1777,7 @@
+   for (size_t i = 0; i < actives_.size();) {
+     Active &a = actives_[i];
+     float step = dt; // this frame's time for this animation
++    if (motion().land && (a.kind == Active::NUM || a.kind == Active::STR || a.kind == Active::FLIGHT)) step *= 1.8f; // a change lands, it does not travel
+     if (a.delay > 0) { // one of a staggered set: it starts when its delay runs out, with whatever of the frame is left
+       a.delay -= dt;
+       if (a.delay > 0) { i++; continue; }
+@@ -2050,12 +2064,18 @@
+   still_ = changing ? 0 : still_ + dt;
+   captionT_ += dt;
+   // the name heads the empty stage; when the first thing arrives it goes to the corner (0.6 s)
+-  if (headline_ < 1 && (opt_.instant || !stageEmpty())) headline_ = opt_.instant ? 1 : std::min(1.f, headline_ + dt / 0.6f);
++  if (headline_ < 1 && (opt_.instant || !stageEmpty())) headline_ = opt_.instant ? 1 : std::min(1.f, headline_ + dt / (motion().land ? 0.35f : 0.6f));
+ 
+   // entrance + focus easing
+   auto lit = [&](const Obj &o) -> float {
++    const std::string &focus_ = litRef(); // the script's focus, or (study) what the voice is on
+     if (focus_.empty()) return 1;
++    if (this->focus_.empty()) // (study) what is changing is being shown: it does not recede while it changes
++      for (auto &a : actives_)
++        if ((a.kind == Active::NUM || a.kind == Active::STR) && a.id == o.id) return 1;
++    if (this->focus_.empty() && say_.active && leanRead_.count(o.id)) return 1; // (study) a formula being read aloud
+     if (o.id == focus_ || o.id == baseId(focus_)) return 1; // a[3]: the array stays lit, it dims its other cells
++    if (!o.category.empty() && o.category == focus_) return 1;
+     auto g = groups_.find(focus_);
+     if (g != groups_.end()) {
+       std::function<bool(const Group &, int)> contains = [&](const Group &gr, int d) {
+@@ -2069,17 +2089,19 @@
+       };
+       if (contains(g->second, 0)) return 1;
+     }
+-    if (auto ofv = findProp(o.props, "of"); ofv && ofv->str == focus_) return 0.7f;
+-    return 0.2f;
++    if (auto ofv = findProp(o.props, "of"); ofv && (ofv->str == focus_ || ofv->str == baseId(focus_))) return this->focus_.empty() ? 0.85f : 0.7f;
++    if (auto atv = findProp(o.props, "at"); this->focus_.empty() && atv && atv->str == baseId(focus_)) return 0.85f;
++    return this->focus_.empty() ? 0.55f : 0.2f; // the light recedes the rest; a script's focus dims it
+   };
+   // an entrance takes 1 s (3Blue1Brown's fades run 1 to 2 s; docs/3b1b-habits.md)
+-  float appearRate = opt_.instant ? 1e9f : 1.f / 1.0f;
++  float appearRate = opt_.instant ? 1e9f : motion().land ? 1.f / 0.25f : 1.f / 1.0f;
+   for (auto &id : order_) {
+     Obj *o = find(id);
+     if (!o) continue;
+     if (!opt_.instant && waitsForWord(*o)) { o->lit = lit(*o); continue; } // it arrives on the word that points at it
+     if (o->enterIn > 0 && !opt_.instant) { o->enterIn -= dt; continue; }
+     o->appear = std::min(1.f, o->appear + dt * appearRate);
++    o->there = o->appear >= 1 ? o->there + dt : 0;
+     o->lit = opt_.instant ? lit(*o) : smoothApproach(o->lit, lit(*o), dt, 7);
+   }
+   if (!opt_.shadow) layout(opt_.instant ? 1.f : dt);
+--- a/markup/engine.hpp
++++ b/markup/engine.hpp
+@@ -73,8 +73,18 @@
+   return b == std::string::npos ? ref : ref.substr(0, b);
+ }
+ 
++// A study of motion (research_notes/motion-taste), not the engine's behaviour: TUTOR_MOTION=land | lean.
++//   land: what arrives is there on its word (a quarter of a second, begun before the word), then the stage is still
++//   lean: that, and "look here" by the quietest means: nothing for what has just arrived, light for what is named
++//         (the rest recedes), the view leaning in to a small thing for its sentence; the pointer only along a
++//         stroke or an outline
++//   zoom: as lean, but the view goes in whether or not the whole picture then fits: the far side may leave the frame
++struct Motion { bool land = false, lean = false, hard = false; };
++const Motion &motion();
++
+ struct Obj {
+   std::string id, kind, category;
++  float there = 0;    // seconds since it was fully in (study: what has just arrived needs no pointing at)
+   Props props;
+   int order = 0;
+   float appear = 0;   // 0..1 entrance (Create-style)
+@@ -198,6 +208,7 @@
+   float laps = 0;           // how often it has gone round the thing (or along it, there and back)
+   float lost = 0;           // seconds its thing has been gone
+   bool leaving = false;
++  bool guess = false;       // study: sent by the engine's own guess from a word said, not by the script's [id]
+   int untilSay = -1;        // the Say it was sent in, and the last word of the sentence it was sent in:
+   size_t untilWord = 0;     // a moment after that word it lets go
+   float stay = 0;           // seconds it has left on the thing
+@@ -527,6 +538,9 @@
+   void drawBlock(const Mark &m);            // card code array table
+   void drawPulses();
+   void drawFinger();
++  void tickLean(float dt);                    // study: the light and the view follow what the voice is on
++  void readAloud();                           // study: which formulas the sentence being spoken reads
++  const std::string &litRef() const { return focus_.empty() ? light_ : focus_; }
+   Finger finger_;
+   void pointTo(const std::string &ref, float within = 0, size_t atWord = SIZE_MAX); // send the pointer to a thing
+   void leadFinger();                        // it sets off a moment before the next word that points
+@@ -586,6 +600,18 @@
+   std::vector<Active> actives_;
+   SayRun say_;
+   std::string focus_;
++  std::string light_;                 // study: what the voice is on, lit while the rest recedes (softer than focus)
++  bool fingerTraces_ = false;         // study: the pointer's thing is a stroke or an outline, which a finger traces
++  float leanS_ = 1;                   // study: the view leaning in: drawn as s * x + t, in stage coordinates
++  Vector2 leanT_{0, 0};
++  Rectangle leanBox_{0, 0, 0, 0};     // what it leans in to: everything pointed at in this sentence, where it is now
++  std::vector<std::string> leanRefs_;
++  float leanLook_ = 0;                // seconds until the picture's extent is measured again
++  int leanSay_ = -2;
++  std::set<std::string> leanRead_;    // study: formulas the sentence being spoken reads aloud: lit whatever is pointed at
++  int leanReadSay_ = -2;
++  Rectangle extent_{0, 0, 0, 0};      // study: everything laid out, in stage coordinates (fitStage)
++  bool pathTraces_ = false;           // set by fingerPath: the way it gave is the thing's own line
+   std::string schema_ = "auto", autoSchema_ = "free", title_;
+   float headline_ = 1; // 0: a new scene's name, large in the centre of an empty stage; 1: in the corner
+   bool stageEmpty();
+--- a/markup/finger.cpp
++++ b/markup/finger.cpp
+@@ -96,8 +96,10 @@
+ bool Engine::fingerPath(const std::string &ref, std::vector<Vector2> &path, bool &loop) {
+   path.clear();
+   loop = false;
++  pathTraces_ = false;
+   if (auto l = links_.find(ref); l != links_.end()) {
+     path = linkGeometry(l->second).line;
++    pathTraces_ = true;
+     return path.size() >= 2;
+   }
+   if (Rectangle all; manyBox(ref, all)) { // a pile, a group: gone round as one
+@@ -121,7 +123,7 @@
+       path = shapeOutline(*m);
+       loop = path.size() >= 3;
+     }
+-    if (path.size() >= 2 && lengthOf(path) > 24) return true;
++    if (path.size() >= 2 && lengthOf(path) > 24) { pathTraces_ = true; return true; }
+     path.clear();
+     loop = false;
+   }
+@@ -278,6 +280,7 @@
+     f.tail.clear();
+   }
+   f.ref = ref;
++  f.guess = false;
+   f.from = f.pos;
+   f.fly = 0;
+   f.flyDur = within > 0 ? std::clamp(within, 0.14f, 0.5f) : std::clamp(dist(f.pos, entry) / 1600, 0.16f, 0.4f);
+@@ -293,10 +296,15 @@
+     for (auto &h : say_.words[w].hooks) {
+       if (h.rfind("@pt:", 0) != 0) continue;
+       float in = say_.start[w] - say_.t;
++      if (motion().land && in <= 0.22f) revealRef(h.substr(4)); // what waits for this word has landed when it is said
+       if (in <= kLead && !(finger_.ledSay == say_.uid && finger_.ledWord == w) && !inPassing(h.substr(4), w)) {
+         finger_.ledSay = say_.uid;
+         finger_.ledWord = w;
+         pointTo(h.substr(4), std::max(in, 0.01f), w);
++        if (shadow_) // study: was this the script's pointing, or the engine's guess from the word?
++          if (auto g = shadow_->autoPoint_.find(say_.uid); g != shadow_->autoPoint_.end())
++            for (auto &[word, target] : g->second)
++              if (word == w && target == h.substr(4) && finger_.ref == target) finger_.guess = true;
+       }
+       return;
+     }
+@@ -320,6 +328,7 @@
+   bool loop = false;
+   Obj *o = find(baseId(f.ref)); // none for a category: its things are looked at one by one (manyBox)
+   bool there = fingerPath(f.ref, path, loop);
++  fingerTraces_ = pathTraces_;
+   // a thing still coming in on its word is there; one that has faded out, or left, is not
+   if (there && o && f.on > 1.2f && alphaOf(*o) < 0.05f) there = false;
+   f.lost = there ? 0 : f.lost + dt;
+@@ -352,12 +361,83 @@
+   f.tail.push_back({f.pos, clock_});
+   while (!f.tail.empty() && clock_ - f.tail.front().second > kTail) f.tail.pop_front();
+   if (f.leaving && f.show < 0.02f) f = Finger{};
++}
++
++// Study: "look here" by the quietest means. The pointer's own bookkeeping says what the voice is on and for how
++// long; here that thing is lit while the rest recedes, and when it is small on the stage the view leans in to it
++// (and to whatever else the sentence points at) until the sentence is over. What has only just arrived gets
++// neither: arriving was the pointing. A stroke or an outline keeps the pointer, which traces it.
++void Engine::tickLean(float dt) {
++  if (!motion().lean || opt_.instant) return;
++  readAloud();
++  const Finger &f = finger_;
++  bool on = !f.ref.empty() && !f.leaving && !fingerTraces_;
++  Obj *o = on ? find(baseId(f.ref)) : nullptr;
++  if (o && ghost(*o)) on = false; // nothing is lit for a thing that has been sent away
++  bool whole = f.ref.find('[') == std::string::npos;
++  bool fresh = o && whole && (o->appear < 1 || o->there < 1.2f);
++  light_ = on && !fresh ? f.ref : "";
++  float s = 1;
++  Vector2 t{0, 0};
++  Rectangle box;
++  if (!light_.empty() && (manyBox(light_, box) || refBox(pointRef(light_), box))) {
++    if (leanSay_ != f.untilSay) { leanSay_ = f.untilSay; leanRefs_.clear(); }
++    if (std::find(leanRefs_.begin(), leanRefs_.end(), light_) == leanRefs_.end()) leanRefs_.push_back(light_);
++    for (auto &a : actives_) // what changes meanwhile is part of what is being shown: the view steps back to take it in
++      if ((a.kind == Active::NUM || a.kind == Active::STR) && mark(a.id) && std::find(leanRefs_.begin(), leanRefs_.end(), a.id) == leanRefs_.end())
++        leanRefs_.push_back(a.id);
++    for (auto &id : leanRead_) // a formula being read is being shown too: the view keeps it
++      if (say_.active && std::find(leanRefs_.begin(), leanRefs_.end(), id) == leanRefs_.end()) leanRefs_.push_back(id);
++    leanBox_ = box;
++    for (auto &r : leanRefs_)
++      if (Rectangle rb; manyBox(r, rb) || refBox(pointRef(r), rb)) leanBox_ = unite(leanBox_, rb);
++    Rectangle S = stageRect();
++    float rel = std::max(leanBox_.width / S.width, leanBox_.height / S.height);
++    // as far in as makes the thing a fair share of the stage, and never so far that any of the picture leaves it:
++    // leaning in must not cost the picture (a picture that fills the stage is not leaned in to at all)
++    if ((leanLook_ -= dt) <= 0) { // all of the picture's ink, names and lines too (the checker's list), a few times a second
++      leanLook_ = 0.2f;
++      place::Picture p = picture();
++      bool any = false;
++      for (auto &k : p.ink)
++        if (k.kind == place::Ink::Body || k.kind == place::Ink::Label || k.kind == place::Ink::Link || k.kind == place::Ink::Group) {
++          Rectangle r{k.box.x, k.box.y, k.box.w, k.box.h};
++          extent_ = any ? unite(extent_, r) : r;
++          any = true;
++        }
++      if (!any) extent_ = S;
++    }
++    Rectangle C = extent_.width > 0 ? extent_ : S;
++    float pad = 0.03f * S.width;
++    float room = std::min((S.width - 2 * pad) / std::max(C.width, 1.f), (S.height - 2 * pad) / std::max(C.height, 1.f));
++    float want = std::clamp(0.24f / std::max(rel, 0.01f), 1.f, motion().hard ? 1.35f : 1.4f);
++    if (!motion().hard) want = std::min(want, room);
++    if (want >= 1.12f && !f.guess) {
++      Vector2 b{leanBox_.x + leanBox_.width / 2, leanBox_.y + leanBox_.height / 2}, c{S.x + S.width / 2, S.y + S.height / 2};
++      Vector2 to = mix(b, c, 0.45f); // it comes part of the way to the middle
++      s = want;
++      t = {to.x - s * b.x, to.y - s * b.y};
++      // the picture stays inside the stage when it fits there; when it does not (zoom), the view moves within the
++      // picture and never past its edge
++      auto keep = [&](float lo, float len, float sLo, float sLen, float v) {
++        float least = sLo + pad - s * lo, most = sLo + sLen - pad - s * (lo + len);
++        return least <= most ? std::clamp(v, least, most) : std::clamp(v, most, least);
++      };
++      t.x = keep(C.x, C.width, S.x, S.width, t.x);
++      t.y = keep(C.y, C.height, S.y, S.height, t.y);
++      t.y = std::max(t.y, S.y + pad - s * C.y); // and never up into the title: what is cut is cut at the bottom
++    }
++  }
++  float rate = s > leanS_ ? 7.f : 4.5f; // in on the word, back more slowly
++  leanS_ = smoothApproach(leanS_, s, dt, rate);
++  leanT_ = {smoothApproach(leanT_.x, t.x, dt, rate), smoothApproach(leanT_.y, t.y, dt, rate)};
+ }
+ 
+ void Engine::drawFinger() {
+   const Finger &f = finger_;
+   float a = f.show * stageFade_;
+   if (f.ref.empty() || a <= 0.01f) return;
++  if (motion().lean && !fingerTraces_) return; // study: only a line or an outline is traced; the rest is lit
+   for (size_t i = 1; i < f.tail.size(); i++) { // the tail thins and fades the older it is
+     float k = 1 - (clock_ - f.tail[i].second) / kTail;
+     DrawLineEx(f.tail[i - 1].first, f.tail[i].first, 1.2f + 3.2f * k, fade(col::accent, (0.05f + 0.6f * k) * a));
+--- a/markup/layout.cpp
++++ b/markup/layout.cpp
+@@ -842,6 +842,7 @@
+   for (auto &[id, m] : marks_) if (m.culled) m.positioned = false; // out of the camera's view: not drawn, no labels
+   if (opt_.newPlacer) placeAllLabels(opt_.instant ? 1.f : dt);
+   tickFinger(dt); // last: the pointer goes by where things now are
++  tickLean(dt);
+ }
+ 
+ Rectangle Engine::toStage(Rectangle r) const {
+--- a/markup/pace.cpp
++++ b/markup/pace.cpp
+@@ -245,6 +245,22 @@
+ 
+ // Live, a formula is typeset within a frame or two and the stage can wait that long. A recording or a report runs
+ // its frames as fast as they render: seconds of the lesson would pass before the answer came, so there it is waited for.
++// (study) The formulas on the stage that the sentence being spoken reads aloud (two or more of their numbers and
++// symbols, in order, as for a formula the voice writes): the voice is on them whatever it points at meanwhile.
++void Engine::readAloud() {
++  if (!say_.active || leanReadSay_ == say_.uid) return;
++  leanReadSay_ = say_.uid;
++  leanRead_.clear();
++  auto said = spokenMath(script_.steps[sayStep_].main, 0);
++  if (said.size() < 2) return;
++  for (auto &[id, m] : marks_) {
++    const Value *tex = findProp(m.props, "tex");
++    if (!tex || tex->type != Value::STR) continue;
++    TexPtr L = texReady(texSource(tex->str));
++    if (L && L->ok && readHits(*L, texTokens(*L), said).size() >= 2) leanRead_.insert(id);
++  }
++}
++
+ TexPtr Engine::texReady(const std::string &src) {
+   TexPtr L = tex::request(src);
+   return L || !opt_.offline ? L : tex::typeset(src);
+--- a/markup/render.cpp
++++ b/markup/render.cpp
+@@ -101,7 +101,7 @@
+     if (!g.color.empty()) {
+       if (Mark *ref = mark(g.color)) {
+         c = colorOf(*ref);
+-        if (!focus_.empty() && focus_ == g.color) lit = 1;
++        if (!litRef().empty() && litRef() == g.color) lit = 1;
+       } else if (auto lk = links_.find(g.color); lk != links_.end()) { // a link: its color=, or the link ink
+         c = col::fg;
+         if (auto cv = findProp(lk->second.props, "color"); cv && cv->type == Value::STR) colorByName(cv->str, c);
+@@ -367,9 +367,9 @@
+     const Value *iv = findProp(m.props, "items");
+     if (!iv || iv->type != Value::LIST) return;
+     std::set<int> lit; // focus a[3], a[1:3], M[1][:]: those cells stay lit, the rest dim
+-    if (!focus_.empty() && baseId(focus_) == m.id && focus_.find('[') != std::string::npos)
+-      for (int k : cellsOf(m, focus_)) lit.insert(k);
+-    auto dimmed = [&](size_t i) { return lit.empty() || lit.count((int)i) ? 1.f : 0.3f; };
++    if (const std::string &f = litRef(); !f.empty() && baseId(f) == m.id && f.find('[') != std::string::npos)
++      for (int k : cellsOf(m, f)) lit.insert(k);
++    auto dimmed = [&](size_t i) { return lit.empty() || lit.count((int)i) ? 1.f : focus_.empty() ? 0.6f : 0.3f; };
+     bool showIndex = showsIndexRow(m);
+     // mid-morph (a swap, a shift): each value travels from its old cell on a little arc
+     std::vector<int> from(iv->list.size(), -1);
+@@ -899,6 +899,8 @@
+   rlTranslatef(c.x, c.y, 0);
+   rlScalef(zoom_, zoom_, 1);
+   rlTranslatef(-c.x, -c.y, 0);
++  rlTranslatef(leanT_.x, leanT_.y, 0); // study: the view leaning in to what the voice is on
++  rlScalef(leanS_, leanS_, 1);
+ 
+   // schema furniture, for every data view with its own axes
+   drawFurniture();

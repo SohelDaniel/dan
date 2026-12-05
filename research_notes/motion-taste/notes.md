@@ -92,3 +92,79 @@ sharp at 1.5 to 2 times (labels come from a 64 px atlas; formulas are pictures),
 
 First step proposed: one real lesson rendered with its voice three ways in a scratch copy (today; landing on
 the word; that with light and lean-in and a rare pointer), for the user to watch side by side.
+
+## 6. The study: one real lesson, four ways (2026-12-06)
+
+The user said yes to the first step and to taking time over it. What was done, what the frames show, and what
+they do not.
+
+**The rig.** One part of one of the user's real lessons (14 spoken lines, 107 s, a `free` scene: a card of
+code, two arrays of two cells, a formula that changes once, a label that is crossed out and later replaced),
+recorded with its real voice from the cache (`--record`, Folio by night, nothing asked of Inworld), four times
+from one scratch build. The build is the engine at commit 615b17b plus `study.patch` (beside this file: 364
+lines over seven files, read from `TUTOR_MOTION`; it is a study, never merged, its own tests not written):
+
+| variant | what it changes |
+|---|---|
+| today | nothing |
+| `land` | an entrance takes 0.25 s where it took 1 s; a cue's lines start 0.2 s before their word, and a thing waiting for a pointed word 0.22 s before it, so both are there on the word; a re-mark, a morphed text and a `send` run 1.8 times as fast; a stagger lags 0.07 s where it lagged 0.15 s; the title settles in 0.35 s |
+| `lean` | `land`, and "look here" by the quietest means. Nothing for a thing that arrived in the last 1.2 s. Otherwise light: the thing is lit and the rest recedes to 0.55 (an array's other cells to 0.6), softer than `focus` (0.2). The view leans in, up to 1.4 times, to what the sentence has pointed at so far, only while the whole picture (every body, name and line) still fits the stage, and never for one of the engine's guesses. The dot is drawn only where it traces a stroke or an outline |
+| `zoom` | `lean`, but the view goes in (up to 1.35 times) whether or not the picture then fits: the far side may leave the frame |
+
+The recordings are the user's lesson, so they are not in the repository: `.tutor_cache/app/motion-today.mp4`,
+`-land.mp4`, `-lean.mp4`, `-zoom.mp4`, and a sheet of frames from all four, `.tutor_cache/app/motion-sheet.png`.
+
+**What the frames show** (read by the engineer, about 120 frames; the user's eye and ear have not judged).
+
+1. *Landing on the word is plainly better, and costs nothing in time.* On the word that names a new array,
+   today the array is half faded in and the dot is still flying to it; with `land` it stands there. On the
+   cued word that changes a cell, today the cell is empty on the word and for about half a second after; with
+   `land` the number is in it. All four recordings are the same length to within 0.9 s (106.9 s today, 106.05 s
+   the others): the lesson's pace is the voice's, and what goes is the lag, not time.
+2. *Light can take the dot's place on boxes, with four guards that had to be found.* In `lean` no dot is drawn
+   in this lesson at all (nothing in it is a stroke). A sentence that points at four things in four seconds
+   still hops four times, but a hop of light is a change of brightness in place, where the dot crossed the
+   stage each time. What made light wrong until it was guarded: (a) a thing that is changing must not recede
+   (a formula morphed while dimmed); (b) a formula the sentence reads aloud must stay lit whatever the script
+   points at, because the script points at the cells the numbers come from while the voice says the sum (the
+   study reuses pace.cpp's test: two or more of its numbers and symbols said in order); (c) what has only just
+   arrived needs nothing; (d) nothing for a thing that has been hidden. The engine's guesses light things too,
+   and a wrong guess now costs a dimmed stage, not a stray dot: the bar for a guess goes up, not down.
+3. *With one thing on the stage, light says nothing.* The lesson's first two pointers are at a line of code
+   while it is alone on the stage: there is nothing to recede, so `lean` shows no cue where today's dot
+   underlined the line. Tracing under a line of writing probably stays the pointer's.
+4. *The lean-in is rare, because the engine already fits the picture to the stage.* Allowed only while the
+   whole picture still fits, it happened once in fourteen sentences: two cells pointed at while the stage held
+   three things (1.4 times). Once the formula stood, the picture had no room left. Where it happened it reads
+   well: the cells are large and lit, the card still whole. It would matter more on a picture with many small
+   things (a graph, a long array, a plot's detail), and none was tried.
+5. *A zoom that may cut the picture is only as good as what the engine knows the sentence is about.* The first
+   `zoom` build went in on a cell while the voice read the formula beside it, and cut the formula at the edge
+   of the frame. With guards (a) and (b) joining what the view must keep, `zoom` no longer does that, and in
+   this lesson it then differs from `lean` by a few percent of scale and nothing else. Its remaining freedom
+   is exactly the case where it would hide something nobody told it about.
+6. *At 1.4 times the writing stays clean*: read in one full-size frame (1280 wide), the cells' numbers, the
+   card's code and the names under the cells have no blur or jagged edge.
+
+**A fault found in today's engine on the way, fixed apart from the study**: a cued `hide` took the pointer to
+the thing being hidden (docs/history.md, 2026-12-06). Also seen and left: a cued step's `with` lines are not
+asked what they changed, so the one line of code that changed on a word got no pointer and no light.
+
+**Not known.** Everything a still cannot show: whether 0.25 s feels crisp or abrupt for a large thing, whether
+the light's hops are calm or a flicker, whether stepping back at 4.5 a second is felt as a wobble. One lesson,
+a small `free` scene: no plot (the study does not move a plot's clip rectangle with the view), no 3D, no graph,
+no long formula, no stagger of many things. A formula under the lean-in was never seen (the one lean-in came
+before the formula), and formulas are pictures where labels are a 64 px atlas; nobody has looked on a Retina
+window.
+
+**The engineer's view after it** (for the user to overrule after watching):
+- Build `land` properly: it is constants and the cue's lead, it is the clearest gain, and it keeps every
+  axiom (Continuity: still eased, only quicker). It moves the golden samples, so it is a re-baseline on purpose.
+- Replace the dot by light for anything that is its box, with the four guards, and keep the pointer for what a
+  finger traces: a stroke, an outline, under a line of writing, and from this to that. `[id]` keeps its meaning;
+  the script writes nothing new.
+- Build the lean-in only as part of that, only while the whole picture fits. Do not build the zoom that cuts.
+  This is the view of section 5 with its second point made smaller: on this stage the frame has little room
+  to move, and the light does most of the work the user wanted from a zoom.
+- Before any of it: the user watches the four, and a second lesson of another kind (a plot, a graph) is
+  recorded the same way, because one small lesson chose these numbers.
