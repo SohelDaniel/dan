@@ -36,6 +36,7 @@ import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
 import { lessonParts, placeOf, lineOn, press, spokenText } from './player.mjs';
 import * as usage from './usage.mjs';
+import * as chats from './chats.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -141,11 +142,31 @@ function switchTo(next) {
 }
 
 function listSessions() {
-  for (const d of fs.readdirSync(SESSIONS)) adopt(path.join(SESSIONS, d));
-  return fs.readdirSync(SESSIONS).filter((d) => fs.existsSync(path.join(SESSIONS, d, 'session.json'))).map((d) => {
-    const m = JSON.parse(fs.readFileSync(path.join(SESSIONS, d, 'session.json'), 'utf8'));
-    return { id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0, course: m.course || null };
-  }).sort((a, b) => b.updated - a.updated);
+  for (const d of fs.readdirSync(SESSIONS)) if (!d.startsWith('.')) adopt(path.join(SESSIONS, d));
+  return chats.list(SESSIONS);
+}
+// The sidebar's menu on a chat: a new name, into a course or out of one, to the trash and back (chat/chats.mjs).
+// The open chat is this server's: what changes on disk changes in S too, and a chat is not deleted from under
+// its own answer. Deleting the open chat opens the newest of the others, or a new one.
+function chatMenu(b) {
+  const id = path.basename(String(b.id || '')), open = id === S.id;
+  if (b.do === 'rename') {
+    const m = chats.rename(SESSIONS, id, b.title);
+    if (m && open) S.title = m.title;
+    return { ok: !!m };
+  }
+  if (b.do === 'move') {
+    const m = chats.move(SESSIONS, id, courses.course(b.course) ? b.course : null);
+    if (m && open) { S.course = m.course || null; S.sent = []; broadcast({ t: 'map', ...mapInfo() }); }
+    return { ok: !!m };
+  }
+  if (b.do === 'delete') {
+    if (open && (S.busy || speech.speaking)) return { error: 'busy' };
+    if (open) { const next = chats.list(SESSIONS).find((s) => s.id !== id); if (next) openSession(next.id); else newSession(); }
+    return { ok: chats.trash(SESSIONS, id) };
+  }
+  if (b.do === 'restore') return { ok: chats.restore(SESSIONS, id) };
+  return { error: 'unknown' };
 }
 
 // ------------------------------------------------------------ the stage (tutor --stdin) and what it says
@@ -724,7 +745,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/info') {
     return json(res, { setup: setup(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
-      busy: S.busy, speaking: speech.speaking, player: playerInfo(), messages: messages(), sessions: listSessions(), library: libraryNames(), app: APP, ...mapInfo(),
+      busy: S.busy, speaking: speech.speaking, player: playerInfo(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
   if (req.method === 'GET' && url.pathname === '/api/theme') return json(res, readTheme());
@@ -785,6 +806,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
+  if (url.pathname === '/api/chat') { const r = chatMenu(b); return json(res, { ...r, session: S.id }, r.error ? 409 : 200); }
   if (url.pathname === '/api/voice') { // on/off, which voice, how fast: the stage restarts on the current scene
     choose({ on: b.on, voice: b.voice, speed: b.speed });
     fs.writeFileSync(file('live.dan'), read('state.dan'));

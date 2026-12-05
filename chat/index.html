@@ -57,6 +57,26 @@
   .row .t small { color: var(--muted); font-size: 11.5px; }
   #settings.todo::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--error); flex: none; } /* something a new user still has to set up */
   .row.sub { padding-left: 33px; }
+  .row > small { color: var(--muted); font-size: 11.5px; flex: none; }
+  /* a chat's row carries a "more" button (rename, move, delete), seen while the pointer is on the row */
+  .chat { position: relative; }
+  .chat .more { position: absolute; right: 4px; top: 50%; margin-top: -12px; width: 24px; height: 24px; opacity: 0; }
+  .chat:hover .more, .chat .more:focus-visible, .chat.open .more, .chat.gone .more { opacity: 1; }
+  .chat .more:hover, .chat.open .more { background: var(--line); color: var(--fg); }
+  .chat:hover .row, .chat.open .row { background: var(--raised); color: var(--fg); padding-right: 32px; }
+  .chat.gone .row { color: var(--muted); padding-right: 32px; cursor: default; }
+  .rename { width: 100%; background: var(--bg); border: 1px solid var(--muted); border-radius: var(--r); padding: 5px 7px; outline: none; }
+  /* the menu is as narrow as the sidebar it opens in: the stage's view lies over the page, and would hide it */
+  .menu { position: fixed; z-index: 5; width: 200px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 4px; box-shadow: 0 8px 28px rgba(0, 0, 0, .4); }
+  .menu .row:hover, .menu .row:focus-visible { background: var(--line); outline: none; }
+  .menu .row.danger:hover, .menu .row.danger:hover .ic { color: var(--error); }
+  .menu .sep { height: 1px; background: var(--line); margin: 4px 0; }
+  .menu .head { color: var(--muted); font-size: 11.5px; padding: 4px 8px; }
+  /* a word about what was just done, with its way back, at the foot of the sidebar */
+  #toast { position: fixed; left: 12px; bottom: 58px; z-index: 5; width: 220px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--raised);
+    border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 28px rgba(0, 0, 0, .4); font-size: 12.5px; color: var(--soft); }
+  #toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #toast button { color: var(--accent); font-weight: 600; flex: none; }
   .label { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11.5px; padding: 16px 8px 4px 16px; min-height: 30px; }
   .label .ib { width: 24px; height: 24px; }
   .label.day { padding-top: 10px; }
@@ -192,7 +212,7 @@
   .frow .n { color: var(--soft); overflow-wrap: anywhere; } .frow small { display: block; color: var(--muted); font-size: 11.5px; }
   .frow .ib { width: 22px; height: 22px; opacity: 0; } .frow:hover .ib { opacity: 1; }
   .page .row { padding-left: 0; padding-right: 0; }
-  .page .row:hover { background: none; color: var(--accent); }
+  .page .row:hover, .page .chat:hover .row, .page .chat.open .row { background: none; color: var(--accent); }
   details.raw { margin-top: 26px; color: var(--muted); font-size: 11.5px; }
   details.raw summary { cursor: pointer; }
   pre.mapraw { white-space: pre-wrap; color: var(--soft); font-size: 12.5px; background: var(--dark); border-radius: var(--r); padding: 14px; max-height: 420px; overflow: auto; }
@@ -292,6 +312,8 @@
   <textarea id="memText" style="height:200px"></textarea>
   <div class="actions"><button class="btn" id="setClose">Close</button><button class="btn primary" id="memSave">Save</button></div>
 </dialog>
+<div id="menu" class="menu" hidden></div>
+<div id="toast" hidden></div>
 <dialog id="askDlg">
   <h2 id="askTitle"></h2>
   <p id="askNote"></p>
@@ -457,21 +479,116 @@ function details(b, m) {
 // ---- the sidebar: courses (an open one shows its chats), then every chat that stands alone, by day
 const row = (attrs, icon, title, sub = '', cls = '') =>
   `<button class="row ${cls}" ${attrs}>${icon ? ic(icon) : ''}<span class="t"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+// a chat's row, with the button that opens its menu
+const chatRow = (s, icon = '', sub = '', cls = '') =>
+  `<div class="chat">${row(`data-id="${esc(s.id)}"`, icon, s.title, sub, cls)}<button class="ib more" data-more="${esc(s.id)}" title="Rename, move or delete">${ic('ellipsis')}</button></div>`;
+let trashOpen = false; // the deleted chats, listed under the others when asked for
 function sidebar() {
+  if (renaming) return; // a name is being typed into one of these rows
+  closeMenu();
   const mine = (id) => info.sessions.filter((s) => s.course === id);
   $('#courses').innerHTML = info.courses.length ? info.courses.map((c) => {
     const here = view === 'course' && courseOpen === c.id, open = here || (view === 'chat' && info.course?.id === c.id);
     return row(`data-course="${esc(c.id)}"`, 'book-open', c.name, c.status === 'planning' ? 'writing its map…' : '', here ? 'on' : '') +
-      (open ? mine(c.id).slice(0, 12).map((s) => row(`data-id="${esc(s.id)}"`, '', s.title, '', 'sub' + (view === 'chat' && s.id === current ? ' on' : ''))).join('') : '');
+      (open ? mine(c.id).slice(0, 12).map((s) => chatRow(s, '', '', 'sub' + (view === 'chat' && s.id === current ? ' on' : ''))).join('') : '');
   }).join('') : '<div class="none">A course keeps its files, its map and its chats together.</div>';
   let last = '', html = '';
   for (const s of info.sessions.filter((s) => !s.course)) {
     const d = day(s.updated);
     if (d !== last) { html += `<div class="label day"><span>${last ? d : 'chats · ' + d}</span></div>`; last = d; }
-    html += row(`data-id="${esc(s.id)}"`, '', s.title, '', view === 'chat' && s.id === current ? 'on' : '');
+    html += chatRow(s, '', '', view === 'chat' && s.id === current ? 'on' : '');
   }
-  $('#sessions').innerHTML = html || '<div class="label"><span>chats</span></div><div class="none">None yet.</div>';
+  const gone = info.trash || [];
+  $('#sessions').innerHTML = (html || '<div class="label"><span>chats</span></div><div class="none">None yet.</div>') + (!gone.length ? '' :
+    `<div class="label day"></div><button class="row" id="trashRow" title="Deleted chats are kept, and can be put back">${ic('trash-2')}<span class="t"><span>Deleted</span></span><small>${gone.length}</small></button>` +
+    (trashOpen ? gone.map((s) => `<div class="chat gone"><div class="row sub"><span class="t"><span>${esc(s.title)}</span></span></div><button class="ib more" data-back="${esc(s.id)}" title="Put it back">${ic('undo-2')}</button></div>`).join('') : ''));
 }
+
+// ---- a chat's menu: a new name, into a course or out of one, delete. Deleting moves the chat to a trash it can
+// come back from, so it is not asked about first: the way back is offered instead.
+let menuOn = null, renaming = false;
+function closeMenu() {
+  if (!menuOn) return;
+  menuOn.el.classList.remove('open');
+  $('#menu').hidden = true;
+  menuOn = null;
+}
+function openMenu(btn) {
+  const id = btn.dataset.more, s = info.sessions.find((x) => x.id === id), again = menuOn?.s.id === id;
+  closeMenu();
+  if (!s || again) return;
+  menuOn = { s, el: btn.parentNode, btn };
+  menuOn.el.classList.add('open');
+  menuItems(false);
+}
+function menuItems(moving) {
+  const { s, btn } = menuOn, m = $('#menu');
+  const item = (act, icon, text, cls = '') => `<button class="row ${cls}" data-act="${esc(act)}">${ic(icon)}<span class="t"><span>${esc(text)}</span></span></button>`;
+  const others = info.courses.filter((c) => c.id !== s.course);
+  m.innerHTML = moving ? '<div class="head">Move to</div>' + others.map((c) => item('to:' + c.id, 'book-open', c.name)).join('') + (s.course ? item('to:', 'message-square', 'No course') : '')
+    : item('rename', 'pencil', 'Rename') + (others.length || s.course ? item('courses', 'book-open', 'Move to…') : '') + '<div class="sep"></div>' + item('delete', 'trash-2', 'Delete', 'danger');
+  m.hidden = false;
+  const r = btn.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
+  m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + 'px';
+  m.querySelector('button').focus();
+}
+// what a change to a chat changes on this page: the open chat is read again, the lists always
+async function chatChanged(wasOpen) {
+  if (wasOpen) await load(); else await refresh();
+  if (view === 'course') coursePage(courseOpen);
+}
+$('#menu').onclick = async (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (!act) return;
+  if (act === 'courses') return menuItems(true);
+  const { s, el } = menuOn;
+  closeMenu();
+  if (act === 'rename') return renameChat(s, el);
+  if (act === 'delete') return deleteChat(s);
+  await post('/api/chat', { id: s.id, do: 'move', course: act.slice(3) || null });
+  chatChanged(s.id === current);
+};
+// the name is typed where it stands, in the row
+function renameChat(s, el) {
+  renaming = true;
+  el.innerHTML = `<input class="rename" maxlength="120" value="${esc(s.title)}">`;
+  const field = el.firstChild;
+  field.focus(); field.select();
+  const end = async (keep) => {
+    if (!renaming) return;
+    renaming = false;
+    const t = field.value.trim();
+    if (keep && t && t !== s.title) await post('/api/chat', { id: s.id, do: 'rename', title: t });
+    chatChanged(s.id === current);
+  };
+  field.onkeydown = (e) => { if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); };
+  field.onblur = () => end(true);
+}
+async function deleteChat(s) {
+  const wasOpen = s.id === current, r = await post('/api/chat', { id: s.id, do: 'delete' });
+  if (r.error) return toast('The tutor is answering in this chat. Delete it when it has finished.');
+  await chatChanged(wasOpen);
+  toast('Chat deleted', 'Undo', async () => {
+    await post('/api/chat', { id: s.id, do: 'restore' });
+    if (wasOpen && !info.busy) await post('/api/open', { id: s.id }); // back to where the learner was
+    chatChanged(wasOpen);
+  });
+}
+let toastTimer = null;
+function toast(text, action = '', run = null) {
+  const t = $('#toast');
+  clearTimeout(toastTimer);
+  t.innerHTML = `<span>${esc(text)}</span>` + (action ? `<button type="button">${esc(action)}</button>` : '');
+  t.hidden = false;
+  if (action) t.querySelector('button').onclick = () => { t.hidden = true; run(); };
+  toastTimer = setTimeout(() => { t.hidden = true; }, 8000);
+}
+document.addEventListener('mousedown', (e) => { if (menuOn && !e.target.closest('#menu, [data-more]')) closeMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOn) { const b = menuOn.btn; closeMenu(); b.focus(); } });
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
+$('#side .scroll').addEventListener('scroll', closeMenu);
 // ---- the header, and the lesson's question with its steps: said in full, so the learner always knows what all of this is for
 function header() {
   const c = info.course, parts = info.map?.parts || [], q = info.map?.question;
@@ -545,7 +662,7 @@ $('#chapters').onclick = (e) => { const c = e.target.closest('button.chap'); if 
 // The keys of a video player. Space and the arrows are not text, so they work while the question box is empty; the
 // letters J, K and L only when nothing is being typed into (a question may begin with any of them).
 document.addEventListener('keydown', (e) => {
-  if (view !== 'chat' || $('#player').hidden || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || document.querySelector('dialog[open]')) return;
+  if (view !== 'chat' || $('#player').hidden || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || menuOn || document.querySelector('dialog[open]')) return;
   const el = document.activeElement, field = !!el && (/^(TEXTAREA|INPUT|SELECT)$/.test(el.tagName) || el.isContentEditable);
   if (field && (el !== input || input.value)) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, letter = (c) => !field && k === c;
@@ -635,7 +752,7 @@ async function coursePage(id) {
          <div class="dropzone" id="cDrop">Drop slides, tutorials and homework here, or <a id="cBrowse">choose files</a>.</div>
          <input type="file" id="cPickFiles" multiple hidden>
          ${c.files.map((f) => `<div class="frow">${ic(kind(f))}<span><span class="n">${esc(f.name)}</span><small>${f.pages ? f.pages + ' pages' + (f.about ? ' · ' : '') : ''}${esc(f.about || '')}</small></span><button class="ib" data-rm="${esc(f.name)}" title="Take it out of the course">${ic('x')}</button></div>`).join('')}</div>
-       <div class="sec"><h3>chats</h3>${c.chats.map((s) => row(`data-id="${esc(s.id)}"`, 'message-square', s.title, `${s.turns} answer${s.turns === 1 ? '' : 's'} · ${ago(s.updated)}`)).join('') || '<div class="none" style="padding:0">None yet.</div>'}</div>
+       <div class="sec"><h3>chats</h3>${c.chats.map((s) => chatRow(s, 'message-square', `${s.turns} answer${s.turns === 1 ? '' : 's'} · ${ago(s.updated)}`)).join('') || '<div class="none" style="padding:0">None yet.</div>'}</div>
      </div></div>`;
   $('#cBack').onclick = () => show('chat');
   $('#cChat').onclick = async () => { await post('/api/new', { course: id }); show('chat'); load(); input.focus(); };
@@ -657,8 +774,9 @@ async function coursePage(id) {
   drop.ondragleave = () => drop.classList.remove('drop');
   drop.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('drop'); up([...(e.dataTransfer?.files || [])]); };
   $('#coursePage').onclick = async (e) => {
-    const rm = e.target.closest('[data-rm]')?.dataset.rm, open = e.target.closest('[data-id]');
-    if (rm && confirm(`Take "${rm}" out of this course? (It is kept in the course's folder, under files/.removed.)`)) { await post(`/api/courses/${id}/remove`, { name: rm }); coursePage(id); }
+    const rm = e.target.closest('[data-rm]')?.dataset.rm, open = e.target.closest('[data-id]'), more = e.target.closest('[data-more]');
+    if (more) openMenu(more);
+    else if (rm && confirm(`Take "${rm}" out of this course? (It is kept in the course's folder, under files/.removed.)`)) { await post(`/api/courses/${id}/remove`, { name: rm }); coursePage(id); }
     else if (open) { await post('/api/open', { id: open.dataset.id }); show('chat'); load(); }
   };
 }
@@ -816,8 +934,11 @@ $('#newCourse').onclick = async () => {
   await refresh(); coursePage(c.id);
 };
 $('#side').onclick = async (e) => {
-  const c = e.target.closest('[data-course]'), s = e.target.closest('[data-id]');
-  if (s) { if (s.dataset.id !== current || view !== 'chat') { await post('/api/open', { id: s.dataset.id }); show('chat'); load(); } }
+  const c = e.target.closest('[data-course]'), s = e.target.closest('[data-id]'), more = e.target.closest('[data-more]'), back = e.target.closest('[data-back]');
+  if (more) openMenu(more);
+  else if (back) { await post('/api/chat', { id: back.dataset.back, do: 'restore' }); refresh(); }
+  else if (e.target.closest('#trashRow')) { trashOpen = !trashOpen; sidebar(); }
+  else if (s) { if (s.dataset.id !== current || view !== 'chat') { await post('/api/open', { id: s.dataset.id }); show('chat'); load(); } }
   else if (c) coursePage(c.dataset.course);
 };
 $('#where').onclick = (e) => { const c = e.target.closest('[data-course]'); if (c) coursePage(c.dataset.course); };
