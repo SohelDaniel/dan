@@ -9,8 +9,13 @@
 export const sayCount = (text) => text.split('\n').filter((l) => /^\s*say[: ]/i.test(l)).length;
 // the short name a part's `scene` line carries ("" when it has none)
 export const partName = (text) => (/^\s*scene\s+"([^"]*)"/im.exec(text) || [])[1] || '';
-// every part made so far, from each answer's scene: turn counts from 1
-export const lessonParts = (turns) => turns.map((t, i) => ({ turn: i + 1, name: partName(t), says: sayCount(t) }));
+// a spoken line's words, as the learner hears them: its quotes, cue marks (|cue|) and pointers ([id] glued to a
+// word) are the stage's business
+export const spokenText = (line) => line.trim().replace(/^say[: ]\s*/i, '').replace(/^"|"$/g, '').replace(/\|[^|\s]*\|/g, '')
+  .replace(/\[(?:[^\[\]\s]|\[[^\[\]\s]*\])*\](?=[\w{(])/g, '');
+// every part made so far, from each answer's scene: turn counts from 1. lines: what each spoken line says
+export const lessonParts = (turns) => turns.map((t, i) => ({ turn: i + 1, name: partName(t), says: sayCount(t),
+  lines: t.split('\n').filter((l) => /^\s*say[: ]/i.test(l)).map(spokenText) }));
 
 // The engine is at spoken line `at` (from 0; -1 before its first) of the parts on the stage: which part, which
 // line of it. null when no part is on the stage (a chat just opened shows the lesson as it was left).

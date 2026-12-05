@@ -34,7 +34,7 @@ import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
-import { lessonParts, placeOf, lineOn, press } from './player.mjs';
+import { lessonParts, placeOf, lineOn, press, spokenText } from './player.mjs';
 import * as usage from './usage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -499,9 +499,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (times.stage === null) { times.stage = S.turnAt(); broadcast({ t: 'drawing' }); }
     const chunk = lines.join('\n') + '\n';
     fs.appendFileSync(file('turn.dan'), chunk); // the record is what was actually shown
-    // the transcript keeps the words: cue marks and pointers ([id] glued to a word) are the stage's business
-    for (const l of lines) if (l.trim().startsWith('Say:')) msg.spoken.push(l.trim().slice(4).trim().replace(/^"|"$/g, '').replace(/\|[^|\s]*\|/g, '')
-      .replace(/\[(?:[^\[\]\s]|\[[^\[\]\s]*\])*\](?=[\w{(])/g, ''));
+    for (const l of lines) if (l.trim().startsWith('Say:')) msg.spoken.push(spokenText(l)); // the transcript keeps the words
     appendStage(chunk);
   };
   // a sentence's audio starts as soon as it is written; its beat follows when complete (beats.mjs)

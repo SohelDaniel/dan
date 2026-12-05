@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { sayCount, partName, lessonParts, placeOf, lineOn, press } from '../chat/player.mjs';
+import { sayCount, partName, lessonParts, placeOf, lineOn, press, spokenText } from '../chat/player.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 let failed = 0;
@@ -16,7 +16,12 @@ const two = 'mark b dot v=1\nsay: "A follow-up, with no scene line."\n';
 const three = 'scene "Where it bends"\nSay: "One."\nSay: "Two."\n  Say: "Three."\nwith Say: "not a line of its own"\n';
 const parts = lessonParts([one, two, three]);
 
-check('a part is an answer: its name is its scene\'s, its length its spoken lines', same(parts, [{ turn: 1, name: 'The rule', says: 2 }, { turn: 2, name: '', says: 1 }, { turn: 3, name: 'Where it bends', says: 3 }]), parts);
+check('a part is an answer: its name is its scene\'s, its length its spoken lines',
+  same(parts.map(({ turn, name, says }) => ({ turn, name, says })), [{ turn: 1, name: 'The rule', says: 2 }, { turn: 2, name: '', says: 1 }, { turn: 3, name: 'Where it bends', says: 3 }]), parts);
+check('each spoken line is kept as its words: no quotes, no cue marks', same(parts[0].lines, ['First.', 'Then  it moves.']) && same(parts[1].lines, ['A follow-up, with no scene line.']) && parts[2].lines.length === 3 && parts[2].lines[2] === 'Three.', parts.map((x) => x.lines));
+check('and no pointers, at a thing, a cell of a grid or a part of a formula',
+  spokenText('Say: "Take [p[0]]one and [M[1][0]]two, so [rules[win]]six wins, and [game]five games."') === 'Take one and two, so six wins, and five games.',
+  spokenText('Say: "Take [p[0]]one and [M[1][0]]two, so [rules[win]]six wins, and [game]five games."'));
 check('a line that only mentions Say is not one', sayCount('mark a card label="Say: no"\n# Say: no\nsaying nothing\n') === 0);
 check('a scene with no name has none', partName('scene\nSay: "x"\n') === '');
 
@@ -68,6 +73,8 @@ check('a press that is none is nothing', same(press('rewind', at(3, 1)), {}));
   check('the page has back, play or pause, forward and a timeline', ['back', 'play', 'pause', 'forward', 'to'].every((w) => pressed.includes(w)), pressed);
   check('and every press it sends is one the player knows', pressed.length > 0 && pressed.every((w) => Object.keys(press(w, at(3, 1), { turn: 1, say: 0 })).length > 0), pressed);
   check('the server has the route, and tells the page where the lesson is', server.includes("url.pathname === '/api/player'") && server.includes("t: 'place'"));
+  check('over the timeline the bar says the part and the sentence, and no tick is left to a browser tooltip',
+    page.includes('id="peek"') && /onmousemove/.test(page) && !/class="tick[^>]*title=/.test(page));
   check('no icon in the header is without its word', !/<button class="ib" id="(video|save|talkBtn)"/.test(page));
 }
 

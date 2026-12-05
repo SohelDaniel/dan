@@ -88,7 +88,14 @@
   #player { flex: none; align-self: center; box-sizing: border-box; max-width: 100%; padding: 8px 0 0; /* as wide as the stage: fit() */ }
   body.web #player { align-self: stretch; padding: 8px 16px 0; }
   /* the parts' names keep to one line and shorten to fit (the one playing last of all): the bar's height never changes */
+  #player .top { position: relative; }
   #player .chapters { display: flex; gap: 6px; align-items: center; padding: 0 2px 6px; overflow: hidden; }
+  /* over the timeline, the same row says what is under the pointer; it takes the chapters' place, so the bar keeps its height */
+  #player .peek { position: absolute; inset: 0 0 6px 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: var(--fg); white-space: nowrap; }
+  #player .peek b { color: var(--accent); font-weight: 600; } #player .peek .nm { flex: none; }
+  #player .peek .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
+  #player .peek .n { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #player .top.peeking .chapters { visibility: hidden; }
   .chap { flex: 0 1 auto; min-width: 26px; display: block; height: 22px; line-height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chap b { font-weight: 600; color: var(--muted); }
   button.chap:hover { background: var(--raised); color: var(--fg); }
@@ -227,7 +234,7 @@
   <div id="show">
   <section id="stageWrap"><div id="canvas"></div></section>
   <div id="player" hidden>
-    <div class="chapters" id="chapters"></div>
+    <div class="top"><div class="chapters" id="chapters"></div><div class="peek" id="peek" hidden></div></div>
     <div class="bar">
       <button type="button" class="ib" id="pBack" title="Back a sentence (←)"><i data-ic="skip-back"></i></button>
       <button type="button" class="ib" id="pPlay"></button>
@@ -485,7 +492,8 @@ function playerBar() {
     `<button type="button" class="chap${here && x.turn === here.turn ? ' now' : ''}" data-turn="${x.turn}" title="Play this part from its start"><b>${i + 1}</b>${x.name ? ' ' + esc(x.name) : ''}</button>`).join('') +
     todo.map((m) => `<span class="chap todo" title="Still to come: ${esc(m.text.replace(/^\d+\.\s*/, ''))}">${ic('circle')}</span>`).join('');
   $('#timeline').innerHTML = parts.map((x, i) => `<span class="seg" style="flex:${x.says}">` + Array.from({ length: x.says }, (_, s) =>
-    `<i class="tick${now(x, s) ? ' now' : said(x, s) ? ' done' : ''}" data-turn="${x.turn}" data-say="${s}" title="${esc(x.name || 'Part ' + (i + 1))} · sentence ${s + 1} of ${x.says}"></i>`).join('') + '</span>').join('');
+    `<i class="tick${now(x, s) ? ' now' : said(x, s) ? ' done' : ''}" data-turn="${x.turn}" data-say="${s}"></i>`).join('') + '</span>').join('');
+  peek(); // the bar was drawn again under the pointer: its label stays
   const part = here && parts.find((x) => x.turn === here.turn);
   $('#pCount').textContent = part && !ended ? `${Math.max(1, here.say + 1)} / ${part.says}` : '';
   const more = here && here.turn < parts[parts.length - 1].turn;
@@ -497,6 +505,23 @@ $('#pPlay').onclick = () => ($('#pPlay').dataset.press === 'pause' ? press('paus
 $('#pBack').onclick = () => press('back');
 $('#pFwd').onclick = () => press('forward');
 $('#timeline').onclick = (e) => { const t = e.target.closest('.tick'); if (t) press('to', { turn: +t.dataset.turn, say: +t.dataset.say }); };
+// Over the timeline, the row above it says what is under the pointer: the part, and the sentence itself. (The page
+// cannot draw over the stage, so the label is in the bar.)
+let peeked = null;
+function peek(at = peeked) {
+  peeked = at;
+  const parts = (info.player?.parts || []).filter((x) => x.says), i = at ? parts.findIndex((x) => x.turn === at.turn) : -1;
+  $('#peek').hidden = i < 0;
+  $('#peek').parentNode.classList.toggle('peeking', i >= 0);
+  if (i < 0) return;
+  const x = parts[i];
+  $('#peek').innerHTML = `<span class="nm">${x.name ? `<b>${i + 1}</b> ${esc(x.name)}` : `<b>Part ${i + 1}</b>`}</span><span class="q">${esc(x.lines?.[at.say] || '')}</span><span class="n">${at.say + 1} / ${x.says}</span>`;
+}
+$('#timeline').onmousemove = (e) => {
+  const t = e.target.closest('.tick'), at = t ? { turn: +t.dataset.turn, say: +t.dataset.say } : null;
+  if (at?.turn !== peeked?.turn || at?.say !== peeked?.say) peek(at);
+};
+$('#timeline').onmouseleave = () => peek(null);
 $('#chapters').onclick = (e) => { const c = e.target.closest('button.chap'); if (c) press('to', { turn: +c.dataset.turn, say: 0 }); };
 // The keys of a video player. Space and the arrows are not text, so they work while the question box is empty; the
 // letters J, K and L only when nothing is being typed into (a question may begin with any of them).
