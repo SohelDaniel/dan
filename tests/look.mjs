@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import * as look from '../chat/theme.mjs';
+import { choices } from '../chat/settings.mjs';
 
 const here = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const tutor = path.join(here, 'tutor');
@@ -58,9 +59,19 @@ const folio = look.pageTheme({ look: 'folio', scheme: 'night', tutor, root: none
 check('and a look of the tutor\'s in the system\'s font', folio.look === 'folio' && folio.bg === '#1C1915' && folio.font === '' && folio.looks.length === 3, folio);
 
 // the page and the server
+// ---- which version is worn: the one picked in Settings, or the Mac's (the user, 2026-12-05, on a Mac in its dark
+// appearance: "I'm unable to choose the Folio light")
+check('a look is worn as the Mac is until Settings says otherwise', look.schemeOf('mac', 'day') === 'day' && look.schemeOf('mac', 'night') === 'night' && look.schemeOf(undefined, undefined) === 'night');
+check('picked in Settings, light is light and dark is dark whatever the Mac is in', look.schemeOf('day', 'night') === 'day' && look.schemeOf('night', 'day') === 'night');
+check('a choice that means nothing is the Mac\'s', look.modeOf('noon') === 'mac' && look.modeOf('day') === 'day' && look.MODES.join() === 'mac,day,night');
+check('Settings may change it, and only to one of the three', choices({ mode: 'day' }).mode === 'day' && !('mode' in choices({ mode: 'noon' })) && !('mode' in choices({})));
+const light = look.pageTheme({ look: 'folio', scheme: look.schemeOf('day', 'night'), mode: 'day', tutor, root: none });
+check('Folio picked light on a dark Mac is paper, and the page is told what is picked', look.luminance(light.bg) > 0.4 && light.mode === 'day' && light.scheme === 'day', light);
+
 const page = fs.readFileSync(path.join(here, 'chat', 'index.html'), 'utf8'), server = fs.readFileSync(path.join(here, 'chat', 'server.mjs'), 'utf8');
 check('the page says which version the Mac is in, and asks again when that changes', page.includes("'/api/theme?scheme='") && page.includes("darkMac.addEventListener('change', wear)"));
-check('the server tells a stage its look when it starts one, and when the look changes', server.includes("'--theme', stageSpec(look, scheme)") && (server.match(/stageSend\('#!theme '/g) || []).length === 2);
+check('Settings has the choice, and the server takes it', page.includes('<select id="mode">') && page.includes("post('/api/look', { mode: e.target.value })") && server.includes('wear({ look: b.look, mode: b.mode })'));
+check('the server tells a stage its look when it starts one, and when the look changes', server.includes("'--theme', stageSpec(look, scheme())") && (server.match(/stageSend\('#!theme '/g) || []).length === 2);
 
 fs.rmSync(scratch, { recursive: true, force: true });
 console.log(failed ? `${failed} FAILED` : 'look: all ok');

@@ -22,18 +22,18 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { systemFromArgs } from './system-prompt.mjs';
 import { runPython, substitute, blockHeader } from './compute.mjs';
 import { beats } from './beats.mjs';
 import * as courses from './courses.mjs';
-import { pageTheme, stageSpec, lookOf } from './theme.mjs';
+import { pageTheme, stageSpec, lookOf, modeOf, schemeOf } from './theme.mjs';
 import { cutAt, askText, writeAside, asidePress, asideNote } from './aside.mjs';
 import { cardOf, cardLesson, cardAsk, cardNote, backNote } from './cards.mjs';
 import { GO_ON, METER_HIGH, nextWanted, aheadNote, fits, playedNote, guard } from './ahead.mjs';
 import { turnsOf, lessonOf, page as lessonsPage } from './lessons.mjs';
+import { covers } from './covers.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
@@ -61,9 +61,10 @@ const APP = argv.includes('--app'); // started by the app (tutor --app): its win
 let voice = flag('--voice', saved.voice || process.env.TUTOR_VOICE || ''); // an Inworld voice id; empty: the engine's default
 let speed = Number(flag('--speed', saved.speed || 0.95)); // the engine takes 0.5 .. 1.5; a new install starts at the author's pace
 const { model: defaultModel, effort: defaultEffort } = modelOf(saved, flag); // one tutor, not a choice in Settings
-// The look (chat/theme.mjs): which one, chosen in Settings, and its day or night version, which follows the Mac's
-// appearance as the page last reported it.
-let look = lookOf(saved.look), scheme = saved.scheme === 'day' ? 'day' : 'night';
+// The look (chat/theme.mjs): which one, and which of its two versions: the one chosen in Settings, or the Mac's
+// (mac: its appearance as the page last reported it, kept as `scheme` in the file).
+let look = lookOf(saved.look), mode = modeOf(saved.mode), mac = saved.scheme === 'day' ? 'day' : 'night';
+const scheme = () => schemeOf(mode, mac);
 // A choice made in Settings takes effect and is kept at once (chat/settings.mjs).
 function choose(b) {
   const c = choices(b);
@@ -71,12 +72,13 @@ function choose(b) {
   if ('voice' in c) voice = c.voice;
   if (c.speed) speed = c.speed;
   if (c.look) look = lookOf(c.look);
-  if (c.scheme) scheme = c.scheme;
-  writeSettings(SETTINGS, { voice, speed, mute: voiceOff, look, scheme, ...(saved.developer ? { developer: saved.developer } : {}) });
+  if (c.mode) mode = c.mode;
+  if (c.scheme) mac = c.scheme;
+  writeSettings(SETTINGS, { voice, speed, mute: voiceOff, look, mode, scheme: mac, ...(saved.developer ? { developer: saved.developer } : {}) });
 }
 // what a stage (the lesson's, a video's) is told about the voice and the look
 const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
-const stageArgs = () => [...voiceArgs(), '--theme', stageSpec(look, scheme)];
+const stageArgs = () => [...voiceArgs(), '--theme', stageSpec(look, scheme())];
 
 if (!fs.existsSync(TUTOR)) { console.error(`no ${TUTOR}: run make first`); process.exit(1); }
 if (process.env.ANTHROPIC_API_KEY)
@@ -217,15 +219,15 @@ function attachStage() {
   stage.stderr.on('error', () => {});
   wireStage();
   stageSend(voiceLine());
-  stageSend('#!theme ' + stageSpec(look, scheme));
+  stageSend('#!theme ' + stageSpec(look, scheme()));
 }
 // A look or its version changed: it is kept, and the stage wears it from its next frame (nothing is restarted).
 // The desktop's look is written afresh each time it is asked for, so a change of the desktop's theme arrives too.
 let worn = '';
 function wear(b) {
   const c = choices(b);
-  if ((c.look && lookOf(c.look) !== look) || (c.scheme && c.scheme !== scheme)) choose(c);
-  const spec = stageSpec(look, scheme), now = path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : spec; // a file: the desktop's look, by what it says
+  if ((c.look && lookOf(c.look) !== look) || (c.mode && c.mode !== mode) || (c.scheme && c.scheme !== mac)) choose(c);
+  const spec = stageSpec(look, scheme()), now = path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : spec; // a file: the desktop's look, by what it says
   if (now !== worn && stageAlive()) { worn = now; stageSend('#!theme ' + spec); }
 }
 function spawnStage() {
@@ -923,26 +925,16 @@ const cameFrom = () => {
 
 // ------------------------------------------------------------ the Lessons page (chat/lessons.mjs)
 const lessons = () => lessonsPage(listSessions().flatMap((c) => lessonOf(SESSIONS, c) || []), courses.listCourses());
-// A lesson's cover: the stage at the end of one of its parts (the last, when none is named), drawn by the engine
-// in the look the learner wears. A picture is kept under what it is a picture of (the script and the look), so a
-// lesson that has grown, or a change of look, draws another. One is drawn at a time. null: no such part, or no
-// picture could be drawn (the display is asleep).
-const COVERS = path.join(ROOT, '.tutor_cache', 'covers');
-let drawing = Promise.resolve();
-function cover(id, turn) {
+// A lesson's cover: the stage at the end of one of its parts (the last, when none is named), in the look the
+// learner wears: its file, or null while it is not drawn (chat/covers.mjs draws it and the page is told), or when
+// there is no such part.
+const pictures = covers({ dir: path.join(ROOT, '.tutor_cache', 'covers'), tutor: TUTOR, cwd: ROOT, drawn: (tag) => broadcast({ t: 'cover', ...tag }) });
+function cover(id, turn = 0) {
   const turns = chats.readMeta(SESSIONS, id) ? turnsOf(path.join(SESSIONS, id)) : [];
   if (!turns.length) return null;
-  const text = turns.slice(0, Math.min(Math.max(1, turn || turns.length), turns.length)).join('\n'), spec = stageSpec(look, scheme);
-  const key = crypto.createHash('sha1').update([spec, path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : '', text].join('\n')).digest('hex').slice(0, 16);
-  const png = path.join(COVERS, key + '_end.png'), drawn = () => (fs.existsSync(png) ? png : null);
-  return drawn() || (drawing = drawing.then(() => drawn() || new Promise((resolve) => {
-    fs.mkdirSync(COVERS, { recursive: true });
-    const script = path.join(COVERS, key + '.dan');
-    fs.writeFileSync(script, text);
-    spawn(TUTOR, [script, '--snapshot', path.join(COVERS, key), '--cover', '--mute', '--theme', spec], { cwd: ROOT, stdio: 'ignore' })
-      .on('error', () => resolve(null))
-      .on('close', () => { fs.rmSync(script, { force: true }); resolve(drawn()); });
-  })));
+  const spec = stageSpec(look, scheme());
+  return pictures.ask({ text: turns.slice(0, Math.min(turn || turns.length, turns.length)).join('\n'), spec,
+    theme: path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : '', tag: { chat: id, turn } });
 }
 
 // the maps as the page shows them: this chat's lesson, and its course
@@ -980,14 +972,14 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/api/theme') { // the page asks what to wear, and says whether the Mac is in its dark appearance
     wear({ scheme: url.searchParams.get('scheme') });
-    return json(res, pageTheme({ look, scheme, tutor: TUTOR }));
+    return json(res, pageTheme({ look, scheme: scheme(), mode, tutor: TUTOR }));
   }
   const cm = /^\/api\/courses\/([a-z0-9-]+)(?:\/(\w+))?$/.exec(url.pathname);
   if (req.method === 'GET' && cm && !cm[2]) { const v = courseView(cm[1]); return v ? json(res, v) : json(res, { error: 'no such course' }, 404); }
   if (req.method === 'GET' && url.pathname === '/api/lessons') return json(res, lessons());
   if (req.method === 'GET' && url.pathname === '/api/cover') {
-    const png = await cover(url.searchParams.get('chat') || '', Number(url.searchParams.get('turn')) || 0);
-    if (!png) return json(res, { error: 'no picture' }, 404);
+    const png = cover(url.searchParams.get('chat') || '', Math.max(0, Number(url.searchParams.get('turn')) || 0));
+    if (!png) return json(res, { error: 'not drawn yet' }, 202); // answered at once: the page hears `t: 'cover'` when it is there
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-cache' });
     return res.end(fs.readFileSync(png));
   }
@@ -1048,7 +1040,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
   if (url.pathname === '/api/chat') { const r = chatMenu(b); return json(res, { ...r, session: S.id }, r.error ? 409 : 200); }
-  if (url.pathname === '/api/look') { wear({ look: b.look }); return json(res, pageTheme({ look, scheme, tutor: TUTOR })); } // a look picked in Settings
+  if (url.pathname === '/api/look') { wear({ look: b.look, mode: b.mode }); return json(res, pageTheme({ look, scheme: scheme(), mode, tutor: TUTOR })); } // a look, or its light or dark version, picked in Settings
   if (url.pathname === '/api/voice') { // on/off, which voice, how fast: the stage restarts on the current scene
     choose({ on: b.on, voice: b.voice, speed: b.speed });
     fs.writeFileSync(file('live.dan'), read('state.dan'));

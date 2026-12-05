@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as chats from '../chat/chats.mjs';
 import { turnsOf, lessonOf, page } from '../chat/lessons.mjs';
+import { covers } from '../chat/covers.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lessons-test-'));
@@ -73,9 +74,33 @@ try {
   console.log(`skip a cover drawn by the engine (no window to draw in: ${e.status ?? e.code})`);
 }
 
+// ---- nobody waits for a cover (chat/covers.mjs): asked for one that is not drawn, the answer is there at once and
+// the picture is drawn behind it. An engine that takes its time stands in for the real one.
+{
+  const dir = path.join(root, 'covers'), slow = path.join(root, 'slow-engine'), told = [];
+  // tutor F --snapshot OUT …: half a second, then OUT_end.png; a script that says "never" does not end
+  fs.writeFileSync(slow, '#!/bin/sh\nif grep -q never "$1"; then sleep 30; fi\nsleep 0.5\nprintf picture > "$3_end.png"\n', { mode: 0o755 });
+  const { ask } = covers({ dir, tutor: slow, cwd: root, drawn: (tag) => told.push(tag), limit: 1500 });
+  const t0 = Date.now(), first = ask({ text: 'title "a"', spec: 'folio:night', tag: { chat: 'a', turn: 0 } });
+  check('a cover that is not drawn is answered at once, with no picture', first === null && Date.now() - t0 < 200, [first, Date.now() - t0]);
+  ask({ text: 'title "a"', spec: 'folio:night', tag: { chat: 'a', turn: 1 } }); // the same picture, asked for from another place
+  const stuck = ask({ text: 'never', spec: 'folio:night', tag: { chat: 'stuck', turn: 0 } });
+  const after = ask({ text: 'title "b"', spec: 'folio:night', tag: { chat: 'b', turn: 0 } });
+  await new Promise((r) => setTimeout(r, 1200));
+  check('it is drawn behind the answer, once, and everyone who asked is told', JSON.stringify(told) === JSON.stringify([{ chat: 'a', turn: 0 }, { chat: 'a', turn: 1 }]), told);
+  const again = ask({ text: 'title "a"', spec: 'folio:night', tag: { chat: 'a', turn: 0 } });
+  check('asked again, the picture is there', again && fs.readFileSync(again, 'utf8') === 'picture', again);
+  check('another look is another picture', ask({ text: 'title "a"', spec: 'folio:day', tag: { chat: 'a', turn: 0 } }) === null);
+  await new Promise((r) => setTimeout(r, 3200));
+  check('an engine that does not end is given up, and the next cover is still drawn', stuck === null && after === null && told.some((t) => t.chat === 'b') && !told.some((t) => t.chat === 'stuck'), told);
+  check('and the scripts written for the engine are gone', fs.readdirSync(dir).every((f) => f.endsWith('.png')), fs.readdirSync(dir));
+}
+
 // ---- the page and the server have it
 const web = fs.readFileSync(path.join(HERE, 'chat', 'index.html'), 'utf8'), server = fs.readFileSync(path.join(HERE, 'chat', 'server.mjs'), 'utf8');
-check('the server lists the lessons and draws their covers', /url\.pathname === '\/api\/lessons'/.test(server) && /url\.pathname === '\/api\/cover'/.test(server) && server.includes("'--cover'"));
+check('the server lists the lessons and has their covers drawn', /url\.pathname === '\/api\/lessons'/.test(server) && /url\.pathname === '\/api\/cover'/.test(server) && server.includes('pictures.ask('));
+check('a request for a cover never waits for the drawing, and the page fills the picture in when told',
+  !/await cover\(/.test(server) && server.includes("broadcast({ t: 'cover', ...tag })") && web.includes("if (e.t === 'cover') return coverDrawn(e);"));
 const code = web.slice(web.indexOf('// ---- the Lessons page'), web.indexOf("// ---- a course's page"));
 check('the page has the Lessons page: covers from the engine, a lesson opened as a chat, never a video',
   web.includes('id="lessonsRow"') && code.includes("get('/api/lessons')") && code.includes('/api/cover?chat=') && code.includes("post('/api/open', { id })") && !/mp4|video/i.test(code));

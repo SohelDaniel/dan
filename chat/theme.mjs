@@ -1,8 +1,8 @@
 // The look: one theme for the page and the stage. A look is a file in themes/ (a ground, an ink, an accent, the
 // ten colours a script may name; a [day] and a [night] version) and the engine is its only reader: the page's
 // colours are worked out here from what the engine says the theme is (`tutor --theme SPEC --print-theme`).
-// Which version is worn follows the Mac's appearance, which the page reports. The learner picks a look by name
-// (Settings); nobody picks colours.
+// Which version is worn is the learner's to say too (Settings: light, dark, or as the Mac is, whose appearance
+// the page reports). The learner picks a look by name; nobody picks colours.
 // "My desktop" is one more look, offered when the desktop has a theme of its own (a `~/.config/desktop-rice`
 // folder: the name of the theme in `current`, its palette in `themes/<name>.theme` as KEY="#rrggbb" lines, the
 // font in `rice.conf`): the page wears the desktop's colours and font, and the stage its ground, ink and accent
@@ -17,6 +17,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RICE = path.join(os.homedir(), '.config', 'desktop-rice');
 export const LOOKS = [{ id: 'folio', name: 'Folio' }, { id: 'instrument', name: 'Instrument' }, { id: 'slate', name: 'Slate' }];
 export const FIRST = 'folio'; // what a new install wears
+// Which of a look's two versions is worn: the Mac's (day while it is in its light appearance, night in its dark
+// one), or the one picked in Settings whatever the Mac is in.
+export const MODES = ['mac', 'day', 'night'];
+export const modeOf = (m) => (MODES.includes(m) ? m : 'mac');
+export const schemeOf = (mode, mac) => (modeOf(mode) === 'mac' ? (mac === 'day' ? 'day' : 'night') : mode);
 
 // KEY="value" lines, as a shell would read them (comments and anything else are skipped)
 export function shellVars(text) {
@@ -103,10 +108,11 @@ export function engineTheme(tutor, spec) {
   return t;
 }
 
-// The page's theme for a look and a version: its colours, its font, and which looks there are to pick from.
-export function pageTheme({ look, scheme, tutor, root = RICE }) {
-  const id = lookOf(look, root), all = looks(root);
-  if (id === 'desktop') return { look: id, looks: all, ...desktopTheme(root) };
+// The page's theme for a look and a version: its colours, its font, which looks there are to pick from, and what
+// is picked (mode: the version as Settings has it; scheme: the one that makes it).
+export function pageTheme({ look, scheme, mode, tutor, root = RICE }) {
+  const id = lookOf(look, root), picked = { look: id, looks: looks(root), mode: modeOf(mode), scheme };
+  if (id === 'desktop') return { ...picked, ...desktopTheme(root) };
   const t = engineTheme(tutor, stageSpec(id, scheme));
-  return { look: id, looks: all, name: id, font: '', ...(t ? pageColours(t) : {}) };
+  return { ...picked, name: id, font: '', ...(t ? pageColours(t) : {}) };
 }

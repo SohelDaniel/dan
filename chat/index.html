@@ -233,6 +233,7 @@
   .lesson { min-width: 0; }
   .cover { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--raised); border: 1px solid var(--line); position: relative; }
   .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover img.none { visibility: hidden; } /* not drawn yet: it keeps its place, so it is still asked for when it comes into view */
   .cover:hover { border-color: var(--muted); }
   .cover .left { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--dark); font-size: 11.5px; font-weight: 600; }
   .lesson .name { margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -369,6 +370,7 @@
   <h2>Settings</h2>
   <div id="setup"></div>
   <label>Look <select id="look"></select></label>
+  <label>Light or dark <select id="mode"><option value="mac">As the Mac is</option><option value="day">Light</option><option value="night">Dark</option></select></label>
   <label>Voice <input type="checkbox" id="voice"></label>
   <label>Which voice <select id="voiceId"></select></label>
   <label>Speed <select id="speed"><option value="0.85">slower</option><option value="0.95">a little slower</option><option value="1">normal</option><option value="1.1">a bit faster</option><option value="1.25">faster</option></select></label>
@@ -426,8 +428,9 @@ function day(ts) {
   return d <= 0 ? 'today' : d <= 1 ? 'yesterday' : d <= 7 ? 'this week' : d <= 30 ? 'this month' : 'earlier';
 }
 
-// ---- the look: the theme the stage wears too, in its day or night version as the Mac is. Asked again when the
-// Mac's appearance changes and whenever the window comes forward (the desktop's own theme may have changed).
+// ---- the look: the theme the stage wears too, in its light or dark version: the one picked in Settings, or the
+// Mac's own. Asked again when the Mac's appearance changes and whenever the window comes forward (the desktop's
+// own theme may have changed).
 const darkMac = matchMedia('(prefers-color-scheme: dark)');
 let theme = null;
 function dress(t) {
@@ -849,7 +852,14 @@ function show(v, id) {
 // ---- the Lessons page: every lesson as a cover. What to go on with comes first, then what to come back to, then
 // a shelf for each course and each subject. A lesson is its script: a click opens it, and it plays on the stage.
 const openChat = async (id) => { await post('/api/open', { id }); show('chat'); await load(); };
-const coverOf = (id, turn, v) => `<img loading="lazy" alt="" src="/api/cover?chat=${esc(id)}${turn ? '&turn=' + turn : ''}&v=${esc(v)}.${esc(theme?.look)}.${esc(theme?.scheme)}" onerror="this.remove()">`;
+// A cover is a picture the engine draws. One that is not drawn yet is answered with no picture and drawn in the
+// background (nobody waits for it: chat/covers.mjs): the tile keeps its plain ground until the server says the
+// picture is there.
+const coverOf = (id, turn, v) => `<img loading="lazy" alt="" data-cover="${esc(id)}.${turn || 0}" src="/api/cover?chat=${esc(id)}&turn=${turn || 0}&v=${esc(v)}.${esc(theme?.look)}.${esc(theme?.scheme)}" onload="this.classList.remove('none')" onerror="this.classList.add('none')">`;
+function coverDrawn({ chat, turn }) {
+  for (const img of document.querySelectorAll('img[data-cover]'))
+    if (img.dataset.cover === `${chat}.${turn || 0}`) img.src = img.src.replace(/&drawn=\d+$/, '') + '&drawn=' + Date.now();
+}
 function lessonTile(l) {
   const sides = l.sides.slice(0, 4).map((x) => (x.id
     ? `<button class="chip" data-id="${esc(x.id)}" title="A deeper lesson on this tool">${ic('graduation-cap')}<span>${esc(x.name)}</span></button>`
@@ -966,6 +976,7 @@ const es = new EventSource('/api/events');
 let turnMeta = {};
 es.onmessage = (msg) => {
   const e = JSON.parse(msg.data);
+  if (e.t === 'cover') return coverDrawn(e);
   if (e.t === 'course') { if (view === 'course' && courseOpen === e.id) coursePage(e.id); refresh(); return; }
   if (e.t === 'opened') { if (e.session !== info.session) load(); return; } // another chat was opened from elsewhere: this page follows
   if (e.t === 'map') { info.map = e.map; info.course = e.course; header(); if (block) chip(block, 'mapped', 'map updated'); return; }
@@ -1163,7 +1174,7 @@ $('#settings').onclick = async () => {
   setupNotes(now.setup); meterNotes(now.usage);
   $('#keyIn').value = '';
   $('#look').innerHTML = (theme?.looks || []).map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
-  $('#look').value = theme?.look || '';
+  lookPicked();
   $('#setDlg').showModal();
 };
 $('#keySave').onclick = async () => {
@@ -1177,7 +1188,14 @@ $('#keySave').onclick = async () => {
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
 // every choice here is sent when it is made
-$('#look').onchange = (e) => post('/api/look', { look: e.target.value }).then(dress);
+// Settings shows the look that is worn. The desktop's look has one version: there is nothing to pick for it.
+function lookPicked() {
+  $('#look').value = theme?.look || '';
+  $('#mode').value = theme?.mode || 'mac';
+  $('#mode').disabled = theme?.look === 'desktop';
+}
+$('#look').onchange = (e) => post('/api/look', { look: e.target.value }).then(dress).then(lookPicked);
+$('#mode').onchange = (e) => post('/api/look', { mode: e.target.value }).then(dress).then(lookPicked);
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
 $('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value) });

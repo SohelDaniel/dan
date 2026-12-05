@@ -57,6 +57,7 @@ Measured (Sonnet, muted): visuals in about 2.5–5 s, voice right after.
 | `compute.mjs`, `aside.mjs` | python blocks; "Explain again" |
 | `cards.mjs`, `ahead.mjs` | a tool's card and its side lesson; the next part, made ahead |
 | `lessons.mjs` | the Lessons page: every chat with an answer, as a cover on a shelf |
+| `covers.mjs` | a lesson's cover: drawn by the engine in the background, one at a time; nobody waits for one |
 | `usage.mjs`, `usage/` | what each call to Claude took, one line a call (yours; not in git) |
 | `sessions/<id>/` | `state.txt`, `turn.txt`, `live.txt`, `turns/NNN.txt`, `lesson.txt`, transcript |
 | `library/`, `memory/` | saved scenes, learner memory |
