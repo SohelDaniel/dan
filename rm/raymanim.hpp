@@ -48,25 +48,39 @@ extern Color blue, orange, green, red, yellow, purple, teal, pink, brown, lime; 
 struct Theme {
   Color bg{22, 27, 38, 255}, fg{232, 236, 243, 255}, muted{128, 138, 156, 255}, grid{48, 56, 72, 255};
   Color band{15, 18, 26, 255}, well{14, 16, 22, 255};
-  Color accent{240, 204, 92, 255}, ui{88, 166, 255, 255}, good{106, 204, 130, 255}, bad{238, 98, 98, 255};
-  // by name, in the order of kColorNames
-  Color named[10] = {{88, 166, 255, 255}, {240, 138, 76, 255}, {106, 204, 130, 255}, {238, 98, 98, 255}, {240, 204, 92, 255},
-                     {176, 136, 245, 255}, {72, 204, 204, 255}, {238, 128, 192, 255}, {196, 150, 104, 255}, {190, 224, 90, 255}};
-  // the hues that tell kinds of thing apart, in the order they are given out (1 to 10 of them)
-  Color hues[10] = {{88, 166, 255, 255}, {240, 138, 76, 255}, {106, 204, 130, 255}, {176, 136, 245, 255}, {240, 204, 92, 255},
-                    {72, 204, 204, 255}, {238, 128, 192, 255}, {238, 98, 98, 255}, {196, 150, 104, 255}, {190, 224, 90, 255}};
+  Color accent{240, 204, 92, 255}, ui{167, 176, 252, 255}, good{114, 185, 140, 255}, bad{220, 96, 66, 255};
+  // by name, in the order of kColorNames. These are Slate's, at night (themes/slate.theme says the same, and a
+  // test holds the two equal): ten colours found to stay apart for colour-blind eyes too (tools/palette)
+  Color named[10] = {{167, 176, 252, 255}, {231, 147, 29, 255}, {114, 185, 140, 255}, {220, 96, 66, 255}, {250, 227, 80, 255},
+                     {148, 126, 253, 255}, {85, 225, 200, 255}, {212, 145, 194, 255}, {156, 125, 116, 255}, {199, 231, 165, 255}};
+  // the hues that tell kinds of thing apart, in the order they are given out (1 to 10 of them): the ten names
+  // in the order of kGiven, unless a theme says otherwise
+  Color hues[10] = {{167, 176, 252, 255}, {231, 147, 29, 255}, {85, 225, 200, 255}, {220, 96, 66, 255}, {148, 126, 253, 255},
+                    {212, 145, 194, 255}, {114, 185, 140, 255}, {199, 231, 165, 255}, {250, 227, 80, 255}, {156, 125, 116, 255}};
   int count = 10;
 };
 inline constexpr const char *kColorNames[10] = {"blue", "orange", "green", "red", "yellow", "purple", "teal", "pink", "brown", "lime"};
+// The order the names are given out in to kinds of thing, the same in every look (a kind keeps its colour's name
+// when the look changes): blue, orange, teal, red, purple, pink, green, lime, yellow, brown. Each next one is the
+// farthest from those before it over the tutor's six grounds, for colour-blind eyes too; yellow comes late
+// because it is the accent's kin on a dark ground, and brown, the quiet one, last.
+inline constexpr int kGiven[10] = {0, 1, 6, 3, 5, 7, 2, 9, 4, 8};
 void setTheme(const Theme &t);
 const Theme &theme();
 // A theme as text: "key #RRGGBB" lines (ground, ink, soft, grid, band, well, accent, ui, good, bad, a colour's
-// name), "hues" with up to ten colours, "#" comment lines, and "[day]" / "[night]" before the lines of each of a
-// look's two versions (what stands before both belongs to both). night: which version is wanted; a look with
-// one version gives that one. What a file leaves out is worked out from what it gives, never taken from Slate:
-// a colour's name it does not give is its own hue nearest to that name.
+// name), "#" comment lines, and "[day]" / "[night]" before the lines of each of a look's two versions (what
+// stands before both belongs to both). night: which version is wanted; a look with one version gives that one.
+// A look gives the ten names, which are then given out in the order of kGiven; or "hues" with up to ten colours
+// of its own, and then a name it does not give is its own hue nearest to that name. What a file leaves out is
+// worked out from what it gives, never taken from Slate.
 bool readTheme(const std::string &text, bool night, Theme &out, std::string &err);
 bool loadTheme(const std::string &spec, std::string &err); // FILE or a name in themes/, then ":day" or ":night" if wanted
+std::string themeJson();                 // the theme in place, for the page that shares it: {"ground":"#RRGGBB",…}
+// Small writing in a colour: the colour itself where it stands clear of the ground (4.5 to 1), else mixed toward
+// the ink until it does. On paper a yellow is an ochre as a line and a darker ochre as a word. Writing in the
+// ground's own colour (a number on a filled dot) is left alone. text(), textMono() and formulas go through it.
+Color legible(Color c);
+bool paperGround();                      // the ground is light: ink on paper, where a dark look is chalk on a board
 Color categorical(int i);                // the theme's hues, in order, round and round
 int categoricalCount();
 Color fade(Color c, float alpha);        // multiply alpha

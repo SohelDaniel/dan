@@ -693,7 +693,11 @@ void Engine::drawSpace() {
     pc.depth = (d0 + d1 + d2) / 3;
     Color c = t.col;
     auto lit = [&](unsigned char v) { return (unsigned char)std::min(255.f, v * shade); };
-    pc.col = fade({lit(c.r), lit(c.g), lit(c.b), 255}, t.alpha * alpha);
+    // on a dark board a face turned from the light darkens; on paper the colour is a wash, pale where the light
+    // falls and deep where it does not (the same darkening there is a black slab that hides what is drawn on it)
+    Color shaded = paperGround() ? lerpColor(c, col::bg, 0.25f + 0.55f * std::clamp((shade - 0.3f) / 0.8f, 0.f, 1.f))
+                                 : Color{lit(c.r), lit(c.g), lit(c.b), 255};
+    pc.col = fade(shaded, t.alpha * alpha);
     pieces.push_back(pc);
   };
 

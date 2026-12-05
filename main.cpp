@@ -56,7 +56,7 @@ static int usage() {
   std::fprintf(stderr,
                "usage: tutor <script.dan> [--mute] [--voice-id Tyler] [--speed 1.0] [--model inworld-tts-2]\n"
                "             [--inworld-key KEY] [--record out.mp4] [--readback] [--check] [--prepare-voice] [--font file.ttf]\n"
-               "             [--theme NAME[:day|:night]]\n"
+               "             [--theme NAME[:day|:night]] [--print-theme]\n"
                "voice: Inworld TTS; key from --inworld-key, $INWORLD_API_KEY or ./.inworld_key\n");
   return 2;
 }
@@ -75,6 +75,7 @@ static void wakeDisplay() {}
 
 int main(int argc, char **argv) {
   std::string path, record, font, key, snapshot, at = "end", layoutReport, themeSpec;
+  bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
   bool readbackOnly = false, check = false, live = false, prepareVoice = false, app = false;
@@ -104,6 +105,7 @@ int main(int argc, char **argv) {
     else if (a == "--placer" && i + 1 < argc) opt.newPlacer = std::string(argv[++i]) != "old";
     else if (a == "--font" && i + 1 < argc) font = argv[++i];
     else if (a == "--theme" && i + 1 < argc) themeSpec = argv[++i];
+    else if (a == "--print-theme") printTheme = true;
     else if (a == "--window-pos" && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &windowX, &windowY);
     else if (a == "-h" || a == "--help") return usage();
     else if (path.empty() && a[0] != '-') path = a;
@@ -114,16 +116,17 @@ int main(int argc, char **argv) {
   // no claude; the PATH of the terminal it was installed from comes along as TUTOR_PATH (seen on 2026-11-28: a PATH
   // written in the app's Info.plist reaches it only when it is opened with `open`)
   if (const char *p = std::getenv("TUTOR_PATH"); app && p && *p) setenv("PATH", p, 1);
-  if (path.empty() && !app) return usage();
-  if (!themeSpec.empty()) { // the stage in another look: a file, or a name in themes/, then :day or :night
-    std::string err;
-    if (!rm::loadTheme(themeSpec, err)) { std::fprintf(stderr, "theme: %s\n", err.c_str()); return 2; }
-  }
+  if (path.empty() && !app && !printTheme) return usage();
   // the app is started by the Dock, from nowhere: its home (the key file, the caches, the server) is given to it
   if (const char *home = std::getenv("TUTOR_HOME"); app && home && *home && chdir(home) != 0) {
     std::fprintf(stderr, "tutor: cannot open its home %s\n", home);
     return 1;
   }
+  if (!themeSpec.empty()) { // the stage in another look: a file, or a name in themes/, then :day or :night
+    std::string err;
+    if (!rm::loadTheme(themeSpec, err)) { std::fprintf(stderr, "theme: %s\n", err.c_str()); return 2; }
+  }
+  if (printTheme) { std::printf("%s\n", rm::themeJson().c_str()); return 0; } // for the page, which wears the same look
   if (const char *pl = std::getenv("TUTOR_PLACER"); pl && std::string(pl) == "old") opt.newPlacer = false;
   opt.tts.apiKey = mk::Tts::loadKey(key);
   opt.voice = !mute && !opt.tts.apiKey.empty();
@@ -377,7 +380,7 @@ int main(int argc, char **argv) {
     startServer();
   }
 
-  if (app) opt.keyHints = false; // the app's interface names the keys; the markup's dictionary line is for writing scripts
+  if (app) opt.controls = false; // the app's bar under the stage is the timeline and names the keys; the markup's dictionary line is for writing scripts
   mk::Engine eng(opt);
   if (app) { eng.loadText(""); eng.setShowDictionary(false); }
   else eng.load(path);

@@ -1,5 +1,5 @@
-// What is chosen in Settings: the voice on or off, which voice and how fast. Kept in chat/settings.json (ignored
-// by git). A choice is kept when it is made, not when the next question is sent.
+// What is chosen in Settings: the voice on or off, which voice and how fast, and the look. Kept in
+// chat/settings.json (ignored by git). A choice is kept when it is made, not when the next question is sent.
 import fs from 'node:fs';
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -22,5 +22,7 @@ export function choices(b) {
   if (typeof b?.on === 'boolean') c.mute = !b.on;
   if (typeof b?.voice === 'string') c.voice = b.voice;
   if (Number(b?.speed) >= 0.5 && Number(b?.speed) <= 1.5) c.speed = Number(b.speed);
+  if (typeof b?.look === 'string' && /^[a-z]+$/.test(b.look)) c.look = b.look; // one of the looks on offer (chat/theme.mjs)
+  if (b?.scheme === 'day' || b?.scheme === 'night') c.scheme = b.scheme; // the Mac's appearance, as the page reports it
   return c;
 }

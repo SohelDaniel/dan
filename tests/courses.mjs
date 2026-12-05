@@ -1,5 +1,5 @@
-// Courses (chat/courses.mjs) and the theme (chat/theme.mjs), without Claude: the store, the map as the interface
-// reads it, files, what a turn is given, and planning over a stub of the call.
+// Courses (chat/courses.mjs), without Claude: the store, the map as the interface reads it, files, what a turn is
+// given, and planning over a stub of the call. And Settings: what is kept, and that the page sends each choice.
 //   node tests/courses.mjs        (make test runs it)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,7 +8,6 @@ import path from 'node:path';
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'courses-test-'));
 process.env.TUTOR_COURSES = path.join(scratch, 'courses');
 const c = await import('../chat/courses.mjs');
-const { readTheme, shellVars } = await import('../chat/theme.mjs');
 
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
@@ -78,19 +77,6 @@ check('and keeps the map and what each file holds', planned.parts.length === 3 &
 let threw = false;
 try { await c.planCourse(twin.id, { asker: async () => ({ text: 'no blocks here', secs: 1 }) }); } catch { threw = true; }
 check('a reply without a map and its question fails, and leaves no map', threw && c.course(twin.id).status === 'failed' && c.readMap(twin.id) === '', c.course(twin.id));
-
-// the theme
-check('shell-style lines are read, comments skipped', JSON.stringify(shellVars('BG="#05182e"  # page\n# ACCENT="#000000"\nFONT=\'Mono\'\n')) === '{"BG":"#05182e","FONT":"Mono"}', shellVars('BG="#05182e"  # page\n'));
-const rice = path.join(scratch, 'rice');
-fs.mkdirSync(path.join(rice, 'themes'), { recursive: true });
-fs.writeFileSync(path.join(rice, 'current'), 'night\n');
-fs.writeFileSync(path.join(rice, 'themes', 'night.theme'), 'BG="#05182e"\nFG="#f6dcac"\nACCENT="#faa968"\nLINE="#2a6b78"\n');
-fs.writeFileSync(path.join(rice, 'rice.conf'), 'FONT="JetBrainsMono Nerd Font"\n');
-const t = readTheme(rice);
-check('the desktop\'s theme is worn when there is one', t.name === 'night' && t.accent === '#faa968' && t.font === 'JetBrainsMono Nerd Font' && t.raised === '#05182e', t);
-check('and the stage\'s own colours when there is none', readTheme(path.join(scratch, 'nothing')).name === 'stage');
-fs.writeFileSync(path.join(rice, 'themes', 'night.theme'), 'BG="navy"\nFG="#f6dcac"\nACCENT="#faa968"\n');
-check('a theme that is not colours is not worn', readTheme(rice).name === 'stage');
 
 // ---- a Mac without Claude Code: the call says what to do, and nothing dies (a friend's first run)
 {

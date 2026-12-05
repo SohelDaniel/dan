@@ -1,4 +1,5 @@
 #include "tex.hpp"
+#include "../rm/raymanim.hpp"
 #include "../third_party/json.hpp"
 #include <algorithm>
 #include <cmath>
@@ -303,7 +304,7 @@ void drawGlyph(const TexLayout &L, const TexGlyph &g, Vector2 origin, float pxPe
   Rectangle src{0, 0, (float)r.tex.width, (float)r.tex.height};
   Rectangle dst{origin.x + g.at.x * pxPerUnit + r.offset.x * k, origin.y + g.at.y * pxPerUnit + r.offset.y * k,
                 r.tex.width * k, r.tex.height * k};
-  DrawTexturePro(r.tex, src, dst, {0, 0}, 0, c);
+  DrawTexturePro(r.tex, src, dst, {0, 0}, 0, rm::legible(c));
 }
 
 } // namespace mk::tex

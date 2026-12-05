@@ -1,0 +1,43 @@
+# Slate: the look the tutor began with. A blue-black board, chalk-white writing, a yellow for "now" and a blue
+# for what can be pressed. Its night version is also built into the engine (rm/raymanim.hpp), for a stage started
+# with no theme: a test holds the two equal.
+# The ten colours were searched for (tools/palette/search.py) and are held apart by a test (tools/palette/check.py).
+name Slate
+
+[night]
+ground #161B26
+ink    #E8ECF3
+soft   #808A9C
+grid   #303848
+band   #0F121A
+well   #0E1016
+accent #F0CC5C
+ui     #A7B0FC
+blue   #A7B0FC
+orange #E7931D
+green  #72B98C
+red    #DC6042
+yellow #FAE350
+purple #947EFD
+teal   #55E1C8
+pink   #D491C2
+brown  #9C7D74
+lime   #C7E7A5
+
+[day]
+ground #F3F5F8
+ink    #161B26
+soft   #5A6474
+grid   #D9DEE7
+accent #B4530A
+ui     #213265
+blue   #213265
+orange #95693C
+green  #355924
+red    #8C414B
+yellow #998903
+purple #6D43C1
+teal   #028480
+pink   #E8398D
+brown  #392919
+lime   #759258

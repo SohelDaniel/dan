@@ -28,7 +28,7 @@ import { systemFromArgs } from './system-prompt.mjs';
 import { runPython, substitute, blockHeader } from './compute.mjs';
 import { beats } from './beats.mjs';
 import * as courses from './courses.mjs';
-import { readTheme } from './theme.mjs';
+import { pageTheme, stageSpec, lookOf } from './theme.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
@@ -57,16 +57,22 @@ const APP = argv.includes('--app'); // started by the app (tutor --app): its win
 let voice = flag('--voice', saved.voice || process.env.TUTOR_VOICE || ''); // an Inworld voice id; empty: the engine's default
 let speed = Number(flag('--speed', saved.speed || 0.95)); // the engine takes 0.5 .. 1.5; a new install starts at the author's pace
 const { model: defaultModel, effort: defaultEffort } = modelOf(saved, flag); // one tutor, not a choice in Settings
+// The look (chat/theme.mjs): which one, chosen in Settings, and its day or night version, which follows the Mac's
+// appearance as the page last reported it.
+let look = lookOf(saved.look), scheme = saved.scheme === 'day' ? 'day' : 'night';
 // A choice made in Settings takes effect and is kept at once (chat/settings.mjs).
 function choose(b) {
   const c = choices(b);
   if ('mute' in c) mute = voiceOff = c.mute;
   if ('voice' in c) voice = c.voice;
   if (c.speed) speed = c.speed;
-  writeSettings(SETTINGS, { voice, speed, mute: voiceOff, ...(saved.developer ? { developer: saved.developer } : {}) });
+  if (c.look) look = lookOf(c.look);
+  if (c.scheme) scheme = c.scheme;
+  writeSettings(SETTINGS, { voice, speed, mute: voiceOff, look, scheme, ...(saved.developer ? { developer: saved.developer } : {}) });
 }
-// what the stage (and a side explanation's window) is told about the voice
+// what a stage (the lesson's, a video's, a side explanation's window) is told about the voice and the look
 const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
+const stageArgs = () => [...voiceArgs(), '--theme', stageSpec(look, scheme)];
 
 if (!fs.existsSync(TUTOR)) { console.error(`no ${TUTOR}: run make first`); process.exit(1); }
 if (process.env.ANTHROPIC_API_KEY)
@@ -194,6 +200,16 @@ function attachStage() {
   stage.stderr.on('error', () => {});
   wireStage();
   stageSend(voiceLine());
+  stageSend('#!theme ' + stageSpec(look, scheme));
+}
+// A look or its version changed: it is kept, and the stage wears it from its next frame (nothing is restarted).
+// The desktop's look is written afresh each time it is asked for, so a change of the desktop's theme arrives too.
+let worn = '';
+function wear(b) {
+  const c = choices(b);
+  if ((c.look && lookOf(c.look) !== look) || (c.scheme && c.scheme !== scheme)) choose(c);
+  const spec = stageSpec(look, scheme), now = path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : spec; // a file: the desktop's look, by what it says
+  if (now !== worn && stageAlive()) { worn = now; stageSend('#!theme ' + spec); }
 }
 function spawnStage() {
   if (APP) { // one stage, already running: show the chat's text on it
@@ -201,7 +217,7 @@ function spawnStage() {
     stageSend(`#!load ${file('live.dan')}`);
     return;
   }
-  const args = [file('live.dan'), '--stdin', ...voiceArgs()];
+  const args = [file('live.dan'), '--stdin', ...stageArgs()];
   stage = spawn(TUTOR, args, { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'] }); // cwd ROOT: .inworld_key + caches
   wireStage();
 }
@@ -375,7 +391,7 @@ function stopClaude() { if (claude) { claude.onEvent = null; claude.p.kill(); cl
 
 // ------------------------------------------------------------ pause and ask (chat/explain.mjs)
 const explainer = createExplainer({ tutor: TUTOR, root: ROOT, system: SYSTEM, model: () => defaultModel, effort: () => defaultEffort,
-  env: CLEAN_ENV, voiceArgs });
+  env: CLEAN_ENV, voiceArgs: stageArgs });
 const captureWaiters = new Map(); // dir -> resolve: the stage wrote that frame and its state
 const captured = (dir) => new Promise((resolve) => {
   const done = () => { captureWaiters.delete(dir); resolve(); };
@@ -644,7 +660,7 @@ function saveVideo(text) {
   const out = path.join(VIDEOS, name);
   fs.writeFileSync(file('video.dan'), text);
   broadcast({ t: 'video', state: 'recording', name });
-  recording = spawn(TUTOR, [file('video.dan'), '--record', out, ...voiceArgs()], { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'] });
+  recording = spawn(TUTOR, [file('video.dan'), '--record', out, ...stageArgs()], { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'] });
   let err = '';
   recording.stderr.on('data', (d) => (err += d));
   recording.on('close', (code) => {
@@ -748,7 +764,10 @@ const server = http.createServer(async (req, res) => {
       busy: S.busy, speaking: speech.speaking, player: playerInfo(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
-  if (req.method === 'GET' && url.pathname === '/api/theme') return json(res, readTheme());
+  if (req.method === 'GET' && url.pathname === '/api/theme') { // the page asks what to wear, and says whether the Mac is in its dark appearance
+    wear({ scheme: url.searchParams.get('scheme') });
+    return json(res, pageTheme({ look, scheme, tutor: TUTOR }));
+  }
   const cm = /^\/api\/courses\/([a-z0-9-]+)(?:\/(\w+))?$/.exec(url.pathname);
   if (req.method === 'GET' && cm && !cm[2]) { const v = courseView(cm[1]); return v ? json(res, v) : json(res, { error: 'no such course' }, 404); }
   if (req.method === 'GET' && url.pathname === '/api/voices') return json(res, { voices: await voiceList() });
@@ -807,6 +826,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
   if (url.pathname === '/api/chat') { const r = chatMenu(b); return json(res, { ...r, session: S.id }, r.error ? 409 : 200); }
+  if (url.pathname === '/api/look') { wear({ look: b.look }); return json(res, pageTheme({ look, scheme, tutor: TUTOR })); } // a look picked in Settings
   if (url.pathname === '/api/voice') { // on/off, which voice, how fast: the stage restarts on the current scene
     choose({ on: b.on, voice: b.voice, speed: b.speed });
     fs.writeFileSync(file('live.dan'), read('state.dan'));

@@ -119,6 +119,11 @@ in the tutor and paste it into **Voice key**. It is checked, saved on your Mac o
 ignores), and the tutor speaks from its next sentence. Settings is also where you pick the voice and its speed
 (each is kept as you choose it), and where it says so if Claude Code is missing.
 
+**The look.** Settings has one more choice, **Look**: Folio, Instrument or Slate. A look is a whole theme for the
+window and the stage together, with a day and a night version that follow your Mac's appearance. Its colours are
+not yours to mix: each look's ten colours are checked to stay apart for colour-blind eyes too
+(`python3 tools/palette/check.py themes/*.theme`).
+
 **The model is not a setting.** The tutor teaches with Claude Opus and long thinking, the one it was built and
 measured on, so the Claude plan you sign in to has to include Opus.
 
@@ -180,6 +185,7 @@ The engine by itself:
 ./tutor scripts/derivative.dan --readback      # the final scene as markup
 ./tutor scripts/derivative.dan --snapshot out --at 3,8,end    # PNG frames from a hidden window
 ./tutor scripts/derivative.dan --layout-report -              # JSON: layout score every 0.5 s, the timeline
+./tutor scripts/derivative.dan --theme folio:day              # another look: a name in themes/, then :day or :night
 ./tutor live.dan --stdin                       # live mode: lines piped in continue the running scene
 ```
 
@@ -211,7 +217,8 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `rm/raymanim.*` | a small Manim-style animation library on raylib: mobjects, `Create`, `Transform`, rate functions, trackers and updaters |
 | `chat/server.mjs`, `chat/index.html` | the chat: one persistent `claude -p` per chat, fences to beats, SSE transcript, interrupts, background `--check`; the interface (courses, chats, the stage's pane, a lesson's parts) |
 | `chat/player.mjs` | the lesson's bar under the stage: the parts and their spoken lines, where the stage is among them, what each press means |
-| `chat/courses.mjs`, `chat/course-prompt.md`, `chat/theme.mjs` | courses (files, the map, planning a course from its files) and the interface's colours |
+| `chat/courses.mjs`, `chat/course-prompt.md`, `chat/chats.mjs` | courses (files, the map, planning a course from its files); the chats as folders, and what a chat's menu does to one |
+| `themes/`, `chat/theme.mjs`, `tools/palette/` | the looks: one theme file for the stage and the page, the page's colours made from the engine's reading of it, and the check that a look's colours stay apart |
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
 | `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 33 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |

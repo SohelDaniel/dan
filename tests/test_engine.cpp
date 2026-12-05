@@ -1851,8 +1851,8 @@ TEST_CASE("a theme sets every colour of the stage, and a thing's colour follows 
   CHECK(rm::categoricalCount() == 10);
   Engine e(instant());
   played(e, "mark a box cat label=\"a\"\nmark b box dog label=\"b\"\nmark c box cat label=\"c\"\n");
-  CHECK(is(e.colorFor("a"), 88, 166, 255));
-  CHECK(is(e.colorFor("b"), 240, 138, 76));
+  CHECK(is(e.colorFor("a"), 167, 176, 252)); // the first kind of thing is blue
+  CHECK(is(e.colorFor("b"), 231, 147, 29));  // the second orange
 
   rm::Theme t;
   std::string err;
@@ -1886,7 +1886,16 @@ TEST_CASE("a theme sets every colour of the stage, and a thing's colour follows 
   REQUIRE(rm::readTheme("ground #101010\nink #F0F0F0\nhues #3F86F0\n", true, t, err)); // one version: that one, whichever is asked for
   CHECK(is(t.bg, 0x10, 0x10, 0x10));
 
+  // a look that gives the ten names has them given out in one order, whatever order it wrote them in
+  REQUIRE(rm::readTheme("ground #101010\nink #F0F0F0\nlime #0A0A0A\nbrown #090909\npink #080808\nteal #070707\npurple #060606\n"
+                        "yellow #050505\nred #040404\ngreen #030303\norange #020202\nblue #010101\n", true, t, err));
+  CHECK(t.count == 10);
+  const int given[10] = {1, 2, 7, 4, 6, 8, 3, 10, 5, 9}; // blue, orange, teal, red, purple, pink, green, lime, yellow, brown
+  for (int i = 0; i < 10; i++) CHECK(is(t.hues[i], given[i], given[i], given[i]));
+  CHECK(is(t.accent, 1, 1, 1)); // left out: the first hue
+
   CHECK_FALSE(rm::readTheme("ground #101010\nink #F0F0F0\n", false, t, err)); // no hues
+  CHECK_FALSE(rm::readTheme("ground #101010\nink #F0F0F0\nblue #010101\nred #040404\n", false, t, err)); // nor all ten names
   CHECK_FALSE(rm::readTheme("ground #101010\nink #F0F0F0\nhues #3F86F0\ngrund #000000\n", false, t, err));
   CHECK(err.find("line 4") != std::string::npos); // a key spelt wrong is said, with its line
   CHECK_FALSE(rm::readTheme("ground 101010\nink #F0F0F0\nhues #3F86F0\n", false, t, err));
@@ -1896,5 +1905,5 @@ TEST_CASE("a theme sets every colour of the stage, and a thing's colour follows 
   CHECK(is(rm::col::bg, 22, 27, 38));
   CHECK(is(rm::col::accent, 240, 204, 92));
   CHECK(is(rm::col::band, 15, 18, 26));
-  CHECK(is(e.colorFor("a"), 88, 166, 255));
+  CHECK(is(e.colorFor("a"), 167, 176, 252));
 }

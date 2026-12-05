@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """How far apart a palette's colours are, for normal and colour-blind eyes, and how they stand on their ground.
 
-    python3 palette-check.py            # the palettes below
-    python3 palette-check.py '#161B26' '#58A6FF' '#F08A4C' ...   # a ground, then its colours
+    python3 tools/palette/check.py themes/*.theme     # the looks: exit 1 if one breaks the bar (make test runs this)
+    python3 tools/palette/check.py                    # the palettes below, for comparison
+    python3 tools/palette/check.py '#161B26' '#58A6FF' '#F08A4C' ...   # a ground, then its colours
 
 Worst pair = the smallest CIEDE2000 distance between any two colours. Colour-blindness is simulated at its
 fullest (Machado, Oliveira and Fernandes 2009, severity 1.0, in linear RGB): most colour-blind viewers see more
 than this. Contrast is WCAG 2 against the ground. Rules of thumb (ours, not from a source): under about 6 two
 lines get confused; 8 to 10 is what the published colour-blind-safe sets reach with seven colours.
+
+The bar a look must clear, in each of its versions: the ten colours a script may name and the accent ("here,
+now") are at least APART from each other under every kind of sight, and each of the ten stands at least 4.5:1
+from a dark ground or 3:1 from a light one (as a word a colour is drawn darker there: `legible` in rm/raymanim).
+Where the accent is itself the look's yellow, the yellow named beside it is its kin and is not held apart from it.
 """
 import itertools
 import math
@@ -20,13 +26,11 @@ CVD = {
     'tritan': ((1.255528, -0.076749, -0.178779), (-0.078411, 0.930809, 0.147602), (0.004733, 0.691367, 0.303900)),
 }
 
+APART = 6.0
+NAMES = ('blue', 'orange', 'green', 'red', 'yellow', 'purple', 'teal', 'pink', 'brown', 'lime')
 PALETTES = {
     # name: (ground, colours in category order)
-    'today': ('#161B26', '#58A6FF #F08A4C #6ACC82 #B088F5 #F0CC5C #48CCCC #EE80C0 #C49668 #BEE05A #EE6262'),
-    'folio': ('#F4EFE4', '#023E70 #C10746 #B08058 #2F8573 #715370 #DE57AA #6A2A1E'),
-    'folio night': ('#1C1915', '#8FB8F0 #E9407B #C1A199 #60C0B4 #D9BBD1 #B57692 #DD8280'),
-    'instrument': ('#141414', '#3F86F0 #30BD8D #F2D04B #F474B2 #B9F1F5 #B4A8EE #8E877C'),
-    'instrument day': ('#E8E6E1', '#2F6FD0 #006D54 #9A7E4E #BE4579 #04929A #674B8C #423E3D'),
+    'the first palette (until 2026-12-05)': ('#161B26', '#58A6FF #F08A4C #6ACC82 #B088F5 #F0CC5C #48CCCC #EE80C0 #C49668 #BEE05A #EE6262'),
     'okabe-ito': ('#FFFFFF', '#E69F00 #56B4E9 #009E73 #F0E442 #0072B2 #D55E00 #CC79A7'),
 }
 
@@ -103,11 +107,52 @@ def report(name, ground, colours):
         print(f'  {kind:7} worst pair {d:5.1f}  {a} / {b}')
 
 
+def versions(text):
+    """A theme file's versions: {'day': {key: value}, 'night': {...}} (what stands before both belongs to both)."""
+    both, out, section = {}, {}, None
+    for line in text.split('\n'):
+        words = line.split()
+        if not words or words[0].startswith('#'):
+            continue
+        if words[0] in ('[day]', '[night]'):
+            section = words[0][1:-1]
+            out[section] = dict(both)
+        elif len(words) >= 2:
+            (out[section] if section else both)[words[0]] = words[1]
+    return out or {'day': both}
+
+
+def check_theme(path):
+    """Print how each version of a look stands; return what breaks the bar."""
+    broken = []
+    for version, t in versions(open(path).read()).items():
+        name, ground, accent = f'{path} [{version}]', t['ground'], t.get('accent')
+        colours = {n: t[n] for n in NAMES if n in t}
+        if len(colours) < len(NAMES):
+            broken.append(f'{name}: does not say what {", ".join(n for n in NAMES if n not in t)} mean')
+            continue
+        floor = 4.5 if luminance(ground) < 0.4 else 3.0
+        faint = [n for n, c in colours.items() if contrast(c, ground) < floor]
+        if faint:
+            broken.append(f'{name}: under {floor}:1 against the ground: {", ".join(faint)}')
+        labs = {n: {k: lab(seen(linear(c), k)) for k in CVD} for n, c in {**colours, 'accent': accent}.items() if c}
+        kin = min(colours, key=lambda n: de2000(labs[n]['normal'], labs['accent']['normal'])) if accent else None
+        pairs = [(min(de2000(labs[a][k], labs[b][k]) for k in CVD), a, b) for a, b in itertools.combinations(labs, 2)
+                 if not (kin == 'yellow' and {a, b} == {'yellow', 'accent'})]
+        d, a, b = min(pairs)
+        print(f'{name}: closest pair {d:.1f} ({a} / {b}), least contrast {min(contrast(c, ground) for c in colours.values()):.1f}')
+        if d < APART:
+            broken.append(f'{name}: {a} and {b} are {d:.1f} apart for some eyes, under {APART}')
+    return broken
+
+
 if __name__ == '__main__':
-    if len(sys.argv) > 2:
+    if len(sys.argv) > 1 and sys.argv[1].endswith('.theme'):
+        broken = [b for path in sys.argv[1:] for b in check_theme(path)]
+        print('\n'.join('FAIL ' + b for b in broken) if broken else 'looks: every colour stands apart')
+        sys.exit(1 if broken else 0)
+    elif len(sys.argv) > 2:
         report('given', sys.argv[1], sys.argv[2:])
     else:
         for name, (ground, colours) in PALETTES.items():
             report(name, ground, colours.split())
-            if name == 'today':
-                report('today, the first five', ground, colours.split()[:5])

@@ -49,6 +49,8 @@ test: tests/test_place tests/test_viz tests/test_script tests/test_engine
 	node tests/claude-session.mjs
 	node tests/usage.mjs
 	node tests/chats.mjs
+	node tests/look.mjs
+	python3 tools/palette/check.py themes/*.theme
 
 tests/bench_place: tests/bench_place.cpp $(PLACE_SRC) markup/place/*.hpp
 	$(CXX) -std=c++20 -O2 -Ithird_party tests/bench_place.cpp $(PLACE_SRC) -o $@

@@ -833,8 +833,8 @@ void Engine::drawHud() {
     float a = captionT_ < 0.3f ? captionT_ / 0.3f : captionT_ > 8 ? 0.45f : 1.f;
     text("dictionary  " + caption_, {W / 2.f, H + 92.f}, 16, fade(col::muted, a), 0.5f, 0.5f);
   }
-  if (opt_.recording) return; // a video shows the lesson, not the window's keys or its progress bar
-  if (opt_.keyHints) text("space pause   → skip   R restart   D dictionary   S screenshot", {W - 14.f, 12}, 14, fade(col::muted, 0.7f), 1, 0);
+  if (opt_.recording || !opt_.controls) return; // a video shows the lesson, and the app has a bar for these: not the window's keys or its progress line
+  text("space pause   → skip   R restart   D dictionary   S screenshot", {W - 14.f, 12}, 14, fade(col::muted, 0.7f), 1, 0);
   // progress
   float p = script_.steps.empty() ? 1.f : (float)cursor_ / script_.steps.size();
   DrawRectangle(0, kWindowH - 3, (int)(W * p), 3, fade(col::ui, 0.6f));

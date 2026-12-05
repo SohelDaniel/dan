@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tutor</title>
 <style>
-  /* Colours come from /api/theme (the desktop's theme when it has one); these are the stage's own, until it answers.
-     One accent, used for the thing to do next and the place you are. Icons are Lucide's (chat/icons). */
-  :root { --bg: #12141a; --dark: #0d0f14; --raised: #1b1e27; --select: #2a3350; --fg: #e8e9ee; --soft: #b4b8c4; --muted: #7d8394;
-    --line: #2a2e3a; --accent: #6f9bff; --error: #ff6b6b; --ok: #7fd1a0; --font: -apple-system; --strip: 0px; --r: 7px; }
+  /* Colours come from /api/theme: the look chosen in Settings, in its day or night version as the Mac is, the same
+     theme the stage wears (chat/theme.mjs). These are Folio's at night, until it answers. One accent, used for the
+     thing to do next and the place you are. Icons are Lucide's (chat/icons). */
+  :root { --bg: #1c1915; --dark: #161410; --raised: #2b2722; --select: #584825; --fg: #ede6d6; --soft: #cbc3b3; --muted: #a89f8f;
+    --line: #332e27; --accent: #f2c230; --error: #f86c7c; --ok: #25b18b; --font: -apple-system; --strip: 0px; --r: 7px; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overflow: hidden; }
   body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -102,7 +103,7 @@
   /* the stage with its bar under it, one thing, in the middle of the room the ask line leaves */
   #show { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
   #stageWrap { flex: none; display: flex; justify-content: center; padding: 0 16px; }
-  #canvas { background: rgb(22, 27, 38); /* the stage's own ground; sized by fit() to the stage's shape */ }
+  #canvas { background: var(--bg); /* the stage's ground is the page's; sized by fit() to the stage's shape */ }
   /* A trial (tutor trial): the stage lies under this page and shows through it, so the page draws nothing where the
      stage is, the window shows the ground everywhere else, and anything marked .over is drawn on the lesson */
   body.under, body.under #canvas { background: transparent; }
@@ -302,6 +303,7 @@
 <dialog id="setDlg">
   <h2>Settings</h2>
   <div id="setup"></div>
+  <label>Look <select id="look"></select></label>
   <label>Voice <input type="checkbox" id="voice"></label>
   <label>Which voice <select id="voiceId"></select></label>
   <label>Speed <select id="speed"><option value="0.85">slower</option><option value="0.95">a little slower</option><option value="1">normal</option><option value="1.1">a bit faster</option><option value="1.25">faster</option></select></label>
@@ -357,16 +359,24 @@ function day(ts) {
   return d <= 0 ? 'today' : d <= 1 ? 'yesterday' : d <= 7 ? 'this week' : d <= 30 ? 'this month' : 'earlier';
 }
 
-// ---- the look: the desktop's theme, asked again whenever the window comes forward
-async function wear() {
-  const t = await get('/api/theme').catch(() => null);
-  if (!t) return;
+// ---- the look: the theme the stage wears too, in its day or night version as the Mac is. Asked again when the
+// Mac's appearance changes and whenever the window comes forward (the desktop's own theme may have changed).
+const darkMac = matchMedia('(prefers-color-scheme: dark)');
+let theme = null;
+function dress(t) {
+  if (!t?.bg) return;
+  theme = t;
   const r = document.documentElement.style;
   for (const k of ['bg', 'dark', 'raised', 'select', 'fg', 'soft', 'muted', 'line', 'accent', 'error', 'ok']) r.setProperty('--' + k, t[k]);
   r.setProperty('--font', t.font ? `"${t.font}"` : '-apple-system');
+  const [red, green, blue] = [1, 3, 5].map((i) => parseInt(t.bg.slice(i, i + 2), 16));
+  r.colorScheme = 0.299 * red + 0.587 * green + 0.114 * blue > 140 ? 'light' : 'dark'; // the system's own menus and scrollbars follow
+  shown = ''; place(); // the trial's window takes its ground from here
 }
+const wear = () => get('/api/theme?scheme=' + (darkMac.matches ? 'night' : 'day')).then(dress, () => {});
 wear();
 window.addEventListener('focus', wear);
+darkMac.addEventListener('change', wear);
 
 // ---- the stage's place: the app puts the stage's own view over #canvas, and has to be told where that is
 let shown = null;
@@ -955,6 +965,8 @@ $('#settings').onclick = async () => {
   $('#memText').value = (await get('/api/memory')).text;
   setupNotes((await get('/api/info')).setup);
   $('#keyIn').value = '';
+  $('#look').innerHTML = (theme?.looks || []).map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+  $('#look').value = theme?.look || '';
   $('#setDlg').showModal();
 };
 $('#keySave').onclick = async () => {
@@ -968,6 +980,7 @@ $('#keySave').onclick = async () => {
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
 // every choice here is sent when it is made
+$('#look').onchange = (e) => post('/api/look', { look: e.target.value }).then(dress);
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
 $('#speed').onchange = (e) => post('/api/voice', { speed: Number(e.target.value) });

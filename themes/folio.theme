@@ -1,6 +1,7 @@
-# Folio: cream paper, ink, and figures whose colours are their names (after Byrne's Euclid, 1847).
-# A candidate, not chosen: research_notes/one-app/visual-identity.md, section 5. Colours only so far: the look
-# also asks for names set in ink with a mark of colour, square boxes and its own way of lighting 3D.
+# Folio: a printed page. Cream paper and ink by day, the same page by lamplight at night; figures in a few
+# inks, each kind of thing its own (after Byrne's Euclid, 1847). "Here, now" is the rubric's vermilion by day and
+# a highlighter's yellow at night. The tutor's own look.
+# The ten colours were searched for (tools/palette/search.py) and are held apart by a test (tools/palette/check.py).
 name Folio
 
 [day]
@@ -8,15 +9,17 @@ ground #F4EFE4
 ink    #1F1B16
 soft   #5E564B
 grid   #DDD5C5
-accent #E8B400
-ui     #023E70
-hues   #023E70 #C10746 #B08058 #2F8573 #715370 #DE57AA #6A2A1E
-blue   #023E70
-red    #C10746
-brown  #B08058
-green  #2F8573
-purple #715370
-pink   #DE57AA
+accent #BE400B
+blue   #27325F
+orange #B37860
+green  #12634C
+red    #A4050B
+yellow #968A01
+purple #6F45BC
+teal   #018581
+pink   #E83A8B
+brown  #3F261F
+lime   #677F41
 
 [night]
 ground #1C1915
@@ -24,11 +27,13 @@ ink    #EDE6D6
 soft   #A89F8F
 grid   #332E27
 accent #F2C230
-ui     #8FB8F0
-hues   #8FB8F0 #E9407B #C1A199 #60C0B4 #D9BBD1 #B57692 #DD8280
-blue   #8FB8F0
-red    #E9407B
-brown  #C1A199
-green  #60C0B4
-purple #D9BBD1
-pink   #B57692
+blue   #A4AFFF
+orange #EA915F
+green  #75B49A
+red    #CC6B50
+yellow #F8E281
+purple #9186DD
+teal   #70DCE8
+pink   #C699B8
+brown  #9B7C74
+lime   #CFE3B7

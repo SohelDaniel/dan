@@ -98,7 +98,12 @@ bool readTheme(const std::string &text, bool night, Theme &out, std::string &err
     if (!to) return bad("unknown key: " + key);
     if (!(words >> v) || !hexColor(v, *to)) return bad(key + " needs a colour like #1F1B16");
   }
-  if (!keys[0].got || !keys[1].got || !hues) { err = "a theme needs ground, ink and hues"; return false; }
+  bool tenNames = std::all_of(std::begin(named), std::end(named), [](bool b) { return b; });
+  if (!keys[0].got || !keys[1].got || !(hues || tenNames)) { err = "a theme needs ground, ink, and the ten colours by name (or hues)"; return false; }
+  if (!hues) { // the ten names, in the one order they are given out in
+    t.count = 10;
+    for (int i = 0; i < 10; i++) t.hues[i] = t.named[kGiven[i]];
+  }
   // what is left out comes from what was given
   auto got = [&](const char *k) { for (auto &x : keys) if (std::string(x.name) == k) return x.got; return false; };
   if (!got("soft")) t.muted = lerpColor(t.fg, t.bg, 0.45f);
@@ -133,7 +138,7 @@ bool loadTheme(const std::string &spec, std::string &err) {
       night = std::string(m) == ":night"; said = true;
       path.resize(path.size() - std::strlen(m));
     }
-  if (path == "slate") { setTheme(kSlate); return true; }
+  if (path == "slate" && (night || !said)) { setTheme(kSlate); return true; } // built in; its day version is a file
   if (path.find('/') == std::string::npos && path.find('.') == std::string::npos) path = "themes/" + path + ".theme";
   std::ifstream f(path);
   if (!f) { err = "cannot read " + path; return false; }
@@ -143,6 +148,32 @@ bool loadTheme(const std::string &spec, std::string &err) {
   if (!readTheme(ss.str(), said ? night : false, t, err)) { err = path + ": " + err; return false; }
   setTheme(t);
   return true;
+}
+std::string themeJson() {
+  auto hex = [](Color c) { char b[12]; std::snprintf(b, sizeof b, "\"#%02X%02X%02X\"", c.r, c.g, c.b); return std::string(b); };
+  const Theme &t = gTheme;
+  std::string s = "{\"ground\":" + hex(t.bg) + ",\"ink\":" + hex(t.fg) + ",\"soft\":" + hex(t.muted) + ",\"grid\":" + hex(t.grid) +
+                  ",\"band\":" + hex(t.band) + ",\"well\":" + hex(t.well) + ",\"accent\":" + hex(t.accent) + ",\"ui\":" + hex(t.ui) +
+                  ",\"good\":" + hex(t.good) + ",\"bad\":" + hex(t.bad) + ",\"named\":{";
+  for (int i = 0; i < 10; i++) s += std::string(i ? "," : "") + "\"" + kColorNames[i] + "\":" + hex(t.named[i]);
+  s += "},\"hues\":[";
+  for (int i = 0; i < t.count; i++) s += (i ? "," : "") + hex(t.hues[i]);
+  return s + "]}";
+}
+// WCAG's relative luminance and contrast
+static float luminance(Color c) {
+  auto lin = [](unsigned char v) { float x = v / 255.f; return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f); };
+  return 0.2126f * lin(c.r) + 0.7152f * lin(c.g) + 0.0722f * lin(c.b);
+}
+static float contrast(Color a, Color b) {
+  float la = luminance(a), lb = luminance(b);
+  return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
+}
+bool paperGround() { return luminance(col::bg) > 0.4f; }
+Color legible(Color c) {
+  if (c.r == col::bg.r && c.g == col::bg.g && c.b == col::bg.b) return c;
+  for (int k = 0; k < 8 && contrast(c, col::bg) < 4.5f; k++) c = lerpColor(c, {col::fg.r, col::fg.g, col::fg.b, c.a}, 0.15f);
+  return c;
 }
 Color fade(Color c, float a) {
   a = std::clamp(a, 0.f, 1.f);
@@ -387,7 +418,7 @@ void text(const std::string &s, Vector2 pos, float size, Color c, float ax, floa
   if (!gFontReady || s.empty() || c.a == 0) return;
   Vector2 m = measure(s, size);
   Vector2 p{std::round(pos.x - m.x * ax), std::round(pos.y - m.y * ay)};
-  DrawTextEx(gFont, s.c_str(), p, size, spacingFor(size), c);
+  DrawTextEx(gFont, s.c_str(), p, size, spacingFor(size), legible(c));
 }
 
 Vector2 measureMono(const std::string &s, float size) {
@@ -399,7 +430,7 @@ Vector2 measureMono(const std::string &s, float size) {
 void textMono(const std::string &s, Vector2 pos, float size, Color c) {
   if (!gMonoReady) { text(s, pos, size, c, 0, 0); return; }
   if (s.empty() || c.a == 0) return;
-  DrawTextEx(gMono, s.c_str(), {std::round(pos.x), std::round(pos.y)}, size, 0, c);
+  DrawTextEx(gMono, s.c_str(), {std::round(pos.x), std::round(pos.y)}, size, 0, legible(c));
 }
 
 std::vector<std::string> wrap(const std::string &s, float size, float maxW) {

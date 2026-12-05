@@ -225,7 +225,7 @@ struct EngineOptions {
   bool instant = false;     // headless: everything completes immediately
   bool voice = false;       // Inworld realtime TTS
   bool recording = false;   // video time drives the clock (audio is muxed afterwards)
-  bool keyHints = true;     // the line of keys in the corner (the app's own interface says them instead)
+  bool controls = true;     // the window's own signs of play: the keys in the corner, the progress line, "paused" (the app's bar under the stage says them instead)
   bool offline = false;     // frames are not real time (a recording, snapshots, a report): a formula's typesetting is waited for, not left a frame
   bool verbose = false;     // print each line, hook and voice start with times
   bool events = false;      // live: print "@ev ..." lines on stdout (say / word / end / idle / reset)
