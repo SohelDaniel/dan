@@ -167,7 +167,7 @@ export async function planCourse(id, { model = 'opus', effort = 'high', profile 
     (files.length ? 'Read all of the material above, then plan the course.' : 'No material was given: plan it from standard material for a course of this name, and say so in the map.') }];
   saveCourse(Object.assign(m, { status: 'planning', error: undefined }));
   log(`planning ${m.name} (${files.length} files, ${model}/${effort})...`);
-  const r = await asker({ system, content, model, effort, cwd: courseDir(id), why: 'course-plan' });
+  const r = await asker({ system, content, model, effort, why: 'course-plan' });
   const map = r.error ? '' : fence(r.text, 'map');
   if (!map.trim() || !parseMap(map).question) {
     saveCourse(Object.assign(course(id), { status: 'failed', error: r.error || 'the plan came back without a map and its question' }));

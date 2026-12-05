@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { expandReply } from './compute.mjs';
-import { lostSession } from './claude.mjs';
+import { claudeArgs, chatHome, lostSession } from './claude.mjs';
 import { listener, promptId } from './usage.mjs';
 
 const ASK = ({ question, heard, stage }) => `<pause>
@@ -26,14 +26,12 @@ Answer with a short side explanation, in the usual reply format (a plan block, t
 - end with one sentence that hands them back to the lesson (they press space to go on)`;
 
 // one forked, one-shot Claude call; resolves with the reply text ('' on failure)
-function askFork({ sid, system, model, effort, cwd, env, frame, text }) {
+function askFork({ sid, chat, system, model, effort, cwd, env, frame, text }) {
   return new Promise((resolve) => {
-    const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-      '--tools', '', '--strict-mcp-config', '--model', model, '--effort', effort, '--append-system-prompt', system];
-    if (sid) args.push('--resume', sid, '--fork-session'); // the lesson so far, without touching the lesson
-    const p = spawn('claude', args, { cwd, env });
+    // a fork: the lesson so far, without touching the lesson
+    const p = spawn('claude', claudeArgs({ model, effort, system, resume: sid, fork: true }), { cwd, env });
     let buf = '', reply = '', lost = false;
-    const heard = listener(() => ({ why: 'pause-ask', chat: path.basename(cwd), model, effort, prompt: promptId(system) }));
+    const heard = listener(() => ({ why: 'pause-ask', chat, model, effort, prompt: promptId(system) }));
     p.stdout.on('data', (d) => {
       buf += d;
       let i;
@@ -48,7 +46,7 @@ function askFork({ sid, system, model, effort, cwd, env, frame, text }) {
     p.stdin.on('error', () => {});
     p.on('error', () => resolve(reply)); // Claude Code is not there: no answer, and the server stays up
     // the lesson's session is not there any more: answer from the frame and the question alone
-    p.on('close', () => { heard.flush(); resolve(lost && sid ? askFork({ system, model, effort, cwd, env, frame, text }) : reply); });
+    p.on('close', () => { heard.flush(); resolve(lost && sid ? askFork({ chat, system, model, effort, cwd, env, frame, text }) : reply); });
     const content = [];
     try { content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(frame).toString('base64') } }); } catch {}
     content.push({ type: 'text', text });
@@ -72,7 +70,7 @@ export function createExplainer({ tutor, root, system, model, effort, env, voice
     await captured;
     const atPause = fs.readFileSync(path.join(dir, 'stage.txt'), 'utf8');
 
-    const reply = await askFork({ sid: session.sid, system, model: model(), effort: effort(), cwd: session.dir, env,
+    const reply = await askFork({ sid: session.sid, chat: session.id, system, model: model(), effort: effort(), cwd: chatHome(session), env,
       frame: path.join(dir, 'frame.png'), text: ASK({ question, heard, stage: atPause }) });
     fs.writeFileSync(path.join(dir, 'reply.txt'), reply);
     const { scene, problems } = await expandReply(reply);

@@ -31,7 +31,7 @@ import * as courses from './courses.mjs';
 import { pageTheme, stageSpec, lookOf } from './theme.mjs';
 import { createExplainer } from './explain.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
-import { startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
+import { CLEAN_ENV, claudeArgs, chatHome, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { readSettings, writeSettings, choices, modelOf } from './settings.mjs';
 import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from './player.mjs';
@@ -101,10 +101,13 @@ const extOf = (dir) => (fs.existsSync(path.join(dir, 'state.txt')) ? '.txt' : '.
 const file = (n) => path.join(S.dir, n.endsWith('.dan') ? n.slice(0, -4) + extOf(S.dir) : n);
 const read = (n) => { try { return fs.readFileSync(file(n), 'utf8'); } catch { return ''; } };
 const saveMeta = () => fs.writeFileSync(file('session.json'),
-  JSON.stringify({ sid: S.sid, turn: S.turn, title: S.title, named: S.named || undefined, subject: S.subject || undefined, lints: S.lints,
-    course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
+  JSON.stringify({ sid: S.sid, home: S.home || undefined, turn: S.turn, title: S.title, named: S.named || undefined, subject: S.subject || undefined,
+    lints: S.lints, course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
 const logMsg = (m) => fs.appendFileSync(file('messages.jsonl'), JSON.stringify({ ...m, ts: Date.now() }) + '\n');
 const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid || null, turn: meta.turn || 0,
+  // where Claude Code keeps this chat's conversation (claude.mjs): the shared folder, or for a chat whose
+  // conversation began before there was one, the chat's own
+  home: meta.home || (meta.sid ? '' : 'shared'),
   title: meta.title || '', named: !!meta.named, // named: the learner gave the title; else it is the lesson's own, once it has one
   subject: meta.subject || '', // the field the lesson belongs to, as the tutor's plan said (the library files by it)
   lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {},
@@ -346,20 +349,14 @@ async function check(text) {
 }
 
 // ------------------------------------------------------------ Claude: one persistent process per chat
-const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
-  .filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^CLAUDE_PID$|^CLAUDE_EFFORT$/.test(k)));
 let claude = null; // { p, model, onEvent, err }
 
 function startClaude(model, effort) {
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-    '--include-partial-messages', '--tools', '', '--strict-mcp-config', '--model', model, '--effort', effort,
-    '--append-system-prompt', SYSTEM];
   const chat = S; // the chat this process belongs to: a late event must not write into a chat opened since
-  if (chat.sid) args.push('--resume', chat.sid);
-  const p = spawn('claude', args, { cwd: chat.dir, env: CLEAN_ENV });
+  const p = spawn('claude', claudeArgs({ model, effort, system: SYSTEM, resume: chat.sid, stream: true }), { cwd: chatHome(chat), env: CLEAN_ENV });
   const c = { p, model, effort, resumed: chat.sid || '', onEvent: null, err: '', call: null };
   // every answer is written down with what it took (usage.mjs); the turn says what the call was for
-  const heard = usage.listener(() => ({ why: 'answer', chat: path.basename(chat.dir), model, effort, prompt: PROMPT_ID, ...c.call?.() }));
+  const heard = usage.listener(() => ({ why: 'answer', chat: chat.id, model, effort, prompt: PROMPT_ID, ...c.call?.() }));
   let buf = '';
   p.stdout.on('data', (d) => {
     buf += d;
@@ -644,7 +641,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
         mine.onEvent = null;
         // The conversation this chat was to carry on is not there (its id was never saved, or Claude Code has
         // cleaned it away): the chat lets go of the id and asks the same thing once more, as a new conversation
-        if (!again && mine.resumed && lostSession(e)) { S.sid = null; saveMeta(); stopClaude(); return ask(true); }
+        if (!again && mine.resumed && lostSession(e)) { S.sid = null; S.home = 'shared'; saveMeta(); stopClaude(); return ask(true); }
         finish(e.is_error ? modelHelp(failure(e), model) : null);
       } else if (e.type === 'closed') {
         finish(e.start ? e.err : 'Claude stopped: ' + (e.err.trim().split('\n').pop() || 'process exited'));

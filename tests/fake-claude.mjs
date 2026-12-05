@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import readline from 'node:readline';
 
 const args = process.argv.slice(2);
+if (args.includes('--help')) { console.log('  --safe-mode\n  --exclude-dynamic-system-prompt-sections'); process.exit(0); } // the flags the tutor looks for
 const resume = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : '';
 const store = process.env.FAKE_SESSIONS;
 const saved = () => { try { return JSON.parse(fs.readFileSync(store, 'utf8')); } catch { return {}; } };

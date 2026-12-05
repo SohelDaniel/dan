@@ -14,7 +14,8 @@ fs.chmodSync(path.join(scratch, 'claude'), 0o755);
 process.env.PATH = scratch + path.delimiter + process.env.PATH;
 process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
 process.env.TUTOR_USAGE = path.join(scratch, 'usage'); // these calls are not the learner's: their lines stay out of the real log
-const { ask, savedSession, lostSession, failure, modelHelp } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
+process.env.TUTOR_CLAUDE_HOME = path.join(scratch, 'home'); // nor is a folder made in the learner's Library
+const { ask, claudeArgs, claudeHome, chatHome, flagsIn, savedSession, lostSession, failure, modelHelp } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
 
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
@@ -33,6 +34,19 @@ const noModel = "There's an issue with the selected model (opus). It may not exi
 check('a model Claude Code will not run is said in words a learner can act on, with no flag to type',
   /would not run the tutor's model \(opus\)/.test(modelHelp(noModel, 'opus')) && !/--model/.test(modelHelp(noModel, 'opus')), modelHelp(noModel, 'opus'));
 check('and any other failure is left as it is', modelHelp(failure(lost), 'opus') === failure(lost) && modelHelp("You've hit your usage limit", 'opus') === "You've hit your usage limit");
+
+// ---- how a Claude of the tutor's is started, and where
+const args = claudeArgs({ model: 'opus', effort: 'high', system: 'the prompt', resume: 'abc' });
+const after = (flag) => args[args.indexOf(flag) + 1];
+check('with no tools and no MCP servers', after('--tools') === '' && args.includes('--strict-mcp-config'));
+check('and none of what the user\'s Claude Code is customised with: its CLAUDE.md, hooks and skills', args.includes('--safe-mode') && args.includes('--exclude-dynamic-system-prompt-sections'), args);
+check('a Claude Code that lacks those flags is started without them', flagsIn('  --model <model>\n  --tools <tools...>').length === 0 && flagsIn('  --safe-mode   Start with all customizations disabled').join() === '--safe-mode');
+check('a conversation is carried on, and only a fork leaves it untouched', after('--resume') === 'abc' && !args.includes('--fork-session') &&
+  claudeArgs({ model: 'opus', effort: 'low', resume: 'abc', fork: true }).includes('--fork-session') && !claudeArgs({ model: 'opus', effort: 'low', fork: true }).includes('--fork-session'));
+check('the answer is streamed only when asked', !args.includes('--include-partial-messages') && claudeArgs({ model: 'opus', effort: 'high', stream: true }).includes('--include-partial-messages'));
+check('it runs in one folder that is made for it, empty and outside this repository', claudeHome() === path.join(scratch, 'home') && fs.readdirSync(claudeHome()).length === 0 &&
+  path.relative(path.resolve(HERE, '..'), claudeHome()).startsWith('..'), claudeHome());
+check('a chat\'s conversation is in the shared folder, or for an older chat in its own', chatHome({ home: 'shared', dir: '/x/chat' }) === claudeHome() && chatHome({ dir: '/x/chat' }) === '/x/chat');
 
 // ---- a call, with the stand-in: a start-up hook, and sessions that may be gone
 const say = (text) => [{ type: 'text', text }];

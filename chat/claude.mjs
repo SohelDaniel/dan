@@ -2,11 +2,49 @@
 // files; `ask`: content blocks in, the reply's text out), and what the chat needs to read Claude Code's answers
 // (which session ids to keep, a session that is gone, what went wrong in words). Run with no tools on the
 // subscription. A failed call says why, and a session or usage limit is marked.
-import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
 import { listener, promptId } from './usage.mjs';
 
 export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
   .filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^CLAUDE_PID$|^CLAUDE_EFFORT$/.test(k)));
+
+// Where the tutor's Claudes run: one fixed, empty folder outside any repository. Claude Code gives a model what it
+// finds around the folder it is started in. Started inside this repository (each chat in its own folder, as it
+// was until 2026-12-05), the tutor was handed the repository's CLAUDE.md and the index of a developer's notes with
+// every question, and since the folder's path stands in the system prompt ahead of the tutor's own, no two chats
+// shared a cached prompt: each new chat wrote the whole of it afresh.
+const HOME = process.env.TUTOR_CLAUDE_HOME || path.join(os.homedir(), 'Library', 'Application Support', 'Tutor', 'claude');
+export function claudeHome() { fs.mkdirSync(HOME, { recursive: true }); return HOME; }
+// Claude Code keeps a conversation under the folder it was started in. A chat begun before the shared folder
+// (no `home` in its session.json) goes on in its own, where its conversation is.
+export const chatHome = (chat) => (chat.home === 'shared' ? claudeHome() : chat.dir);
+
+// How every Claude of the tutor's is started: no tools, no MCP servers, and none of the customisations of the
+// Claude Code it runs on (--safe-mode: no CLAUDE.md, hooks, skills or plugins of the user's; a SessionStart hook
+// once made every question of a friend's fail). --exclude-dynamic-system-prompt-sections keeps the folder and the
+// date out of the system prompt, so it is the same text for every chat. An older Claude Code that lacks one of
+// the two is started without it.
+const WANTED = ['--safe-mode', '--exclude-dynamic-system-prompt-sections'];
+export const flagsIn = (help) => WANTED.filter((f) => String(help).includes(f)); // those of the two a Claude Code's --help names
+let has = null;
+function wanted() {
+  if (has) return has;
+  let help = '';
+  try { help = execFileSync('claude', ['--help'], { env: CLEAN_ENV, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch {}
+  return (has = flagsIn(help));
+}
+// resume: a conversation to go on in; fork: go on in a copy of it, which the conversation itself never sees;
+// stream: the answer as it is written, not only when it is whole
+export function claudeArgs({ model, effort, system, resume, fork = false, stream = false }) {
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', ...(stream ? ['--include-partial-messages'] : []),
+    '--tools', '', '--strict-mcp-config', ...wanted(), '--model', model, '--effort', effort];
+  if (system) args.push('--append-system-prompt', system);
+  if (resume) args.push('--resume', resume, ...(fork ? ['--fork-session'] : []));
+  return args;
+}
 
 const LIMIT = /hit your (session|usage) limit|usage limit reached/i;
 
@@ -38,14 +76,10 @@ export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code
 // -> { text, error, limit, secs, sid }. resume: a session id from an earlier call, to go on in that conversation;
 // when that conversation is no longer there, the call is made once more as a new one. why: what the call is for,
 // in the usage log (usage.mjs).
-export function ask({ system, content, model = 'opus', effort = 'high', cwd = process.cwd(), resume, why = 'other' }) {
+export function ask({ system, content, model = 'opus', effort = 'high', cwd = claudeHome(), resume, why = 'other' }) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-      '--tools', '', '--strict-mcp-config', '--model', model, '--effort', effort];
-    if (system) args.push('--append-system-prompt', system);
-    if (resume) args.push('--resume', resume);
-    const p = spawn('claude', args, { cwd, env: CLEAN_ENV });
+    const p = spawn('claude', claudeArgs({ model, effort, system, resume }), { cwd, env: CLEAN_ENV });
     let buf = '', text = '', error = '', err = '', sid = resume, lost = false;
     const heard = listener(() => ({ why, model, effort, prompt: system ? promptId(system) : '' }));
     p.stdout.on('data', (d) => {
