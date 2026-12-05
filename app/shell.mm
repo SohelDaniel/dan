@@ -8,6 +8,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <string>
+#include <vector>
 #include "shell.h"
 
 extern char **environ;
@@ -18,12 +19,30 @@ static NSView *gStage;
 static double gOx, gOy;
 static int gMoved;
 static pid_t gServer = -1;
+// A trial (TUTOR_APP_UNDER, `tutor trial`): the stage lies under the page and shows through it where the page's
+// canvas element is, so the page can draw over the lesson (a card, a panel, a label). gOver: where it has.
+static bool gUnder;
+static std::vector<NSRect> gOver;
 
 @interface TutorShell : NSObject <WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate>
 @end
 static TutorShell *gShell;
 
 static std::string gPump;
+
+// With the page above the stage, the page would take every click. Over the stage it lets them through to it,
+// except where it has put something of its own.
+@interface TutorWeb : WKWebView
+@end
+@implementation TutorWeb
+- (NSView *)hitTest:(NSPoint)p {
+  if (gUnder && gStage && !gStage.hidden && NSPointInRect(p, gStage.frame)) {
+    for (const NSRect &r : gOver) if (NSPointInRect(p, r)) return [super hitTest:p];
+    return [gStage hitTest:p] ?: gStage;
+  }
+  return [super hitTest:p];
+}
+@end
 
 @implementation TutorShell
 // the page says where its canvas element is ({x, y, w, h} in CSS pixels from the top-left; show: false = not on this page)
@@ -43,6 +62,14 @@ static std::string gPump;
   NSRect f = NSMakeRect([r[@"x"] doubleValue], root.bounds.size.height - [r[@"y"] doubleValue] - h, w, h);
   gStage.frame = NSIntegralRect(f);
   gStage.hidden = NO;
+  if (gUnder) { // what the page has drawn over the stage, and the ground the window shows where the page draws nothing
+    gOver.clear();
+    for (NSDictionary *o in (NSArray *)(r[@"over"] ?: @[]))
+      gOver.push_back(NSMakeRect([o[@"x"] doubleValue], root.bounds.size.height - [o[@"y"] doubleValue] - [o[@"h"] doubleValue],
+                                 [o[@"w"] doubleValue], [o[@"h"] doubleValue]));
+    NSArray *g = r[@"ground"];
+    if (g.count == 3) gWin.backgroundColor = [NSColor colorWithSRGBRed:[g[0] doubleValue] / 255 green:[g[1] doubleValue] / 255 blue:[g[2] doubleValue] / 255 alpha:1];
+  }
   // the window toolkit sizes its framebuffer when the window resizes: this is how it learns the view did
   id d = gWin.delegate;
   if ([d respondsToSelector:@selector(windowDidResize:)])
@@ -126,11 +153,12 @@ void shellAttach(void *nsWindow) {
   WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
   [cfg.userContentController addScriptMessageHandler:gShell name:@"canvas"];
   [cfg.userContentController addScriptMessageHandler:gShell name:@"ping"];
-  // the page can tell it is inside the app (and so has a canvas to place)
-  [cfg.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"window.tutorApp = true;"
+  gUnder = getenv("TUTOR_APP_UNDER") != nullptr;
+  // the page can tell it is inside the app (and so has a canvas to place), and whether the stage is under it
+  [cfg.userContentController addUserScript:[[WKUserScript alloc] initWithSource:gUnder ? @"window.tutorApp = true; window.tutorUnder = true;" : @"window.tutorApp = true;"
                                                                    injectionTime:WKUserScriptInjectionTimeAtDocumentStart
                                                                 forMainFrameOnly:YES]];
-  gWeb = [[WKWebView alloc] initWithFrame:root.bounds configuration:cfg];
+  gWeb = [[TutorWeb alloc] initWithFrame:root.bounds configuration:cfg];
   gWeb.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   gWeb.UIDelegate = gShell;
   gWeb.navigationDelegate = gShell;
@@ -139,8 +167,8 @@ void shellAttach(void *nsWindow) {
   gStage.hidden = YES;
   gWin.contentView = root;
   gWin.backgroundColor = [NSColor colorWithSRGBRed:0.07 green:0.08 blue:0.11 alpha:1];
-  [root addSubview:gWeb];
-  [root addSubview:gStage]; // above the page
+  if (gUnder) { [root addSubview:gStage]; [root addSubview:gWeb]; } // the trial: the page above, clear where the stage is
+  else { [root addSubview:gWeb]; [root addSubview:gStage]; }        // the stage above the page
   addEditMenu();
   [gWin makeFirstResponder:gWeb];
 }

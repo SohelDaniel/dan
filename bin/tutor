@@ -101,6 +101,7 @@ case "$1" in
   stop) stop ;;
   log) exec tail -f "$LOG" ;;
   usage) cd "$REPO" && exec node chat/usage.mjs ;;
+  trial) stop; build; cd "$REPO" && TUTOR_APP_UNDER=1 exec ./tutor --app ;; # the stage under the page (a trial: close its window, then `tutor`)
   write) shift; build; cd "$REPO" && exec node tools/write.mjs "$@" ;;
   mcp) shift; case "$1" in
     install) shift; exec node "$REPO/chat/mcp/install.mjs" "$@" ;;

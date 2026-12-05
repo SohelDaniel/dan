@@ -83,6 +83,13 @@
   #show { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
   #stageWrap { flex: none; display: flex; justify-content: center; padding: 0 16px; }
   #canvas { background: rgb(22, 27, 38); /* the stage's own ground; sized by fit() to the stage's shape */ }
+  /* A trial (tutor trial): the stage lies under this page and shows through it, so the page draws nothing where the
+     stage is, the window shows the ground everywhere else, and anything marked .over is drawn on the lesson */
+  body.under, body.under #canvas { background: transparent; }
+  #canvas { position: relative; }
+  #trialCard { position: absolute; top: 14px; right: 30px; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 9px;
+    background: var(--raised); color: var(--fg); font-size: 12.5px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); cursor: pointer; }
+  #trialCard .ic { width: 15px; height: 15px; color: var(--accent); }
   body.web #show { flex: none; } body.web #stageWrap { display: none; }
   /* the player: under the stage, in the shape of a video player's bar. A tick is a spoken line, a group of them a part */
   #player { flex: none; align-self: center; box-sizing: border-box; max-width: 100%; padding: 8px 0 0; /* as wide as the stage: fit() */ }
@@ -232,7 +239,7 @@
   </header>
   <div id="lesson" hidden><div class="q" id="lq"></div><div class="steps"><span class="nowtext" id="nowtext"></span></div></div>
   <div id="show">
-  <section id="stageWrap"><div id="canvas"></div></section>
+  <section id="stageWrap"><div id="canvas"><div id="trialCard" class="over" hidden><i data-ic="circle"></i><span>A card drawn over the lesson: click me</span></div></div></section>
   <div id="player" hidden>
     <div class="top"><div class="chapters" id="chapters"></div><div class="peek" id="peek" hidden></div></div>
     <div class="bar">
@@ -299,7 +306,9 @@ const ICONS = "__ICONS__"; // the shapes of chat/icons/*.svg, written in by the 
 const ic = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 for (const i of document.querySelectorAll('i[data-ic]')) i.outerHTML = ic(i.dataset.ic);
 const isApp = !!window.tutorApp; // the app's window: the stage is a pane of this page
+const isUnder = !!window.tutorUnder; // a trial: the stage lies under this page, which can then draw over it
 document.body.className = isApp ? 'app' : 'web talk';
+if (isUnder) document.body.classList.add('under');
 const log = $('#log'), input = $('#in');
 if (!isApp) $('#webLog').replaceWith(log); // in a browser the transcript is the page: the stage has its own window
 else $('#webLog').remove();
@@ -354,14 +363,24 @@ function place() {
   if (!isApp) return;
   fit();
   const r = $('#canvas').getBoundingClientRect();
-  const show = view === 'chat' && !document.querySelector('dialog[open]') && r.width > 8;
+  // (under the page, the stage need not step aside for a dialog: the dialog is drawn over it)
+  const show = view === 'chat' && (isUnder || !document.querySelector('dialog[open]')) && r.width > 8;
   const msg = show ? { x: r.left, y: r.top, w: r.width, h: r.height, show: true } : { show: false };
+  if (isUnder && show) { // what this page has drawn over the stage takes its own clicks; the window is the ground
+    msg.over = [...document.querySelectorAll('.over:not([hidden])')].map((e) => e.getBoundingClientRect()).map((o) => ({ x: o.left, y: o.top, w: o.width, h: o.height }));
+    msg.ground = (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().match(/^#(..)(..)(..)$/) || []).slice(1).map((h) => parseInt(h, 16));
+  }
   const key = JSON.stringify(msg);
   if (key === shown) return;
   shown = key;
   window.webkit.messageHandlers.canvas.postMessage(msg);
 }
 new ResizeObserver(place).observe($('#stageWrap'));
+if (isUnder) { // the trial's one card: seen over the lesson, and a click on it is the page's, a click beside it the stage's
+  let n = 0;
+  $('#trialCard').hidden = false;
+  $('#trialCard').onclick = () => { $('#trialCard span').textContent = `The page got this click (${++n})`; shown = ''; place(); };
+}
 window.addEventListener('resize', place);
 // a dialog is part of this page, and the stage's view lies over the page: the stage steps aside while one is open
 for (const d of document.querySelectorAll('dialog')) new MutationObserver(place).observe(d, { attributes: true, attributeFilter: ['open'] });
