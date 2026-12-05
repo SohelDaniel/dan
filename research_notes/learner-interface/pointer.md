@@ -57,6 +57,7 @@ Indicate: scale 1.2, there_and_back, yellow; run_time default of Animation (1 s)
 - Alibali & Nathan: pointing is the most frequent grounding act of a math teacher; used to link abstract relations to concrete referents (2004 ICLS single-teacher study; 2011 chapter; opened: no). Hold duration of pointing: not found.
 - Murch (secondary blogs only): eye trace is 7% of his cut weighting (emotion 51, story 23, rhythm 10); blink-sync claim unverified. https://nofilmschool.com/2016/11/6-rules-good-cutting-according-oscar-winning-editor-walter-murch
 - Khan Academy: no study found. Zhang, Guo, Son et al 2025 compared watching a hand drawing vs moving cursor; both beat control (abstract fragment; https://link.springer.com/article/10.1007/s10648-025-10067-7, opened: no).
+  Corrected 2026-12-06: the paper is in Memory & Cognition 53(1), doi 10.3758/s13421-024-01526-7; more in `research_notes/motion-taste/pointing.md`.
 - Cue-target timing: facilitation for SOA <200-300 ms, IOR beyond ~300 ms (snippets).
 
 ## Not found
