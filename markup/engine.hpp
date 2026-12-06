@@ -78,7 +78,9 @@ struct Obj {
   Props props;
   int order = 0;
   float appear = 0;   // 0..1 entrance (Create-style)
+  float there = 0;    // seconds since it was fully in (what has just arrived needs no pointing at: arriving was the pointing)
   float enterIn = 0;  // seconds until its entrance starts (things arriving together enter one after another)
+  float cameAt = 0;   // the stage's clock when it was let in (things let in at one moment arrived together)
   float lit = 1;      // focus brightness, eased
   // brought between two sentences, a thing the next one points at arrives on that word (pace.cpp)
   enum class Wait : char { No, Undecided, Word } wait = Wait::No; // Undecided: its sentence has not come in yet
@@ -198,6 +200,7 @@ struct Finger {
   float fly = 1, flyDur = 0.3f; // how far it has come on its way to the thing (1: it is there)
   float on = 0;             // seconds it has been on the thing
   float laps = 0;           // how often it has gone round the thing (or along it, there and back)
+  float lap0 = 0;           // ...and where on that way it reached the thing
   float lost = 0;           // seconds its thing has been gone
   bool leaving = false;
   int untilSay = -1;        // the Say it was sent in, and the last word of the sentence it was sent in:
@@ -332,6 +335,8 @@ public:
   void seekSay(int n);                      // to the start of the n-th spoken line (from 0), then on from there
   bool playerLine(const std::string &l);    // "#!play", "#!pause", "#!back", "#!forward", "#!say N", "#!speed S": true when it was one
   float sayingFor() const { return say_.active ? say_.t : 0; } // seconds into it
+  float wordStart(size_t w) const { return w < say_.start.size() ? say_.start[w] : -1; } // when the sentence being said reaches its w-th word (tests)
+  float arrived(const std::string &id) { Obj *o = find(id); return o ? o->appear : 0; }   // how far in a thing is, 0..1 (tests)
 
   std::string readback(bool withComments = true);
   Color colorFor(const std::string &id) { Mark *m = mark(id); return m ? colorOf(*m) : BLANK; } // for tests
@@ -570,6 +575,7 @@ private:
   void pointTo(const std::string &ref, float within = 0, size_t atWord = SIZE_MAX); // send the pointer to a thing
   void leadFinger();                        // it sets off a moment before the next word that points
   bool inPassing(const std::string &target, size_t word); // a guess the voice is not plainly on: no pointer for it
+  bool justArrived(const std::string &ref);               // a whole thing that has only just come in: no pointer for it either
   bool isCategory(const std::string &name);               // some thing on the stage is of this category
   bool manyBox(const std::string &ref, Rectangle &out);   // a group's parts, or a category's things: the box round them all
   std::string pointRef(const std::string &ref);           // where a reference is pointed at ("X" of "X = 1": the X)
@@ -648,6 +654,13 @@ private:
   // the rest after a formula step: a sentence that changed a formula is followed by kRest seconds with nothing
   // moving before the next one starts (3Blue1Brown's wait after a transform; research_notes/Pacing/)
   static constexpr float kRest = 1.0f;
+  // What arrives lands on its word (2026-12-06; research_notes/motion-taste): an entrance is a quarter of a second
+  // and begins before the word, so the thing stands there when it is said, where a 1 s fade begun on the word was
+  // half in when the word was over. A stroke is drawn in a little longer: a line seen being drawn says it is one.
+  static constexpr float kEnter = 0.25f;   // an entrance
+  static constexpr float kDraw = 0.45f;    // ...of a link, a line, an arrow, a curve, a drawn shape
+  static constexpr float kCueLead = 0.2f;  // a cue's lines start this long before their word
+  static constexpr float kStagger = 0.07f; // things arriving together enter this long one after another
   float quiet_ = 0;            // seconds with nothing moving and no voice (an explicit wait counts)
   bool restDue_ = false;       // a formula changed since the last sentence started
   // the picture lands before the next sentence: when a line changed the picture during a sentence (or right

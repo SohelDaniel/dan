@@ -1,10 +1,12 @@
 // The pointer: the teacher's finger. One dot with a short tail that belongs to the voice.
 //
 // It sets off for a thing a moment before the word that points at it and is there on the word. It draws the thing
-// once or twice (a loop round it; a line, an arrow or a curve is run along instead), then keeps moving on it,
-// slowly, while the voice is on that thing: until the next pointing, or a moment after the sentence it was sent in
-// has ended. A thing that moves carries it along, and one thing that arrives or changes on a word takes it, as a
-// hand goes where the chalk is.
+// once (a loop round it; a line, an arrow or a curve is run along instead) and then rests on it, still, while the
+// voice is on that thing: until the next pointing, or a moment after the sentence it was sent in has ended. A
+// thing that moves carries it along, and one thing that changes on a word takes it, as a hand goes where the
+// chalk is. A whole thing that has only just arrived is not pointed at: arriving on its word was the pointing.
+// (Until 2026-12-06 it kept moving on the thing for as long as it stayed, and went to new arrivals too: the
+// user's friends found it distracting, and measured it was moving 99.6% of the time it was on the stage.)
 //
 // Before, every pointing was a box that came up round the thing and was gone in a second. That draws the eye and
 // then lets it go while the voice is still on the thing (the user, 2026-11-28: "it leaves the eyes open";
@@ -28,6 +30,8 @@ namespace mk {
 using namespace rm;
 namespace {
 const float kLead = 0.32f;   // it leaves this long before its word
+const float kLand = 0.22f;   // a thing that waits for a pointed word starts in this long before it
+const float kFresh = 1.2f;   // a whole thing in for less than this has just arrived: it is not pointed at
 const float kTail = 0.34f;   // how many seconds of its own way it trails
 const float kAfter = 1.0f;   // it stays this long after the sentence it was sent in has ended
 const float kAlone = 2.5f;   // sent to a thing with no voice speaking, it stays this long
@@ -234,12 +238,57 @@ bool Engine::inPassing(const std::string &target, size_t word) {
   return !onIt;
 }
 
+// A whole thing that has only just come in, by itself: its arrival singled it out, so the pointer need not. (A
+// group or a kind: all of its things, and nothing else with them.) One of several things that came in together
+// is not that, the voice still has to say which; nor is a part of a thing, a cell or a term: the thing arrived,
+// not it.
+bool Engine::justArrived(const std::string &ref) {
+  if (ref.find('[') != std::string::npos) return false;
+  std::vector<Obj *> things;
+  std::function<void(const std::string &, int)> membersOf = [&](const std::string &id, int depth) {
+    auto g = groups_.find(id);
+    if (g == groups_.end() || depth > 8) return;
+    for (auto &member : g->second.members) {
+      if (Mark *m = mark(member)) things.push_back(m);
+      else membersOf(member, depth + 1);
+    }
+  };
+  if (groups_.count(ref)) membersOf(ref, 0);
+  else if (Obj *o = find(ref)) things.push_back(o);
+  else for (auto &[id, m] : marks_) if (m.category == ref) things.push_back(&m);
+  if (things.empty()) return false;
+  for (Obj *o : things) if (o->appear >= 1 && o->there >= kFresh) return false;
+  auto hangsOn = [&](const Obj &a, const Obj &b) { // a label at it, a link from it, a rider on it: one thing to the eye
+    if (auto l = links_.find(a.id); l != links_.end()) return baseId(l->second.a) == b.id || baseId(l->second.b) == b.id;
+    for (const char *k : {"at", "on", "in", "over", "of"})
+      if (const Value *v = findProp(a.props, k)) {
+        if (v->type != Value::LIST) { if (baseId(v->str) == b.id) return true; continue; }
+        for (auto &r : v->list) if (baseId(r) == b.id) return true;
+      }
+    return false;
+  };
+  for (auto &id : order_) {
+    Obj *other = find(id);
+    if (!other || other->kind == "param" || groups_.count(id) || std::count(things.begin(), things.end(), other)) continue;
+    for (Obj *o : things)
+      if (std::fabs(other->cameAt - o->cameAt) < 0.02f && !hangsOn(*other, *o) && !hangsOn(*o, *other)) return false;
+  }
+  return true;
+}
+
 // Send the pointer to a thing. `within`: the word that points is this many seconds away (it left early for it).
-// `atWord`: that word, when it is not the one being said. A thing that has no place yet (it arrived this very
-// frame) is gone to as soon as it has one.
+// `atWord`: that word, when it is not the one being said. A thing that has no place yet is gone to as soon as it
+// has one.
 void Engine::pointTo(const std::string &ref, float within, size_t atWord) {
   if (opt_.instant) return;
   Finger &f = finger_;
+  // What has just arrived is not pointed at: arriving on its word was the pointing, and a dot going round what
+  // the eye is already on is noise. The pointer lets go of what it was on, as the eye has.
+  if (justArrived(ref)) {
+    if (!f.ref.empty()) f.leaving = true;
+    f.want.clear();
+    return;
+  }
   std::vector<Vector2> path;
   bool loop;
   if (!fingerPath(ref, path, loop)) {
@@ -302,6 +351,7 @@ void Engine::leadFinger() {
     for (auto &h : say_.words[w].hooks) {
       if (h.rfind("@pt:", 0) != 0) continue;
       float in = say_.start[w] - say_.t;
+      if (in <= kLand) revealRef(h.substr(4)); // what waits for this word has landed when it is said
       if (in <= kLead && !(finger_.ledSay == say_.uid && finger_.ledWord == w) && !inPassing(h.substr(4), w)) {
         finger_.ledSay = say_.uid;
         finger_.ledWord = w;
@@ -347,12 +397,12 @@ void Engine::tickFinger(float dt) {
       float k = rate::smooth(f.fly);
       f.pos = mix(mix(f.from, mid, k), mix(mid, to, k), k);
     } else {
-      // quick at first, so the thing is drawn once (twice when it is small), then slowly for as long as it stays
-      float len = lengthOf(path);
-      float quickLap = std::clamp(len / 520, 0.42f, 1.3f), quickLaps = loop && len < 260 ? 2.f : 1.f;
-      float slowLap = std::max(loop ? 2.6f : 2.2f, len / 100);
-      float slow = rate::smooth(std::clamp((f.on - quickLaps * quickLap) / 0.5f, 0.f, 1.f));
-      f.laps += dt * ((1 - slow) / quickLap + slow / slowLap);
+      // As a hand does it (the user's friends, 2026-12-05: "distracting"; a teacher's hand goes to a thing and is
+      // still, the dot was moving 99.6% of the time it was there): once round the thing, or once along a stroke,
+      // eased to a stop, and then it rests there for as long as it stays.
+      float len = lengthOf(path), lap = std::clamp(len / 520, 0.42f, 1.3f) * 1.2f;
+      if (f.on == 0) f.lap0 = f.laps;
+      f.laps = f.lap0 + (loop ? 1.f : 0.5f) * rate::smooth(std::clamp(f.on / lap, 0.f, 1.f));
       f.on += dt;
       f.pos = onPath(path, loop, f.laps);
     }

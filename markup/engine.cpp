@@ -1081,7 +1081,7 @@ Color Engine::colorOf(const Mark &m) {
 float Engine::entranceDelay() {
   if (opt_.instant) return 0;
   if (clock_ != staggerAt_) { staggerAt_ = clock_; staggerN_ = 0; }
-  return std::min(1.f, 0.15f * staggerN_++);
+  return std::min(1.f, kStagger * staggerN_++);
 }
 
 void Engine::execStep(size_t idx) {
@@ -1256,7 +1256,7 @@ void Engine::updateProps(Obj &o, const Props &props) {
       Active a;
       a.kind = Active::NUM; a.id = o.id; a.prop = p.key;
       a.from = was; a.to = to; a.finalVal = p.val;
-      a.dur = opt_.instant ? 0 : 0.7f;
+      a.dur = opt_.instant ? 0 : 0.4f; // a re-mark lands (a `morph` is the change to watch, and takes the time it is given)
       a.blocking = false;
       a.log = "mark " + o.id + "." + p.key + " " + fmtNum(a.from) + " -> " + fmtNum(a.to);
       recordActive(a, *cur);
@@ -1266,7 +1266,7 @@ void Engine::updateProps(Obj &o, const Props &props) {
       o.strBlend[p.key] = {cur->markup(), opt_.instant ? 1.f : 0.f};
       *cur = p.val;
       Active a;
-      a.kind = Active::STR; a.id = o.id; a.prop = p.key; a.dur = opt_.instant ? 0 : 0.9f; a.blocking = false;
+      a.kind = Active::STR; a.id = o.id; a.prop = p.key; a.dur = opt_.instant ? 0 : 0.5f; a.blocking = false;
       actives_.push_back(a);
     } else if (cur && cur->type == Value::STR && p.val.type == Value::STR && cur->str != p.val.str) {
       o.strBlend[p.key] = {cur->str, opt_.instant ? 1.f : 0.f};
@@ -1274,7 +1274,7 @@ void Engine::updateProps(Obj &o, const Props &props) {
       if (Mark *mk = mark(o.id); mk && p.key == catProp(*mk)) colorForKey("cat:" + p.val.str); // only a category's new value is a colour (not a label, a pointer's at=)
       if (Mark *mk = mark(o.id); mk && p.key == "tex") wantPace(*mk, o.strBlend[p.key].first, false);
       Active a;
-      a.kind = Active::STR; a.id = o.id; a.prop = p.key; a.dur = opt_.instant ? 0 : 0.8f; a.blocking = false;
+      a.kind = Active::STR; a.id = o.id; a.prop = p.key; a.dur = opt_.instant ? 0 : 0.45f; a.blocking = false;
       actives_.push_back(a);
     } else {
       if (p.val.isNumeric() || (cur && cur->isNumeric())) recordSet(o.id, p.key, cur ? *cur : Value::number(NAN), p.val);
@@ -1303,6 +1303,7 @@ void Engine::doMark(const Line &ln) {
     m.order = (int)order_.size();
     m.appear = opt_.instant ? 1 : 0;
     m.enterIn = entranceDelay();
+    m.cameAt = clock_;
     m.view = curView_;
     bool rested = restDue_;
     if (findProp(m.props, "tex")) { logTime("texnew " + ln.id); restDue_ = anySay_; } // a formula appearing is a formula changing (settled 1 s later); the opening formula needs no rest
@@ -1338,7 +1339,7 @@ void Engine::doMark(const Line &ln) {
     m.category = ln.category;
     colorForKey("cat:" + ln.category);
     Active a;
-    a.kind = Active::STR; a.id = m.id; a.prop = "@category"; a.dur = opt_.instant ? 0 : 0.8f; a.blocking = false;
+    a.kind = Active::STR; a.id = m.id; a.prop = "@category"; a.dur = opt_.instant ? 0 : 0.45f; a.blocking = false;
     actives_.push_back(a);
   }
   updateProps(m, ln.props);
@@ -1352,7 +1353,7 @@ void Engine::doLink(const Line &ln) {
   if (it == links_.end()) {
     Link l;
     l.id = ln.id; l.kind = ln.kind; l.a = ln.a; l.b = ln.b; l.directed = ln.directed;
-    l.props = ln.props; l.order = (int)order_.size(); l.appear = opt_.instant ? 1 : 0; l.enterIn = entranceDelay();
+    l.props = ln.props; l.order = (int)order_.size(); l.appear = opt_.instant ? 1 : 0; l.enterIn = entranceDelay(); l.cameAt = clock_;
     order_.push_back(ln.id);
     wantWord(links_.emplace(ln.id, l).first->second);
   } else {
@@ -1372,7 +1373,7 @@ void Engine::doGroup(const Line &ln) {
   if (it == groups_.end()) {
     Group g;
     g.id = ln.id; g.kind = "box"; g.members = ln.members; g.props = ln.props;
-    g.order = (int)order_.size(); g.appear = opt_.instant ? 1 : 0; g.enterIn = entranceDelay();
+    g.order = (int)order_.size(); g.appear = opt_.instant ? 1 : 0; g.enterIn = entranceDelay(); g.cameAt = clock_;
     order_.push_back(ln.id);
     groups_.emplace(ln.id, g);
   } else {
@@ -1728,6 +1729,10 @@ void Engine::tickSay(float dt) {
     say_.t += dt;
   }
   leadFinger();
+  // what a cue brings has landed when its word is said: its lines start a moment before the word (a line fires once)
+  for (size_t w = say_.nextWord; w < say_.words.size() && say_.start[w] - kCueLead <= say_.t; w++)
+    for (auto &h : say_.words[w].hooks)
+      if (h.rfind("@pt:", 0) != 0) fireHook(h);
   while (say_.nextWord < say_.words.size() && say_.start[say_.nextWord] <= say_.t) {
     for (auto &h : say_.words[say_.nextWord].hooks) fireHook(h);
     emit("word " + std::to_string(say_.uid) + " " + std::to_string(say_.nextWord));
@@ -2053,7 +2058,7 @@ void Engine::update(float dt) {
   still_ = changing ? 0 : still_ + dt;
   captionT_ += dt;
   // the name heads the empty stage; when the first thing arrives it goes to the corner (0.6 s)
-  if (headline_ < 1 && (opt_.instant || !stageEmpty())) headline_ = opt_.instant ? 1 : std::min(1.f, headline_ + dt / 0.6f);
+  if (headline_ < 1 && (opt_.instant || !stageEmpty())) headline_ = opt_.instant ? 1 : std::min(1.f, headline_ + dt / 0.35f);
 
   // entrance + focus easing
   auto lit = [&](const Obj &o) -> float {
@@ -2075,14 +2080,20 @@ void Engine::update(float dt) {
     if (auto ofv = findProp(o.props, "of"); ofv && ofv->str == focus_) return 0.7f;
     return 0.2f;
   };
-  // an entrance takes 1 s (3Blue1Brown's fades run 1 to 2 s; docs/3b1b-habits.md)
-  float appearRate = opt_.instant ? 1e9f : 1.f / 1.0f;
+  // an entrance lands (kEnter; it was a 1 s fade, after 3Blue1Brown's, which a video plays ahead of its narration
+  // and a live lesson cannot); a stroke is drawn in (kDraw)
+  auto drawnIn = [&](const Obj &o) {
+    if (links_.count(o.id)) return true;
+    const std::string &k = o.kind;
+    return isCurveKind(k) || k == "line" || k == "arrow" || (isWorldKind(k) && k != "grid");
+  };
   for (auto &id : order_) {
     Obj *o = find(id);
     if (!o) continue;
     if (!opt_.instant && waitsForWord(*o)) { o->lit = lit(*o); continue; } // it arrives on the word that points at it
     if (o->enterIn > 0 && !opt_.instant) { o->enterIn -= dt; continue; }
-    o->appear = std::min(1.f, o->appear + dt * appearRate);
+    o->appear = opt_.instant ? 1 : std::min(1.f, o->appear + dt / (drawnIn(*o) ? kDraw : kEnter));
+    o->there = o->appear >= 1 ? o->there + dt : 0;
     o->lit = opt_.instant ? lit(*o) : smoothApproach(o->lit, lit(*o), dt, 7);
   }
   if (!opt_.shadow) layout(opt_.instant ? 1.f : dt);

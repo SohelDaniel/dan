@@ -405,6 +405,7 @@ void Engine::wantWord(Obj &o) {
 void Engine::arriveNow(Obj &o) {
   o.wait = Obj::Wait::No;
   o.waitStep = SIZE_MAX;
+  o.cameAt = clock_;
   if (anySay_) settleDue_ = true; // it lands before the next sentence begins
 }
 

@@ -1036,14 +1036,14 @@ static float gapAfterFirst(const std::string &text) {
   return start2 - end1;
 }
 
-TEST_CASE("a thing that arrives on a sentence's last word has landed before the next sentence starts; one that landed long ago, or nothing new, holds nothing") {
+TEST_CASE("a move that outlasts its sentence has landed and been seen still before the next one starts; what landed while the voice spoke, or nothing new, holds nothing") {
   initFonts();
   const std::string open = "mark a box label=\"a\"\n";
-  float late = gapAfterFirst(open + "Say: \"Here it |go|comes.\"\n@go mark b box label=\"b\"\nSay: \"Two.\"\n");
-  CHECK(late >= 0.55f); // b has faded in and been seen still for a beat (the next sentence used to start at once)
-  CHECK(late <= 1.7f);  // never longer than an entrance and its beat
+  // a thing brought on the last word has landed on that word (an entrance was a second: the next sentence waited for it)
+  CHECK(gapAfterFirst(open + "Say: \"Here it |go|comes.\"\n@go mark b box label=\"b\"\nSay: \"Two.\"\n") < 0.3f);
   float moved = gapAfterFirst("mark d bar v=1\nSay: \"Now it |go|grows.\"\n@go morph d.v -> 5 1.6s\nSay: \"Two.\"\n");
-  CHECK(moved >= 1.05f); // the move outlasts the sentence; when it lands it is seen still (it used to be talked over)
+  CHECK(moved >= 0.85f); // the move outlasts the sentence; when it lands it is seen still (it used to be talked over)
+  CHECK(moved <= 1.9f);
   CHECK(gapAfterFirst(open + "Say: \"Here |go|it comes, and then quite a few more words follow it all the way to the end.\"\n"
                              "@go mark b box label=\"b\"\nSay: \"Two.\"\n") < 0.1f);
   CHECK(gapAfterFirst(open + "Say: \"One.\"\nSay: \"Two.\"\n") < 0.1f); // the opening picture is no reason to wait
@@ -1530,13 +1530,71 @@ TEST_CASE("the pointer is on a thing when its word is said, and stays on it whil
   CHECK(apartFrom(e.pointerAt(), box) < 30);
   Vector2 was = e.pointerAt();
   run(e, 0.5f);
-  CHECK(std::hypot(e.pointerAt().x - was.x, e.pointerAt().y - was.y) > 2); // and it keeps moving: the eye has something to hold
+  CHECK(std::hypot(e.pointerAt().x - was.x, e.pointerAt().y - was.y) < 0.5f); // and it rests there, as a finger does (it used to circle for as long as it stayed)
+}
+
+TEST_CASE("the pointer draws a thing once and then rests on it; said again, the thing is drawn again") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
+                     "Say: \"Here are two boxes, standing side by side for a little while.\"\n"
+                     "Say: \"Now look at [a]alpha, and keep looking at it for quite a long while, and then once more at [a]alpha before we stop.\"\n"));
+  REQUIRE(untilSaid(e, "a"));
+  Vector2 at = e.pointerAt();
+  float drawn = 0, longest = 0;
+  for (int i = 0; i < 150; i++) { // two and a half seconds on it
+    e.update(1.f / 60);
+    Vector2 now = e.pointerAt();
+    float step = std::hypot(now.x - at.x, now.y - at.y);
+    if (step > 0.2f) longest = (i + 1) / 60.f;
+    drawn += step;
+    at = now;
+  }
+  Rectangle box;
+  REQUIRE(e.refBox("a", box));
+  float round = 2 * (box.width + box.height);
+  CHECK(drawn > 0.5f * round); // it went round the thing
+  CHECK(drawn < 1.6f * round); // once (it used to go round and round: some 1.7 turns in its first second, then on and on)
+  CHECK(longest < 2.0f);       // and was still within two seconds
+  CHECK(e.pointerOn() == "a");
+  float again = 0;
+  for (int i = 0; i < 60 * 8 && !e.finished(); i++) {
+    e.update(1.f / 60);
+    Vector2 now = e.pointerAt();
+    again += std::hypot(now.x - at.x, now.y - at.y);
+    at = now;
+  }
+  CHECK(again > 0.5f * round); // the second "alpha" drew it again
+}
+
+TEST_CASE("what arrives on its word has landed when the word is said: an entrance is a quarter of a second and a cue starts ahead of its word") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark d bar v=1 label=\"d\"\n"
+                     "Say: \"Here is a box and a bar, and in a moment a second box |go|arrives beside them, and after that the bar |ch|grows as well.\"\n"
+                     "@go mark b box label=\"beta\"\n@ch mark d v=5\n"));
+  REQUIRE(until(e, "Here is", 0.35f));
+  CHECK(e.arrived("a") >= 1); // the opening picture is in as the voice starts (it faded in over a whole second)
+  const size_t arrives = 14, grows = 22; // the words the two cues stand on
+  for (int i = 0; i < 60 * 30 && e.arrived("b") <= 0; i++) e.update(1.f / 60);
+  float started = e.sayingFor();
+  for (int i = 0; i < 60 && e.arrived("b") < 1; i++) e.update(1.f / 60);
+  float landed = e.sayingFor();
+  REQUIRE(e.wordStart(arrives) > 0);
+  CHECK(started < e.wordStart(arrives));          // its line began before the word
+  CHECK(landed - started <= 0.3f);                // and an entrance is short
+  CHECK(landed <= e.wordStart(arrives) + 0.12f);  // so b stands there as "arrives" is said (it was half faded in a second after)
+  double v = 0;
+  for (int i = 0; i < 60 * 30 && e.sayingFor() < e.wordStart(grows) + 0.3f; i++) e.update(1.f / 60);
+  REQUIRE(e.member("d", "v", v));
+  CHECK(v > 4.9); // a re-mark has landed a third of a second after its word (it took 0.7 s from the word)
 }
 
 TEST_CASE("there is one pointer: the next thing the voice points at takes it, and it lets go when its sentence is over") {
   initFonts();
   Engine e(live());
   REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
+                     "Say: \"Two boxes stand here, side by side, for a little while.\"\n" // they have stood: a thing that arrives on its word is not pointed at
                      "Say: \"First [a]alpha and then, a little later on, comes [b]beta at last.\"\n"
                      "Say: \"And that is still what this next sentence is about, though it points at nothing.\"\n"
                      "Say: \"But by now we have moved on, and talk only in general.\"\n"));
@@ -1552,21 +1610,36 @@ TEST_CASE("there is one pointer: the next thing the voice points at takes it, an
   CHECK(e.pointerOn().empty());
 }
 
-TEST_CASE("one thing that arrives on a word takes the pointer, as a hand goes where the chalk is; a crowd does not") {
+TEST_CASE("a thing that arrives on a word is not pointed at, arriving was the pointing; a thing that changes on a word is; one of several that came together is") {
   initFonts();
-  std::string start = "schema numberline prop=won range=[-2,5]\nmark a dot won=-1 label=\"first\"\n"
-                      "Say: \"Look at [a]this one first, and keep looking at it for a while.\"\n"
-                      "Say: \"Then more of them |x|land over there, far to the right of it, as we watch.\"\n";
+  std::string start = "schema numberline prop=won range=[-2,5]\nmark a dot won=-1 label=\"first\"\nmark z dot won=0 label=\"second\"\n"
+                      "Say: \"Two of them stand here to begin with, for a little while.\"\n"
+                      "Say: \"Then, as we watch, something |x|happens over there, far to the right of it, and we go on talking for a while.\"\n";
   Engine one(live());
   REQUIRE(one.loadText(start + "@x mark n dot won=4 label=\"new\"\n"));
-  REQUIRE(until(one, "Then more", 3.0f));
-  CHECK(one.pointerOn() == "n");
+  REQUIRE(until(one, "Then, as", 2.6f));
+  CHECK(one.arrived("n") >= 1);
+  CHECK(one.pointerOn().empty()); // the dot used to go round what had only just appeared
+  Engine moved(live());
+  REQUIRE(moved.loadText(start + "@x mark a won=4\n"));
+  REQUIRE(until(moved, "Then, as", 2.6f));
+  CHECK(moved.pointerOn() == "a"); // what has stood and now changes: the hand goes where the chalk is
   Rectangle box;
-  REQUIRE(one.refBox("n", box));
-  CHECK(apartFrom(one.pointerAt(), box) < 30);
+  REQUIRE(moved.refBox("a", box));
+  CHECK(apartFrom(moved.pointerAt(), box) < 30);
+  Engine which(live()); // two things came in together as the sentence began: its word has to say which
+  REQUIRE(which.loadText("mark p box label=\"alpha\"\nmark q box label=\"beta\"\nSay: \"Of these, [q]this one matters, and we will say why at some length now.\"\n"));
+  REQUIRE(untilSaid(which, "q"));
+  run(which, 0.3f);
+  CHECK(which.pointerOn() == "q");
+  Engine alone(live()); // one thing came in by itself as the sentence began: nothing to tell apart
+  REQUIRE(alone.loadText("mark q box label=\"beta\"\nSay: \"Now [q]this one matters, and we will say why at some length now.\"\n"));
+  REQUIRE(untilSaid(alone, "q"));
+  run(alone, 0.3f);
+  CHECK(alone.pointerOn().empty());
   Engine crowd(live());
   REQUIRE(crowd.loadText(start + "@x mark n1 dot won=3 label=\"\"\n@x mark n2 dot won=4 label=\"\"\n@x mark n3 dot won=5 label=\"\"\n"));
-  REQUIRE(until(crowd, "Then more", 3.0f));
+  REQUIRE(until(crowd, "Then, as", 2.6f));
   CHECK(crowd.pointerOn().empty()); // it is on none of them
 }
 
@@ -1768,6 +1841,7 @@ TEST_CASE("when a crowd of new things arrives elsewhere, the pointer lets go of 
   initFonts();
   Engine e(live());
   REQUIRE(e.loadText("schema numberline prop=won range=[-2,5]\nmark a dot won=-1 label=\"first\"\n"
+                     "Say: \"One of them stands here to begin with, for a little while.\"\n"
                      "Say: \"Look at [a]this one while more of them |x|land over there, far to the right of it, and we keep on talking.\"\n"
                      "@x mark n1 dot won=3 label=\"\"\n@x mark n2 dot won=4 label=\"\"\n@x mark n3 dot won=5 label=\"\"\n"));
   REQUIRE(untilSaid(e, "a"));
@@ -1794,6 +1868,7 @@ TEST_CASE("a pile is pointed at by the name its things share, and a group by its
   Engine e(live());
   REQUIRE(e.loadText("schema numberline prop=won range=[-2,5] bin=1\nmark g1 dot game won=-1 label=\"\"\n"
                      "mark g2 dot game won=-1 label=\"\"\nmark g3 dot game won=4 label=\"\"\n"
+                     "Say: \"Three dots stand on the line, for a little while.\"\n" // they have stood: a pile that has just arrived is not pointed at
                      "Say: \"Here are [game]these games, each one a dot on the line, and we look at them for a good while.\"\n"));
   REQUIRE(untilPointerOn(e, "game")); // "these games" had nothing to be pointed at by: the pointer stayed away
   run(e, 0.8f);
