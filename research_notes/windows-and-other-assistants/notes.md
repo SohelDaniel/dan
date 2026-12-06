@@ -63,6 +63,9 @@ logic are the same code on both.
 
 ## 3. The python sandbox is the one piece that needs care
 
+(Section 8, later the same day: no real answer has ever had a python block, so Windows starts without them and
+this piece leaves the first version's list.)
+
 A python block is code the model wrote, run on the learner's machine. On the Mac it runs under `sandbox-exec`
 with CPU and file-size limits. The tempting cross-platform answer is Python compiled to WebAssembly (Pyodide)
 inside Node. **It is not a sandbox**: a talk at DEF CON 34 showed seven products that relied on it, and two CVEs
@@ -145,6 +148,121 @@ engine's snapshots on GitHub's Windows runner; Codex on Windows; whether `codex 
 pieces; OpenAI's own terms for an unlisted app; Antigravity CLI's free plan, terms and instruction override;
 any lesson written by a model that is not Claude's since October.
 
+## 8. A second look, the same night: two friends on Windows want it
+
+The user's questions after reading the above: what "the python blocks need a new sandbox" means; whether Windows
+really forbids a line in the terminal, and whether Dan could be packaged some other way; an API key, a
+subscription, or neither; how demand for a Windows version is measured. Nothing built. Outside claims are search
+summaries again.
+
+### The python blocks: leave them out on Windows
+
+The tutor may write a few lines of Python before a scene to work numbers out (two hundred dice rolls, a sum over
+many terms). That is a program written a second ago by a model, run on the learner's computer, so on the Mac it
+runs locked in: no files, no network, four seconds (`sandbox-exec`, chat/compute.mjs). Windows has no such
+command; "a new sandbox" is that room built again.
+
+**Counted in the user's real chats: no answer has ever had a python block** (0 of 155 answers in 87 chats here,
+0 of 3 in the one chat in Dan), though the prompt offers them. So Windows starts without them: the prompt's
+section on computing is left out there, and the sandbox leaves the list of what a first Windows version needs.
+
+If they are wanted later: Windows' own lock is AppContainer. A child process is started with a security
+capabilities attribute (`UpdateProcThreadAttribute`, `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`); with no
+capabilities it has no network, and reaches only the files its container's identity was granted. A job object
+limits time and memory. Nothing was found on Python inside one: the interpreter must at least read its own
+folder, which is a grant to write. And Pyodide inside a browser's worker is locked in by the browser; the two
+CVEs of section 3 were Pyodide on Node.
+
+### The install wall, more exactly
+
+Windows allows the line. PowerShell has `irm … | iex`, Claude Code's own install is such a line, and a file it
+fetches carries no Mark of the Web, so SmartScreen (the blue "Windows protected your PC") says nothing. The wall
+is the second guard, Smart App Control, and it is a wall only where it is on:
+
+- **On**: an app runs if Microsoft's cloud model trusts it or it is validly signed. Nothing allows one app.
+- **Evaluation**: where a newly installed Windows 11 starts. It blocks nothing, and Windows turns it on or off
+  by itself after watching the PC.
+- **Off**: a PC that was upgraded from Windows 10, a managed device, and whoever switched it off (since 2026
+  without installing Windows again, by secondary sources).
+
+Where to read it: Windows Security, App & browser control, Smart App Control. **For two friends the first
+question is their own PC's state.** Not found stated anywhere: that an unsigned program started from PowerShell
+is blocked when it is on (believed: it is a rule about what may run, not about where a file came from); whether
+it looks at scripts at all (App Control's script enforcement leaves alone what a host like Node runs: an allowed
+host runs any script).
+
+### Four ways to package it
+
+1. **Unsigned, by the line.** Runs wherever Smart App Control is not on. Free. Right for testers.
+2. **A certificate.** For an individual about 149 to 219 dollars a year from resellers (an identity check; the
+   key on a hardware token or in a signing service; at most 458 days a certificate since 2026-03). Runs
+   everywhere. It is Windows' Developer ID.
+3. **The Store.** Free for individuals, and an MSIX package is signed by the Store itself (an exe or MSI
+   handed in must come signed). Installing and updating become "get it in the Store". Not known: whether an
+   app that starts another program (Claude Code) and carries a Node and a Python is certified.
+4. **No program of ours at all: the stage in the browser.** The engine built for WebAssembly (raylib has a web
+   target), the stage a canvas in the page; what runs natively is Node, signed by its makers, and Claude Code,
+   signed by Anthropic. Nothing unsigned to block. It costs most of the engine's edges: the voice through the
+   browser's audio, formulas typeset in the page, fonts carried (a page cannot read the system's, and layout
+   is measured in the stage's font, so every golden moves), covers and saved videos (a headless engine has no
+   browser). It gives: the stage as an element of the page (what `tutor trial` asks of the Mac app is simply
+   so), Linux, and the first half of any hosted Dan.
+
+The view: 1 for the two friends, 2 on the day Windows is for everyone, 3 worth one submission once a package
+exists, 4 only if a hosted Dan becomes the plan (below), because then it is needed anyway.
+
+### Building with no Windows machine
+
+GitHub's hosted Windows machines are free for a public repository: every push can compile the engine and run
+the unit tests and `--check` there (no display: whether a snapshot can be taken is not known). The window needs
+a friend's eyes. A virtual machine on an Apple silicon Mac is Windows on ARM; the friends' PCs are x64.
+
+### Who pays for the AI
+
+What a learner needs today is a Claude plan whose Claude Code runs Opus. Whether the 20 dollar plan does, in
+late 2026, secondary sources disagree (two say yes, one older says Opus is billed apart there): to read on
+Anthropic's own page before a friend is told what to buy.
+
+- **Their own plan** (today). Costs the author nothing, and is no business.
+- **Their own API key.** Works already (`ANTHROPIC_API_KEY` in the environment); a field in Settings is small.
+  About a dollar a lesson of five parts and 15 to 20 cents of voice, so past some sixteen lessons a month a
+  plan is cheaper. The usual way of small AI tools ("bring your own key").
+- **A paid Dan on the author's key.** The key cannot be inside the app, so: a server with accounts, a meter and
+  limits; the Claude side rebuilt on the API (a plan's sign-in may not be resold); payments (Stripe does not
+  serve sellers in every country; a merchant of record such as Polar or Lemon Squeezy pays out to more and
+  handles sales tax, for about 5% and 50 cents a payment); a tax registration, refunds, support, and lessons
+  that pass through the author's server. At 20 dollars a month it breaks even near sixteen lessons, and a
+  learner who studies daily costs more than they pay unless capped. Its natural shape is Dan as a website
+  (way 4 above with this): no install, any system, no AI subscription of the learner's. Months of work.
+
+The view: the first stays. The key field when a friend says they have no Claude plan and will not get one: it
+is the bridge, and the first evidence that anyone pays by the lesson. The paid Dan not at five users: first
+evidence that strangers want it. Another assistant stays behind the by-hand test of section 5.
+
+### How demand is measured
+
+What is usual, weakest evidence last:
+
+- **A pre-order**: money before the thing exists.
+- **A waitlist behind a button** (a "fake door"): "Windows: tell me when it is ready", sign-ups counted against
+  visitors (the bar usually quoted is 5 to 10%), and an honest "not yet" behind the click.
+- **What visitors run**: the share of each system among a page's visitors, from web analytics.
+- **Talking to users** about what they did, never what they would do ("The Mom Test").
+- **A board or an issue to vote on**, for people who already use it.
+- **A survey of users** (Sean Ellis's question: 40% "very disappointed" without it), which means something
+  from some dozens of answers on.
+
+For Dan now, with a handful of users: ask them. Three questions for the two friends: which Windows and what
+Smart App Control says; which AI they pay for; whether they have half an hour to be the first tester. For
+strangers, one line on the page with a place to leave an address or a thumb (a public issue keeps nobody's
+address), on the user's word; the website has no analytics today.
+
+### Not checked, this time
+
+Smart App Control against an unsigned program fetched by PowerShell, on a real PC; Python in an AppContainer;
+the Store's verdict; what the 20 dollar Claude plan runs in Claude Code; whether the merchants of record take
+an individual without a company; the engine built for the web at all.
+
 ## Sources (search summaries, 2026-12-06)
 
 - Claude Code on Windows: https://code.claude.com/docs/en/setup
@@ -164,3 +282,25 @@ any lesson written by a model that is not Claude's since October.
 - Gemini CLI and Antigravity CLI: https://github.com/google-gemini/gemini-cli/discussions/27274 ,
   https://antigravity.google/docs/cli/reference/ , https://github.com/google-antigravity/antigravity-cli/issues/840 ,
   https://discuss.ai.google.dev/t/antigravity-cli-agy-is-non-interactive-use-p-launched-from-a-terminal-ai-coding-assistant-allowed-under-the-additional-terms/205902
+
+For section 8:
+
+- Smart App Control's states: https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app ,
+  https://www.windowslatest.com/2025/12/16/microsoft-confirms-you-can-soon-disable-smart-app-control-without-reinstalling-windows-11/ ,
+  https://endpointweekly.com/blog/smart-app-control-vs-wdac-signing.html
+- Script enforcement and hosts it does not see: https://learn.microsoft.com/en-us/windows/security/threat-protection/windows-defender-application-control/design/script-enforcement
+- Certificates for an individual: https://cheapsslsecurity.com/fastssl/code-signing-certificate.html ,
+  https://codesigningstore.com/cheap-code-signing-certificates
+- The Store signs MSIX, not an exe or MSI: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options ,
+  https://learn.microsoft.com/en-us/windows/apps/distribute-through-store/how-to-distribute-your-win32-app-through-microsoft-store
+- AppContainer: https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer ,
+  https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute ,
+  https://docs.rs/crate/rappct/0.12.4/source/EXAMPLES.md
+- What the Claude plans run: https://threatfrontier.com/articles/claude-pro-vs-max-claude-code-limits-opus-5-5 ,
+  https://claudelog.com/claude-code-limits/ , https://www.mindstudio.ai/blog/claude-pricing-plans-explained
+- Merchants of record: https://polar.sh/docs/merchant-of-record/supported-countries ,
+  https://docs.lemonsqueezy.com/help/getting-started/supported-countries , https://payhip.com/blog/paddle-alternatives/
+- Measuring demand: https://userpilot.com/blog/fake-door-testing/ ,
+  https://www.revenuecat.com/blog/growth/customer-validation-subscription-app ,
+  https://www.typeform.com/blog/market-validation-how-to-test-demand-before-you-build ,
+  https://cut-the-saas.com/guides/how-to-validate-a-startup-idea
