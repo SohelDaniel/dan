@@ -26,6 +26,27 @@ Say: "And this part is the energy of |h|height."
 with mark e brace of=f[pe] label="height"
 ```
 
+### The moment a part was built for
+Use once in a part that has one: the sentence where the thing the part is about happens. Not in a part that only
+sets up, and never twice.
+Tools: `stress x` on the line before that sentence, `x` the thing it happens to. The rest of the stage steps back,
+what happens to `x` (and what is drawn from the same number) runs slowly, and the stage holds a beat before
+the next sentence. No `wait` after it, no `focus` with it; keep the sentence short.
+```
+schema axes x=[-0.5,3] y=[-1,9] xlabel="x" ylabel="x²"
+mark f path fn={x^2} label="x²"
+mark h param value=1.5
+mark p dot x=1 y={f(1)} label="P"
+mark q dot x={1+h} y={f(1+h)} label="Q"
+mark sec line x1=1 y1={f(1)} x2={1+h} y2={f(1+h)} extend=1 label="the line through both"
+Say: "Two points on the curve, [p]P and [q]Q, and the [sec]line through them."
+stress sec
+Say: "Now Q |slides|slides down the curve toward P."
+@slides morph h.value -> 0.01 2s
+with link near similar q -- p
+Say: "The line never vanishes. It settles, and where it settles is the tangent at P."
+```
+
 ### The working of a step you skip, small
 Use when you say the result of a calculation you don't walk through, and a careful learner would want to check it:
 a product that isn't instant, a carry, a borrow, a jump in the algebra. Not for sums anyone does in their head.
@@ -338,7 +359,7 @@ Say: "Distance is speed times |time|time."
 Use for algebra: one step per sentence, each a morph of the one formula; after the step the next step builds on
 (the subgoal), a digest sentence that reads the result off the stage in other words, pointing, then silence.
 Tools: `morph f.tex` per step; `[f]` and `f[part]` to point while reading it back; `wait 2s` (a subgoal),
-`wait 3s` (the crux, with a question or a re-framing instead of a digest). Not after routine steps.
+`stress f` before the crux and `wait 3s` after its question or re-framing. Not after routine steps.
 ```
 mark f tex tex="\begin{aligned} x^2 + 6x + 2 &= 0 \end{aligned}"
 Say: "Move the two to the other |side|side."

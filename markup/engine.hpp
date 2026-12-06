@@ -335,6 +335,8 @@ public:
   void seekSay(int n);                      // to the start of the n-th spoken line (from 0), then on from there
   bool playerLine(const std::string &l);    // "#!play", "#!pause", "#!back", "#!forward", "#!say N", "#!speed S": true when it was one
   float sayingFor() const { return say_.active ? say_.t : 0; } // seconds into it
+  std::string stressOn() const { return stress_.on ? stress_.id : ""; } // the thing whose moment this is ("" outside one)
+  float litOf(const std::string &id) { Obj *o = find(id); return o ? o->lit : 0; } // how lit a thing is, 0..1 (tests)
   float wordStart(size_t w) const { return w < say_.start.size() ? say_.start[w] : -1; } // when the sentence being said reaches its w-th word (tests)
   float arrived(const std::string &id) { Obj *o = find(id); return o ? o->appear : 0; }   // how far in a thing is, 0..1 (tests)
 
@@ -638,6 +640,16 @@ private:
   std::vector<Active> actives_;
   SayRun say_;
   std::string focus_;
+  // `stress x`: the one moment of a part. The rest steps back (less far than for focus), what happens to x runs
+  // slowly, and when its sentence is over the stage holds still for a beat before anything follows; then
+  // everything returns. Once a part: a second is a `focus` (and a lint).
+  struct Stress { std::string id; bool on = false, holding = false; float held = 0, waited = 0; } stress_;
+  bool stressUsed_ = false; // in the part being played
+  void tickStress(float dt);
+  void endStress();
+  bool stressSlows(const std::string &id); // a change to this thing is part of the moment: the thing itself, or a value it is written in terms of
+  bool movesWith(const std::string &a, const std::string &b); // one param moves both
+  bool leansOn(const std::string &id, const std::string &on, int depth = 0); // thing `id` is written in terms of `on` ({expr}, on=, of=, at=), directly or through another
   std::string schema_ = "auto", autoSchema_ = "free", title_;
   float headline_ = 1; // 0: a new scene's name, large in the centre of an empty stage; 1: in the corner
   bool stageEmpty();
@@ -654,6 +666,11 @@ private:
   // the rest after a formula step: a sentence that changed a formula is followed by kRest seconds with nothing
   // moving before the next one starts (3Blue1Brown's wait after a transform; research_notes/Pacing/)
   static constexpr float kRest = 1.0f;
+  // the moment (`stress`): how long the stage holds still after it, how slowly it runs, and the longest it may keep the lesson
+  static constexpr float kStressBeat = 1.2f, kStressSlow = 0.5f, kStressMax = 8.0f, kStressDim = 0.4f; // … and how far the rest steps back
+  static constexpr float kStressLong = 3.5f; // a change is slowed to at most this long: one already longer is slow enough to watch
+  // the pace of a change of `dur` seconds inside the moment: half speed, but never stretched past kStressLong
+  static float stressPace(float dur) { return dur > 0 ? dur / std::min(dur / kStressSlow, std::max(dur, kStressLong)) : kStressSlow; }
   // What arrives lands on its word (2026-12-06; research_notes/motion-taste): an entrance is a quarter of a second
   // and begins before the word, so the thing stands there when it is said, where a 1 s fade begun on the word was
   // half in when the word was over. A stroke is drawn in a little longer: a line seen being drawn says it is one.

@@ -2175,3 +2175,128 @@ TEST_CASE("the hand is not ink: nothing for the checker or the readback, none on
   for (int i = 0; i < 60; i++) still.touch(i ? p : Vector2{3, 3}, false, 1.f / 60);
   CHECK(still.touching().empty());
 }
+
+// ---- the moment of a part (2026-12-06): `stress x`, and what the engine does with it
+
+struct Moment { float gap = -1, lowest = 1; double midway = 0; std::string during, inBeat, after; };
+
+TEST_CASE("stress gives a part's one moment room: the rest steps back, the change runs at half speed, the stage holds a beat, and all returns") {
+  initFonts();
+  const std::string scene = "mark d bar v=1 label=\"d\"\nmark o box label=\"other\"\nSay: \"Here they are, for a little while.\"\n";
+  const std::string moment = "Say: \"And now, after all of that, it |go|grows.\"\n@go morph d.v -> 5 1.6s\nSay: \"Two.\"\n";
+  auto second = [&](const std::string &text) { // the scene's second sentence, and the way to its third
+    Engine e(live());
+    REQUIRE(e.loadText(text));
+    REQUIRE(until(e, "And now", 0.05f));
+    Moment m;
+    float end = -1;
+    while (!e.sayingNow().empty() && !e.finished()) {
+      e.update(1.f / 60);
+      m.during = e.stressOn();
+      m.lowest = std::min(m.lowest, e.litOf("o"));
+    }
+    end = e.time();
+    e.member("d", "v", m.midway);
+    for (int i = 0; i < 60 * 30 && e.sayingNow().empty() && !e.finished(); i++) {
+      e.update(1.f / 60);
+      if (e.time() - end > 0.3f && m.inBeat.empty()) m.inBeat = e.stressOn().empty() ? "-" : e.stressOn();
+    }
+    m.gap = e.time() - end;
+    m.after = e.stressOn();
+    run(e, 0.6f);
+    CHECK(e.litOf("o") > 0.9f); // everything is back
+    return m;
+  };
+  Moment plain = second(scene + moment), stressed = second(scene + "stress d\n" + moment);
+  CHECK(plain.during.empty());
+  CHECK(stressed.during == "d");
+  CHECK(stressed.lowest < 0.5f);          // the rest stepped back while it was said
+  CHECK(plain.lowest > 0.9f);
+  CHECK(stressed.midway < plain.midway - 0.5); // at the sentence's end the bar has grown less far: it runs at half speed
+  CHECK(stressed.inBeat == "d");           // the moment outlasts its sentence
+  CHECK(stressed.gap >= plain.gap + 1.0f); // by the change's slower end and a beat of stillness
+  CHECK(stressed.gap <= 8.5f);
+  CHECK(stressed.after.empty());           // and is over when the next sentence starts
+}
+
+TEST_CASE("a part has one moment: a second stress is a focus and a lint, and the next part has its own") {
+  initFonts();
+  const std::string two = "part \"One\"\nmark d bar v=1 label=\"d\"\nmark o box label=\"other\"\nSay: \"Here they are.\"\n"
+                          "stress d\nSay: \"First it |a|grows.\"\n@a morph d.v -> 3 0.4s\n"
+                          "stress o\nSay: \"Then we look at the other one for a while.\"\nSay: \"And on.\"\n";
+  Engine e(live());
+  REQUIRE(e.loadText(two));
+  REQUIRE(until(e, "Then we look", 0.5f));
+  CHECK(e.stressOn().empty());      // it is a focus: the other things step back
+  CHECK(e.litOf("d") < 0.6f);
+  float end = -1;
+  while (!e.sayingNow().empty()) e.update(1.f / 60);
+  end = e.time();
+  for (int i = 0; i < 600 && e.sayingNow().empty(); i++) e.update(1.f / 60);
+  CHECK(e.time() - end < 0.5f);     // and no beat is held for it
+  runOut(e);
+  CHECK(hasLint(e, "already has its moment"));
+  Engine next(live());
+  REQUIRE(next.loadText(two + "part \"Two\"\nstress o\nSay: \"A new part, and here is what it turns on.\"\n"));
+  REQUIRE(until(next, "A new part", 0.4f));
+  CHECK(next.stressOn() == "o");
+  Engine inst(instant()); // read, checked and decodable like any line; an instant engine holds nothing
+  played(inst, two);
+  CHECK(inst.stressOn().empty());
+  CHECK(inst.finished());
+  Engine bad(instant());
+  played(bad, "mark a box\nstress nothere\nSay: \"One.\"\n");
+  CHECK(hasLint(bad, "stress:"));
+  Engine none(instant());
+  CHECK(!none.loadText("mark a box\nstress\n")); // it needs its thing
+}
+
+TEST_CASE("the moment of a thing drawn from a number: the number's change runs slowly too, and a stressed number lights what is drawn from it") {
+  initFonts();
+  const std::string scene = "schema plane x=[0,10] y=[0,6]\nmark t param value=0\nmark ball circle x={1 + 2*t} y=3 r=0.3 label=\"ball\"\n"
+                            "mark rider label text=\"here\" at=ball\nmark wall rect x=9 y=3 w=0.4 h=4 label=\"wall\"\nSay: \"A ball and a wall, for a little while.\"\n";
+  const std::string moment = "Say: \"And now, after all of that, it |go|rolls.\"\n@go morph t.value -> 3 1.6s ease=linear\nSay: \"Two.\"\n";
+  auto atEnd = [&](const std::string &text, float &wall, float &rider) { // the clock when the sentence is over, and how lit the others were
+    Engine e(live());
+    REQUIRE(e.loadText(text));
+    REQUIRE(until(e, "And now", 0.05f));
+    wall = rider = 1;
+    while (!e.sayingNow().empty() && !e.finished()) {
+      e.update(1.f / 60);
+      wall = std::min(wall, e.litOf("wall"));
+      rider = std::min(rider, e.litOf("rider"));
+    }
+    double t = 0;
+    e.member("t", "value", t);
+    runOut(e);
+    return t;
+  };
+  float wall, rider;
+  double plain = atEnd(scene + moment, wall, rider);
+  double onBall = atEnd(scene + "stress ball\n" + moment, wall, rider);
+  CHECK(onBall < plain - 0.3);  // the ball is drawn from the clock: the clock's run is part of the ball's moment
+  CHECK(wall < 0.5f);           // the wall is not: it steps back
+  double onClock = atEnd(scene + "stress t\n" + moment, wall, rider);
+  CHECK(onClock < plain - 0.3); // stressed itself, the clock is slow
+  CHECK(wall < 0.5f);           // a number has no ink: what is drawn from it is the picture of it,
+  CHECK(rider > 0.9f);          // the ball and what sits on the ball
+  Engine e(live());
+  REQUIRE(e.loadText(scene + "stress t\n" + moment));
+  REQUIRE(until(e, "And now", 0.6f));
+  CHECK(e.litOf("ball") > 0.9f);
+  // what follows the stressed thing is part of its moment: a score read off a guess that slides
+  Engine g(live());
+  REQUIRE(g.loadText("mark a box v=1 label=\"guess\"\nmark score label value={(3 - a.v)^2} label=\"how wrong\"\nmark o box label=\"other\"\n"
+                     "Say: \"Here they are.\"\nstress a\nSay: \"Now the guess slides, and we watch for a while.\"\n"));
+  REQUIRE(until(g, "Now the guess", 0.6f));
+  CHECK(g.litOf("score") > 0.9f);
+  CHECK(g.litOf("o") < 0.5f);
+  // and so is what the same number moves along with it: the point a secant is drawn through
+  Engine sec(live());
+  REQUIRE(sec.loadText("schema axes x=[-0.5,3] y=[-1,9]\nmark f path fn={x^2} label=\"f\"\nmark h param value=1.5\nmark p dot x=1 y=1 label=\"P\"\n"
+                       "mark q dot x={1+h} y={(1+h)^2} label=\"Q\"\nmark s line x1=1 y1=1 x2={1+h} y2={(1+h)^2} extend=1 label=\"secant\"\n"
+                       "Say: \"Two points and a line.\"\nstress s\nSay: \"Now one of them slides for a good long while.\"\n"));
+  REQUIRE(until(sec, "Now one of them", 0.6f));
+  CHECK(sec.litOf("q") > 0.9f);
+  CHECK(sec.litOf("p") < 0.5f);
+}

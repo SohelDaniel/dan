@@ -348,6 +348,7 @@ void Engine::analyze(bool fresh) {
     };
     if (ln.verb == Verb::MORPH) need(ln.id, "morph");
     if (ln.verb == Verb::FOCUS) need(ln.id, "focus");
+    if (ln.verb == Verb::STRESS) need(ln.id, "stress");
     if (ln.verb == Verb::MARK)
       for (const char *k : {"region", "below", "above", "left-of", "right-of", "near", "align", "pos"})
         if (findProp(ln.props, k))
@@ -489,6 +490,8 @@ void Engine::reset() {
   actives_.clear();
   say_ = SayRun{};
   focus_.clear();
+  stress_ = Stress{};
+  stressUsed_ = false;
   finger_ = Finger{};
   if (!touch_.pin.empty()) emit("touch {}"); // what was pinned is gone with the stage: the hand lets go
   { Touch t; t.on = touch_.on; t.askable = touch_.askable; t.seen = touch_.seen; t.moved = touch_.moved; t.at = touch_.at; touch_ = t; }
@@ -584,6 +587,7 @@ void Engine::interrupt() {
   say_.active = false;
   say_.lingering = 0;
   finger_ = Finger{}; // the learner has cut in: the voice is on nothing
+  stress_ = Stress{}; // and no moment is being held
   waitingPause_ = false;
   paused_ = false;
   for (auto &a : actives_) {
@@ -868,6 +872,8 @@ void Engine::clearStage() {
   groups_.clear();
   order_.clear();
   focus_.clear();
+  stress_ = Stress{};
+  stressUsed_ = false; // a new scene is a new part
   finger_ = Finger{};
   pointNear_.clear();
   actives_.erase(std::remove_if(actives_.begin(), actives_.end(),
@@ -1241,7 +1247,25 @@ void Engine::execLine(const Line &ln) {
     if (!opt_.instant) emit("part " + std::to_string(currentPart()));
     break;
   }
-  case Verb::ABOUT: break; // a part's name, a tool it leans on, an answer to tap: the player's to show, nothing on the stage
+  case Verb::ABOUT: // a part's name, a tool it leans on, an answer to tap: the player's to show, nothing on the stage
+    if (ln.kind == "part") stressUsed_ = false; // a new part has its own moment
+    break;
+  case Verb::STRESS:
+    focus_ = ln.id;
+    revealRef(focus_);
+    if (!find(baseId(focus_))) warn("stress: '" + focus_ + "' does not exist yet");
+    if (stressUsed_) { // a part has one moment: a second is where to look, no more
+      warn("stress: line " + std::to_string(ln.lineNo) + ": this part already has its moment; a second `stress` is read as `focus`");
+      caption("stress " + focus_ + " -> the part has had its moment: read as focus");
+      break;
+    }
+    stressUsed_ = true;
+    stress_ = Stress{};
+    stress_.id = ln.id;
+    stress_.on = true;
+    logTime("stress " + ln.id);
+    caption("this is the moment -> stress " + focus_ + ": the rest steps back, what happens to it runs slowly, and the stage holds a beat after");
+    break;
   }
 }
 
@@ -1668,8 +1692,68 @@ void Engine::closeSentence() {
       execStep(i);
     }
   if (opt_.instant && sayStep_ < script_.steps.size() && script_.steps[sayStep_].main.verb == Verb::SAY) checkBinding(sayStep_, next);
-  focus_.clear(); // focus is what the voice is about: it ends with its sentence (axiom 5)
+  // focus is what the voice is about: it ends with its sentence (axiom 5). The moment of a part outlasts its
+  // sentence by a beat: the stage holds, still lit on it, and then everything returns (tickStress)
+  if (stress_.on && !opt_.instant) stress_.holding = true;
+  else { stress_ = Stress{}; focus_.clear(); }
   fresh_.clear(); // what the next sentence finds new is what arrives from here on
+}
+
+// The beat after the moment: it starts when the stage is still (a slowed change is watched to its end), and
+// nothing else runs until it is over. Never longer than kStressMax in all.
+void Engine::tickStress(float dt) {
+  if (!stress_.on) return;
+  if (!stress_.holding) return;
+  stress_.waited += dt;
+  if (still_ > 0.05f) stress_.held += dt;
+  if (stress_.held >= kStressBeat || stress_.waited >= kStressMax) endStress();
+}
+
+// Is thing `id` written in terms of `on`: an expression in one of its properties names it, it sits on it
+// (on=, of=, at=, in=, over=), or it leans on a thing that does. A tangent drawn through a point that a clock
+// moves leans on the clock.
+bool Engine::leansOn(const std::string &id, const std::string &on, int depth) {
+  Obj *o = find(id);
+  if (!o || depth > 4 || id == on) return false;
+  auto through = [&](const std::string &other) { return other == on || (other != id && find(other) && leansOn(other, on, depth + 1)); };
+  for (auto &p : o->props) {
+    if (p.val.type == Value::STR && (p.key == "on" || p.key == "of" || p.key == "at" || p.key == "in" || p.key == "over")) {
+      if (through(baseId(p.val.str))) return true;
+      continue;
+    }
+    if (p.val.type != Value::EXPR) continue;
+    const std::string &src = p.val.str;
+    for (size_t i = 0; i < src.size();) {
+      if (!std::isalpha((unsigned char)src[i]) && src[i] != '_') { i++; continue; }
+      size_t j = i;
+      while (j < src.size() && (std::isalnum((unsigned char)src[j]) || src[j] == '_')) j++;
+      if (through(src.substr(i, j - i))) return true;
+      i = j;
+    }
+  }
+  return false;
+}
+
+// Two things one number moves: a secant and the point it is drawn through, both written in terms of h.
+bool Engine::movesWith(const std::string &a, const std::string &b) {
+  for (auto &[id, m] : marks_)
+    if (m.kind == "param" && leansOn(a, id) && leansOn(b, id)) return true;
+  return false;
+}
+
+bool Engine::stressSlows(const std::string &id) {
+  if (!stress_.on || id.empty()) return false;
+  std::string it = baseId(stress_.id);
+  if (id == it) return true;
+  Obj *o = find(id);
+  return o && o->kind == "param" && leansOn(it, id); // the clock or the number the moment's thing is drawn from
+}
+
+void Engine::endStress() {
+  if (!stress_.on) return;
+  stress_ = Stress{};
+  focus_.clear();
+  logTime("stress-end");
 }
 
 void Engine::tickSay(float dt) {
@@ -1777,6 +1861,8 @@ void Engine::tickActives(float dt) {
       step = -a.delay;
       a.delay = 0;
     }
+    // the moment of a part runs slowly: what changes on the stressed thing, and what is sent to it
+    if ((a.kind == Active::NUM || a.kind == Active::STR || a.kind == Active::FLIGHT) && (stressSlows(a.id) || (a.kind == Active::FLIGHT && stressSlows(baseId(a.dest))))) step *= stressPace(a.dur);
     a.t += step;
     float k = a.dur > 0 ? std::clamp(a.t / a.dur, 0.f, 1.f) : 1.f;
     float e = a.ease ? a.ease(k) : k;
@@ -1873,6 +1959,7 @@ void Engine::skip() {
   for (auto &id : order_) if (Obj *o = find(id)) { o->appear = 1; o->enterIn = 0; o->wait = Obj::Wait::No; }
   for (auto &[id, m] : marks_) arriveAll(m);
   still_ = kSettle; // skipped ahead: nothing to wait for
+  if (stress_.holding) endStress();
 }
 
 void Engine::resume() { waitingPause_ = false; }
@@ -1994,7 +2081,7 @@ void Engine::tellPlace() {
 }
 
 bool Engine::finished() const {
-  return cursor_ >= script_.steps.size() && actives_.empty() && !say_.active && !waitingPause_;
+  return cursor_ >= script_.steps.size() && actives_.empty() && !say_.active && !waitingPause_ && !stress_.holding;
 }
 
 bool Engine::stageEmpty() {
@@ -2012,6 +2099,10 @@ void Engine::update(float dt) {
   frameDt_ = dt;
   while (!blocking() && cursor_ < script_.steps.size() && cursor_ < stopAt_) {
     const Step &next = script_.steps[cursor_];
+    if (stress_.holding && !opt_.instant) { // the beat after the moment: nothing follows until it is over
+      say_.lingering = std::max(say_.lingering, 0.7f);
+      break;
+    }
     // a formula just arrived: is this the sentence that reads it aloud? Known once it is typeset (a frame or two)
     if (next.hook.empty() && next.main.verb == Verb::SAY && !opt_.instant) decideWords(); // and which new things wait for their word
     if (next.hook.empty() && next.main.verb == Verb::SAY && !opt_.instant && pacePending()) break;
@@ -2043,7 +2134,7 @@ void Engine::update(float dt) {
   }
   tickSay(dt);
   tickActives(dt);
-  if (!opt_.instant) { tickPace(); tickWords(); }
+  if (!opt_.instant) { tickPace(); tickWords(); tickStress(dt); }
   if (opt_.instant && sampleValues() && !scanPending_) usePrescan(); // the run reads what the prescan can't: as it goes
   bool moving = say_.active;
   for (auto &a : actives_) if (a.kind != Active::WAIT) moving = true;
@@ -2061,9 +2152,14 @@ void Engine::update(float dt) {
   if (headline_ < 1 && (opt_.instant || !stageEmpty())) headline_ = opt_.instant ? 1 : std::min(1.f, headline_ + dt / 0.35f);
 
   // entrance + focus easing
+  Obj *focused = focus_.empty() ? nullptr : find(focus_);
+  bool focusParam = focused && focused->kind == "param";
   auto lit = [&](const Obj &o) -> float {
     if (focus_.empty()) return 1;
     if (o.id == focus_ || o.id == baseId(focus_)) return 1; // a[3]: the array stays lit, it dims its other cells
+    if ((focusParam || stress_.on) && leansOn(o.id, baseId(focus_))) return 1; // a number is seen in what is drawn from it; and what
+                                                                               // follows the thing whose moment it is, is part of the moment,
+    if (stress_.on && movesWith(o.id, baseId(focus_))) return 1;               // as is what the same number moves along with it
     auto g = groups_.find(focus_);
     if (g != groups_.end()) {
       std::function<bool(const Group &, int)> contains = [&](const Group &gr, int d) {
@@ -2078,7 +2174,7 @@ void Engine::update(float dt) {
       if (contains(g->second, 0)) return 1;
     }
     if (auto ofv = findProp(o.props, "of"); ofv && ofv->str == focus_) return 0.7f;
-    return 0.2f;
+    return stress_.on ? kStressDim : 0.2f; // around the moment the rest only steps back: it is still the picture the moment happens in
   };
   // an entrance lands (kEnter; it was a 1 s fade, after 3Blue1Brown's, which a video plays ahead of its narration
   // and a live lesson cannot); a stroke is drawn in (kDraw)
@@ -2092,7 +2188,7 @@ void Engine::update(float dt) {
     if (!o) continue;
     if (!opt_.instant && waitsForWord(*o)) { o->lit = lit(*o); continue; } // it arrives on the word that points at it
     if (o->enterIn > 0 && !opt_.instant) { o->enterIn -= dt; continue; }
-    o->appear = opt_.instant ? 1 : std::min(1.f, o->appear + dt / (drawnIn(*o) ? kDraw : kEnter));
+    o->appear = opt_.instant ? 1 : std::min(1.f, o->appear + dt * (stressSlows(o->id) ? kStressSlow : 1) / (drawnIn(*o) ? kDraw : kEnter));
     o->there = o->appear >= 1 ? o->there + dt : 0;
     o->lit = opt_.instant ? lit(*o) : smoothApproach(o->lit, lit(*o), dt, 7);
   }
@@ -2232,7 +2328,7 @@ std::string Engine::readback(bool comments) {
       o << "\n";
     }
   }
-  if (!focus_.empty()) o << "focus " << focus_ << "\n";
+  if (!focus_.empty()) o << (stress_.on ? "stress " : "focus ") << focus_ << "\n";
   if (cam_.on && !cam_.spec.empty()) o << cam_.spec << "\n";
   for (auto &l : spc_.spec) o << l << "\n"; // a space's camera: the lines that turned it, in order
   if (!comments) return o.str();

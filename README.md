@@ -47,7 +47,7 @@ The engine enforces six rules, so that a picture can never lie about the words.
 2. **Structure.** Baselines and scales are shared and fixed for the whole script by a prescan. They never jump mid-explanation.
 3. **Zero.** Nothing in the picture without a meaning. Unrelated things never share a colour, and two things touch only when the script relates them.
 4. **Continuity.** Every change is an eased morph. Things grow in, links draw themselves, focus fades.
-5. **Bounded focus.** `focus` lights one thing for one sentence, then everything returns.
+5. **Bounded focus.** `focus` lights one thing for one sentence, then everything returns. `stress`, a part's one moment, a beat longer.
 6. **Decodability.** `--readback` prints the scene as markup, and `--check` re-parses it to the same scene.
 
 The rule that follows from them: **position comes from structure.** There are no placement words. Columns come
@@ -296,6 +296,10 @@ send x -> y via=<link>         the copy travels along that link (a token through
 indicate a[0:4] stagger=0.4s   the pointer goes from cell to cell: counting, going through items in order
 send a[0:3] -> t stagger=0.3s  each cell's copy goes in turn (parts poured into a total); onto a span as long
                                (send a[0:3] -> b[0:3] stagger=0.3s) each goes to its own cell
+stress <id>                    this is the moment the part was built for, and the thing it happens to. On the line
+                               before its sentence: everything else steps back, what happens to <id> in that sentence
+                               runs slowly (half speed; what is drawn from it follows), and the stage holds still for
+                               a beat afterwards before the voice goes on. One a part; a second is read as `focus`
 hide <id> [0.6s]               fade it to a faint ghost (it stays a thing: opacity=0.12); a note (brace, enclose,
                                cross, …) fades out completely: a faint cross would still say "wrong"
 show <id> [0.6s]               bring it back (opacity=1)
@@ -586,6 +590,7 @@ If no schema is given, one is inferred. Paths, regions or `x=` give `axes`. `t=`
 | name, value | short text | labels; the voice carries sentences |
 | change | motion | `Active` morphs; categories cross-fade color |
 | voice subject | focus | everything else eases to 20% |
+| the moment of a part | stress | the rest eases to 40%, the change runs at half speed (stretched to 3.5 s at most), then a beat with nothing moving; `tickStress` |
 
 ## Axioms, enforced
 
@@ -593,7 +598,7 @@ If no schema is given, one is inferred. Paths, regions or `x=` give `axes`. `t=`
 2. **Structure.** Bars share a zero baseline. Scales are per property and never jump mid-script, because the whole script is pre-scanned and run ahead: the values it computes (`{expr}`, what a morph drives through one) count as much as the ones it writes. Live, where a later beat can bring a value outside the scale, the scale moves once, eased, at the next sentence start, and the stage says so (`structure:`).
 3. **Zero.** Unrelated things never share a color. Two things share ink only when the script relates them (`of=`, `on=`/`in=`/`over=`, `at=`, a name and its thing, data placed on one plot), because touching reads as a relation. Everything else is kept apart by construction where it can be (the band of formulas never reaches into a plot; a note's name never sits on another part of a formula), pulled apart in graph layouts, and otherwise reported by the checker, which sees every view's plot, ticks and title too. Where position is data (axes, number line), an overlap is reported as a lint, because coinciding reads as "equal".
 4. **Continuity.** Every change is a morph with easing. New marks grow in, links draw themselves, and focus fades.
-5. **Bounded focus.** `focus` lights one thing (or a group and its parts) and dims the rest, for one sentence: the one it is cued in, or the next one if it stands between sentences. Then everything is at full strength again.
+5. **Bounded focus.** `focus` lights one thing (or a group and its parts) and dims the rest, for one sentence: the one it is cued in, or the next one if it stands between sentences. Then everything is at full strength again. `stress` is the same light for the one moment a part was built for: it outlasts its sentence by one beat of stillness (at most eight seconds in all), once a part, and a second one in the same part is a `focus` and a lint (`stress:`).
 6. **Decodability.** `--readback` prints the final scene in the same vocabulary, plus derived facts (max, mean, order), overlaps, recent changes and lint. `--check` re-parses that readback and confirms it rebuilds the same scene.
 
 Readback looks like this:

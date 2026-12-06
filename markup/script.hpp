@@ -5,6 +5,7 @@
 //   group <id> part-of=[a,b,...] key=value ...         relation (part-of)
 //   morph <id>.<prop> [from] -> <to> [1.5s] [ease=…]   change
 //   focus <id> | none                                  the path (bounded focus)
+//   stress <id>                                        this is the moment (one a part): the stage gives it room
 //   Say: "text with |hook| markers"                    the voice
 //   with <line>     runs alongside the previous line
 //   @name <line>    deferred until the voice reaches |name|
@@ -48,7 +49,7 @@ void setProp(Props &p, const std::string &k, const Value &v);
 
 // ABOUT: what a lesson says about itself, for whoever plays it (`part "…"`, `tool "…"`, `answer "…"`: kind is the
 // word, id the text)
-enum class Verb { MARK, LINK, GROUP, MORPH, FOCUS, SAY, WAIT, PAUSE, SCHEMA, TITLE, SCENE, INDICATE, CAMERA, SEND, ABOUT };
+enum class Verb { MARK, LINK, GROUP, MORPH, FOCUS, SAY, WAIT, PAUSE, SCHEMA, TITLE, SCENE, INDICATE, CAMERA, SEND, ABOUT, STRESS };
 
 struct SayWord {
   std::string text;             // as displayed; {expr} parts are read off the stage when the word is reached

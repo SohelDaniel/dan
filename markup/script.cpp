@@ -416,6 +416,14 @@ static bool readFocus(Reading &r) {
   return true;
 }
 
+// `stress x`: the one moment of a part, and the thing it happens to. How it is shown is the engine's.
+static bool readStress(Reading &r) {
+  r.ln.verb = Verb::STRESS;
+  if (r.toks.size() < 2) return r.fail("stress needs the thing the moment happens to: stress <id>");
+  r.ln.id = r.toks[1];
+  return true;
+}
+
 // pointing: a pulse and a ring on a thing (or one cell: a[3]); transient, not part of the model
 // indicate a[2] | indicate a[0:4] stagger=0.3s: the cells pulse one after another (counting along them)
 static bool readIndicate(Reading &r) {
@@ -602,7 +610,7 @@ static bool parseLine(const std::string &rawIn, int lineNo, Line &ln, std::strin
   if (verb == "re-mark" || verb == "remark") verb = "mark"; // a re-mark is just a mark of an existing id
   static const std::map<std::string, bool (*)(Reading &)> readers = {
       {"mark", readMark},   {"link", readLink},     {"group", readGroup},       {"morph", readMorph},
-      {"focus", readFocus}, {"indicate", readIndicate}, {"point", readIndicate}, {"send", readSend},
+      {"focus", readFocus}, {"stress", readStress}, {"indicate", readIndicate}, {"point", readIndicate}, {"send", readSend},
       {"hide", readHideShow}, {"show", readHideShow}, {"wait", readWait},     {"pause", readPause},
       {"schema", readSchema}, {"camera", readCamera}, {"scene", readSceneTitle}, {"title", readSceneTitle},
       {"part", readAbout},  {"tool", readAbout},    {"answer", readAbout}};
