@@ -45,6 +45,14 @@ semver() { [[ "$1" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] }
 sha() { shasum -a 256 "$1" | cut -d' ' -f1 }
 # the oldest macOS a program says it runs on
 minos() { vtool -show-build "$1" 2>/dev/null | awk '/minos/ { print $2; exit }' }
+# the same for a static library: vtool reads nothing from an archive, so its objects are taken out and each is asked
+# (the newest of their answers; a library for two kinds of Mac is cut to ours first)
+lib_minos() {
+  local t=$(mktemp -d) o
+  ( cd $t && { lipo -thin $ARCH "$1" -output thin.a 2>/dev/null || cp "$1" thin.a } && ar x thin.a 2>/dev/null ) || true
+  for o in $t/*.o(N); do minos $o; done | sort -t. -k1,1n -k2,2n -k3,3n | tail -1
+  rm -rf $t
+}
 older_or_same() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" == "$1" ]] }
 
 # ---------------------------------------------------------------- what it brings along
@@ -66,9 +74,10 @@ deps() {
   one python $PY_FILE $PY_URL $PY_SHA
   one raylib $RL_FILE $RL_URL $RL_SHA
   have_deps || die "something fetched did not unpack as expected: look in $DEPS"
-  local m=$(minos $DEPS/raylib/lib/libraylib.a)
-  [[ -z "$m" ]] || older_or_same "$m" $MIN_MACOS || die "this raylib is built for macOS $m and later, the package for $MIN_MACOS: build raylib from its source instead"
-  print "ready: Node $($DEPS/node/bin/node --version), $($DEPS/python/bin/python$PY_V --version), raylib 6.0"
+  local m=$(lib_minos $DEPS/raylib/lib/libraylib.a)
+  [[ -n "$m" ]] || die "which macOS this raylib is built for could not be read"
+  older_or_same "$m" $MIN_MACOS || die "this raylib is built for macOS $m and later, the package for $MIN_MACOS: build raylib from its source instead"
+  print "ready: Node $($DEPS/node/bin/node --version), $($DEPS/python/bin/python$PY_V --version), raylib 6.0 (built for macOS $m and later)"
 }
 
 # ---------------------------------------------------------------- build
