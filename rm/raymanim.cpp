@@ -156,7 +156,9 @@ std::string ownHome() {
     };
     std::string exe = exePath(), beside = exe.substr(0, exe.rfind('/') == std::string::npos ? 0 : exe.rfind('/'));
     const char *told = std::getenv("TUTOR_HOME");
-    for (const std::string &dir : {std::string(told ? told : ""), std::string("."), beside, beside + "/../Resources/home"}) {
+    // an installed app's files are its own, wherever it is asked from: started in a checkout of the repository, Dan
+    // 1.0.1 took that checkout's files for its own and said it was "dev", and the installer refused the update
+    for (const std::string &dir : {beside + "/../Resources/home", std::string(told ? told : ""), std::string("."), beside}) {
       char real[PATH_MAX];
       if (holds(dir) && realpath(dir.c_str(), real)) return std::string(real); // absolute: the working folder may change
     }

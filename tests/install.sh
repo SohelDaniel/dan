@@ -10,18 +10,20 @@ BOX=$(mktemp -d "${TMPDIR:-/tmp}/dan-install-test.XXXXXX")
 trap 'pkill -f "$BOX/Applications/Dan.app/Contents/MacOS/Dan" 2>/dev/null; rm -rf "$BOX"' EXIT
 REL="$BOX/releases"; APPS="$BOX/Applications"; FAKE_HOME="$BOX/home"; mkdir -p "$FAKE_HOME/Library/Application Support/Dan" "$APPS"
 echo "a lesson" > "$FAKE_HOME/Library/Application Support/Dan/kept.txt"
+cd "$BOX" || exit 1 # the terminal stands in no folder of the tutor's, but for the one case that says so
 failed=0
 check() { if [ "$2" = ok ]; then echo "ok   $1"; else echo "FAIL $1  ${3:-}"; failed=$((failed + 1)); fi; }
 yes() { if "$@" >/dev/null 2>&1; then echo ok; else echo no; fi; }
 
 # A release as GitHub lays it out: latest/download/{latest.txt,install.sh} and download/vX/Dan-X-macos-arm64.tar.gz.
 # The app in it is a stand-in: a program that says its version, and stays up when asked to (--stay), as a Dan that
-# is open does. $2: "broken" makes one that does not say its version.
+# is open does. $2: "broken" makes one that does not say its version. Asked from a folder that holds the tutor's
+# own files it says "dev", as the real Dan 1.0.0 and 1.0.1 do (they took such a folder for their own).
 publish() {
   local v=$1 kind=${2:-good} stage="$BOX/stage" file="Dan-$1-macos-arm64.tar.gz" says="$1"
   if [ "$kind" = broken ]; then says="nothing"; fi
   rm -rf "$stage"; mkdir -p "$stage/Dan.app/Contents/MacOS" "$stage/Dan.app/Contents/Resources/home/chat" "$REL/latest/download" "$REL/download/v$v"
-  printf '#!/bin/bash\nif [ "${1:-}" = --version ]; then echo %s; exit 0; fi\nif [ "${1:-}" = --stay ]; then trap "exit 0" TERM; while :; do sleep 0.2; done; fi\n' "$says" > "$stage/Dan.app/Contents/MacOS/Dan"
+  printf '#!/bin/bash\nif [ "${1:-}" = --version ]; then if [ -f themes/folio.theme ]; then echo dev; else echo %s; fi; exit 0; fi\nif [ "${1:-}" = --stay ]; then trap "exit 0" TERM; while :; do sleep 0.2; done; fi\n' "$says" > "$stage/Dan.app/Contents/MacOS/Dan"
   chmod +x "$stage/Dan.app/Contents/MacOS/Dan"
   echo "$v" > "$stage/Dan.app/Contents/Resources/home/VERSION"; echo "// the server" > "$stage/Dan.app/Contents/Resources/home/chat/server.mjs"
   tar -czf "$REL/download/v$v/$file" -C "$stage" Dan.app
@@ -121,6 +123,13 @@ check "piped into bash with an option, as the page writes it" "$(echo "$out" | g
 head -c 300 "$ROOT/install.sh" > "$REL/latest/download/install.sh"
 out=$(env HOME="$FAKE_HOME" DAN_RELEASES="file://$REL" DAN_APP_DIR="$APPS" DAN_NO_OPEN=1 bash "$ROOT/tools/release/site-install.sh" 2>&1); code=$?
 check "an installer cut short is not run" "$( [ $code != 0 ] && echo "$out" | grep -q 'not the installer' && echo ok)" "$out"
+
+# ---- the line pasted in a terminal that stands in a checkout of Dan's repository
+mkdir -p "$BOX/checkout/themes"; : > "$BOX/checkout/themes/folio.theme"
+publish 2.3.0; out=$(cd "$BOX/checkout" && run); code=$?
+check "pasted from inside a checkout of the repository, it updates all the same" "$( [ $code = 0 ] && [ "$(here)" = 2.3.0 ] && echo "$out" | grep -q 'Dan is updated: 2.2.0 to 2.3.0' && echo ok)" "$out"
+out=$(cd "$BOX/checkout" && run --check)
+check "and --check there says the Dan that is here, not that it does not start" "$(echo "$out" | grep -q 'Dan 2.3.0 is in .* newest version' && echo ok)" "$out"
 
 # ---- how the two are written
 check "each is one function called on its last line (a download cut short runs nothing)" "$( [ "$(tail -n 1 "$ROOT/install.sh")" = 'main "$@"' ] && [ "$(tail -n 1 "$ROOT/tools/release/site-install.sh")" = 'main "$@"' ] && echo ok)"

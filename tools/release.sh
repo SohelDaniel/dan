@@ -205,6 +205,7 @@ try() {
   local before=$(seal)
 
   want "it says its version ($v)" "$(bare $dan --version 2>&1)" $v
+  want "and from inside a checkout of the repository too" "$(cd $REPO && bare $dan --version 2>&1)" $v
   local strict=; [[ $kind == full ]] && strict=--strict # a package for this Mac only links out to its node and python
   codesign --verify $strict $app 2>/dev/null && ok "its seal holds" || no "its seal holds" "$(codesign --verify $strict $app 2>&1 | head -2 | tr '\n' ' ')"
   want "it says it runs on macOS $MIN_MACOS and later" "$(minos $dan)" $MIN_MACOS

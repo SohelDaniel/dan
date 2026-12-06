@@ -69,7 +69,9 @@ version_of() {
   if [ -f "$1/Contents/Resources/home/VERSION" ]; then IFS= read -r v < "$1/Contents/Resources/home/VERSION" || true; fi
   if is "$v" '^[0-9]+\.[0-9]+\.[0-9]+$'; then printf '%s' "$v"; fi
 }
-starts() { [ -x "$1/Contents/MacOS/Dan" ] && [ "$("$1/Contents/MacOS/Dan" --version 2>/dev/null || true)" = "$2" ]; }
+# Asked from the top of the disk, not from where the terminal stands: Dan 1.0.0 and 1.0.1, asked from inside a
+# checkout of Dan's own repository, answered for that checkout ("dev") and the update was refused.
+starts() { [ -x "$1/Contents/MacOS/Dan" ] && [ "$(cd / && "$1/Contents/MacOS/Dan" --version 2>/dev/null || true)" = "$2" ]; }
 
 # the running Dan of this very folder: the processes whose command is its program
 pids_of() { ps -axo pid=,command= | awk -v p="$1/Contents/MacOS/Dan" '{ pid = $1; $1 = ""; sub(/^ +/, ""); if (index($0, p) == 1 || index($0, "/bin/bash " p) == 1) print pid }'; }
