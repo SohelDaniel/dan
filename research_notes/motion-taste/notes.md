@@ -102,7 +102,9 @@ they do not.
 code, two arrays of two cells, a formula that changes once, a label that is crossed out and later replaced),
 recorded with its real voice from the cache (`--record`, Folio by night, nothing asked of Inworld), four times
 from one scratch build. The build is the engine at commit 615b17b plus `study.patch` (beside this file: 364
-lines over seven files, read from `TUTOR_MOTION`; it is a study, never merged, its own tests not written):
+lines over seven files, read from `TUTOR_MOTION`; it is a study, never merged, its own tests not written; a fifth
+variant, `rest`, was added to it later the same day and is described in `research_notes/interaction/notes.md`,
+section 7, which makes the patch 387 lines):
 
 | variant | what it changes |
 |---|---|

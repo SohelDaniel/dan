@@ -30,7 +30,7 @@
 +  static const Motion m = [] {
 +    const char *e = std::getenv("TUTOR_MOTION");
 +    std::string v = e ? e : "";
-+    return Motion{v == "land" || v == "lean" || v == "zoom", v == "lean" || v == "zoom", v == "zoom"};
++    return Motion{v == "land" || v == "lean" || v == "zoom" || v == "rest", v == "lean" || v == "zoom", v == "zoom", v == "rest"};
 +  }();
 +  return m;
  }
@@ -100,34 +100,39 @@
    if (!opt_.shadow) layout(opt_.instant ? 1.f : dt);
 --- a/markup/engine.hpp
 +++ b/markup/engine.hpp
-@@ -73,8 +73,18 @@
+@@ -72,9 +72,20 @@
+   if (cell) *cell = b == std::string::npos ? -1 : std::atoi(ref.c_str() + b + 1);
    return b == std::string::npos ? ref : ref.substr(0, b);
  }
- 
++
 +// A study of motion (research_notes/motion-taste), not the engine's behaviour: TUTOR_MOTION=land | lean.
 +//   land: what arrives is there on its word (a quarter of a second, begun before the word), then the stage is still
 +//   lean: that, and "look here" by the quietest means: nothing for what has just arrived, light for what is named
 +//         (the rest recedes), the view leaning in to a small thing for its sentence; the pointer only along a
 +//         stroke or an outline
 +//   zoom: as lean, but the view goes in whether or not the whole picture then fits: the far side may leave the frame
-+struct Motion { bool land = false, lean = false, hard = false; };
++//   rest: land, and the pointer as a hand: it flies to the thing, draws it once and is then still; not sent to what has just arrived
++struct Motion { bool land = false, lean = false, hard = false, rest = false; };
 +const Motion &motion();
-+
+ 
  struct Obj {
    std::string id, kind, category;
 +  float there = 0;    // seconds since it was fully in (study: what has just arrived needs no pointing at)
    Props props;
    int order = 0;
    float appear = 0;   // 0..1 entrance (Create-style)
-@@ -198,6 +208,7 @@
+@@ -196,8 +207,10 @@
+   float fly = 1, flyDur = 0.3f; // how far it has come on its way to the thing (1: it is there)
+   float on = 0;             // seconds it has been on the thing
    float laps = 0;           // how often it has gone round the thing (or along it, there and back)
++  float lap0 = 0;           // study (rest): where on its way it began
    float lost = 0;           // seconds its thing has been gone
    bool leaving = false;
 +  bool guess = false;       // study: sent by the engine's own guess from a word said, not by the script's [id]
    int untilSay = -1;        // the Say it was sent in, and the last word of the sentence it was sent in:
    size_t untilWord = 0;     // a moment after that word it lets go
    float stay = 0;           // seconds it has left on the thing
-@@ -527,6 +538,9 @@
+@@ -527,6 +540,9 @@
    void drawBlock(const Mark &m);            // card code array table
    void drawPulses();
    void drawFinger();
@@ -137,7 +142,7 @@
    Finger finger_;
    void pointTo(const std::string &ref, float within = 0, size_t atWord = SIZE_MAX); // send the pointer to a thing
    void leadFinger();                        // it sets off a moment before the next word that points
-@@ -586,6 +600,18 @@
+@@ -586,6 +602,18 @@
    std::vector<Active> actives_;
    SayRun say_;
    std::string focus_;
@@ -202,7 +207,7 @@
        }
        return;
      }
-@@ -320,6 +328,7 @@
+@@ -320,11 +328,14 @@
    bool loop = false;
    Obj *o = find(baseId(f.ref)); // none for a category: its things are looked at one by one (manyBox)
    bool there = fingerPath(f.ref, path, loop);
@@ -210,7 +215,25 @@
    // a thing still coming in on its word is there; one that has faded out, or left, is not
    if (there && o && f.on > 1.2f && alphaOf(*o) < 0.05f) there = false;
    f.lost = there ? 0 : f.lost + dt;
-@@ -352,12 +361,83 @@
+   if (f.lost > kGone) f.leaving = true;
+ 
++  // study (rest): a thing that has just arrived whole is not pointed at: arriving was the pointing
++  if (motion().rest && there && o && f.on == 0 && f.ref.find('[') == std::string::npos && (o->appear < 1 || o->there < 1.2f)) { f = Finger{}; return; }
+   if (there) {
+     if (f.fly < 1) {
+       f.fly = std::min(1.f, f.fly + dt / f.flyDur);
+@@ -343,6 +354,10 @@
+       float quickLap = std::clamp(len / 520, 0.42f, 1.3f), quickLaps = loop && len < 260 ? 2.f : 1.f;
+       float slowLap = std::max(loop ? 2.6f : 2.2f, len / 100);
+       float slow = rate::smooth(std::clamp((f.on - quickLaps * quickLap) / 0.5f, 0.f, 1.f));
++      if (motion().rest) { // study: once round it (a stroke: once along it), eased to a stop, and then it is still
++        if (f.on == 0) f.lap0 = f.laps;
++        f.laps = f.lap0 + (loop ? 1.f : 0.5f) * rate::smooth(std::clamp(f.on / (quickLap * 1.2f), 0.f, 1.f));
++      } else
+       f.laps += dt * ((1 - slow) / quickLap + slow / slowLap);
+       f.on += dt;
+       f.pos = onPath(path, loop, f.laps);
+@@ -352,12 +367,83 @@
    f.tail.push_back({f.pos, clock_});
    while (!f.tail.empty() && clock_ - f.tail.front().second > kTail) f.tail.pop_front();
    if (f.leaving && f.show < 0.02f) f = Finger{};
