@@ -55,9 +55,11 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     const used = Number(process.env.FAKE_USED) || 0.25;
     out({ type: 'rate_limit_event', session_id: id, rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', resetsAt: 2000000000,
       isUsingOverage: false, unifiedWindows: { seven_day: { utilization: used, resetsAt: 2000000000, status: 'allowed' } } } });
-    out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: id, total_cost_usd: 0.31, duration_ms: 4200,
-      duration_api_ms: 4000, ttft_ms: 900, num_turns: 1, modelUsage: { 'claude-opus-5-5': { costUSD: 0.31 } },
+    // the dollars add up over a conversation, as Claude Code's do: the tokens are this answer's own
+    const total = 0.12 * sessions[id];
+    out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: id, total_cost_usd: total, duration_ms: 4200,
+      duration_api_ms: 4000, ttft_ms: 900, num_turns: 1, modelUsage: { 'claude-haiku-5-5': { costUSD: 0.001 }, 'claude-opus-5-5': { costUSD: total } },
       usage: { input_tokens: 12, cache_read_input_tokens: 30000, cache_creation_input_tokens: 8000, output_tokens: 2500,
-        output_tokens_details: { thinking_tokens: 1800 } } });
+        cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 8000 }, output_tokens_details: { thinking_tokens: 1800 } } });
   }, slow);
 });

@@ -30,9 +30,9 @@ check('with nothing to tell, nothing is told', playedNote('', GO_ON) === '' && p
 
 // what became of the parts made ahead, from the usage log
 const now = Date.parse('2026-12-05T12:00:00Z'), at = (h) => new Date(now - h * 3600e3).toISOString();
-const call = (chat, turn, h, cost = 0.3) => ({ at: at(h), why: 'ahead', chat, turn, cost });
+const call = (chat, turn, h, cost = 0.3) => ({ at: at(h), why: 'ahead', chat, turn, cost, running: cost * 3 }); // as a line is written: its own price, and Claude Code's running figure beside it
 const mark = (chat, turn, h, m) => ({ at: at(h), why: 'ahead', chat, turn, mark: m });
-let lines = [call('a', 2, 5), mark('a', 2, 4, 'played'), call('a', 3, 3), mark('a', 3, 2, 'dropped'), call('b', 2, 1), { at: at(1), why: 'answer', chat: 'a', turn: 1, cost: 0.25 }];
+let lines = [call('a', 2, 5), mark('a', 2, 4, 'played'), call('a', 3, 3), mark('a', 3, 2, 'dropped'), call('b', 2, 1), { at: at(1), why: 'answer', chat: 'a', turn: 1, cost: 0.25, running: 0.25 }];
 let o = outcomes(lines);
 check('each part made ahead is counted once, with what became of it', o.made === 3 && o.played === 1 && o.dropped === 1, o);
 check('and what the dropped ones took is added up', Math.abs(o.wasted - 0.3) < 1e-9, o);
