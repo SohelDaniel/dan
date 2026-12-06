@@ -237,6 +237,34 @@ struct Touch {
   float pauseAt = 0;
 };
 
+// The learner's hand moves things (hand.cpp). A press that turns into a drag is one of three gestures, by where
+// it began: on a thing drawn from a number the tutor offered a slider for, it moves that number; in a 3D view it
+// turns the view; on a stage looked at closer it moves the view. None of it is the lesson's: the model, the
+// scales and the checker's picture are as they were, and an instant engine has no hand.
+struct Hand {
+  enum What { NONE, NUMBER, TURN, PAN } doing = NONE;
+  std::string thing, param; // NUMBER: what is held, and the number it is drawn from
+  double value = 0;         // ...the number as the hand has it, before it is rounded to the slider's stops
+  std::string view;         // TURN: the 3D view being turned ("": the stage's only one)
+  Vector2 last{0, 0};       // where the hand was a frame ago, in the frame
+  float sinceUp = 10;       // seconds since the last click on the empty stage (two in a row put the view back)
+  Vector2 upAt{0, 0};
+  // the two things nobody would guess, said quietly where they apply: a 3D view can be turned (while the pointer
+  // rests in one, on nothing), and a view the hand has changed is put back by two clicks
+  float inSpace = 0;        // seconds the pointer has rested in a 3D view, on nothing
+  float say = 0;            // 0 away .. 1 there
+  Vector2 sayAt{0, 0};      // the view's lower left corner, in the frame
+  bool turned = false;      // ...and that view is not where the tutor's camera has it
+};
+// A closer look: the stage magnified about a point, up to kLookMost. Only how the stage is drawn: nothing in
+// the scene has another size or place for it. `z`, `o` are what is drawn (frame = stage point * z + o), `zT`,
+// `oT` where they are easing to when the view is put back or gives way.
+struct Look {
+  float z = 1, zT = 1;
+  Vector2 o{0, 0}, oT{0, 0};
+  float held = 10; // seconds since the hand last changed it
+};
+
 struct SayRun {
   bool active = false;
   int uid = 0;              // the Line's uid (events name the line by it)
@@ -408,6 +436,14 @@ public:
   std::string touching() const { return touch_.show > 0.5f ? touch_.shown : ""; } // what the tag names
   std::string pinned() const { return touch_.pin; }
   std::vector<std::string> relatedTo(const std::string &ref); // what the script ties to a thing: of= at= on= in= over=, a link's ends, a formula's part
+  // ...and moves things (hand.cpp). The wheel, a pinch and the key that makes a wheel zoom, each frame:
+  void lookWith(Vector2 at, float pinch, Vector2 wheel, bool zoomKey);
+  float looking() const { return look_.z; }                 // how much closer the stage is looked at (1: as it is)
+  Vector2 frameAt(Vector2 stagePoint) const;                // a place on the stage -> where it is drawn in the frame
+  Vector2 stageAt(Vector2 framePoint) const;                // ...and back
+  std::string sliderOf(const std::string &ref);             // the learner's number a thing is drawn from ("": none)
+  std::string handDoing() const { return hand_.doing == Hand::NUMBER ? "number" : hand_.doing == Hand::TURN ? "turn" : hand_.doing == Hand::PAN ? "pan" : ""; }
+  bool turnedByHand();                                      // some 3D view is not where the tutor's camera has it
   std::string touchName(const std::string &ref); // the name it has on the stage ("": none is drawn)
   std::string touchWhat(const std::string &ref); // what it is, in a word or two
 
@@ -649,6 +685,22 @@ private:
   void endStress();
   bool stressSlows(const std::string &id); // a change to this thing is part of the moment: the thing itself, or a value it is written in terms of
   bool movesWith(const std::string &a, const std::string &b); // one param moves both
+  // ---- the learner's hand moves things (hand.cpp)
+  Hand hand_;
+  Look look_;
+  bool handDrag(Vector2 p, bool down, bool wasDown); // true while a gesture has the press
+  void handNumber(Vector2 by);                    // the held thing follows the hand (its move in the frame): its number changes
+  bool placedBy(const Mark &m, Vector2 near, Vector2 &at); // where its own numbers put a thing on the stage (x, y on a plot; a curve at the hand; a point in space)
+  struct SpaceView;
+  SpaceView *spaceUnder(Vector2 sp, std::string *view = nullptr); // the 3D view at a place on the stage
+  void tickLook(float dt);
+  void lookBack();                                // the view eases back to the whole stage
+  void keepLook();                                // ...and never shows what lies outside the picture
+  void drawHandHints();                           // "Drag to turn", "2x, double-click for the whole stage"
+  Rectangle lookSees() const;                     // the part of the stage in view, in the stage's coordinates
+  void sliderRange(const Mark &m, double &lo, double &hi, double &step);
+  static constexpr float kLookMost = 3.f;         // how close the stage may be looked at
+  static constexpr float kTurnPerPx = 0.0065f;    // radians a 3D view turns for a pixel the hand moves (half a turn across the stage)
   bool leansOn(const std::string &id, const std::string &on, int depth = 0); // thing `id` is written in terms of `on` ({expr}, on=, of=, at=), directly or through another
   std::string schema_ = "auto", autoSchema_ = "free", title_;
   float headline_ = 1; // 0: a new scene's name, large in the centre of an empty stage; 1: in the corner
@@ -814,6 +866,9 @@ private:
     std::string rangeSig;               // the ranges are worked out again when this changes (things added)
     double lo[3] = {-3, -3, -3}, hi[3] = {3, 3, 3}; // where the ranges are easing to
     std::vector<std::string> spec;      // the camera lines that brought it here, as readback writes them
+    // the learner's turn of the view, on top of the tutor's camera: it is given back when the tutor next moves it
+    double handTheta = 0, handPhi = 0;
+    bool held = false, handBack = false;
   } spc_;
   struct DataCtx {
     std::string schema = "auto", nlProp, rangeSig;

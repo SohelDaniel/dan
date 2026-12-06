@@ -495,10 +495,43 @@ void endFrame() {
   rlDrawRenderBatchActive();
   rlPopMatrix();
 }
-void beginClip(Rectangle r) {
+// A closer look at part of the frame: what is drawn until endLook is magnified by `z` and moved by `o`, and cut at
+// `outer` (the picture's edge). Clips made meanwhile are magnified with it and stay inside that edge.
+static bool gLook = false;
+static float gLookZ = 1;
+static Vector2 gLookO{0, 0};
+static Rectangle gLookOuter{0, 0, 0, 0};
+static void scissor(Rectangle r) {
   BeginScissorMode((int)(gAt.x + r.x * gScale), (int)(gAt.y + r.y * gScale), (int)(r.width * gScale), (int)(r.height * gScale));
 }
-void endClip() { EndScissorMode(); }
+void beginLook(float z, Vector2 o, Rectangle outer) {
+  rlDrawRenderBatchActive();
+  rlPushMatrix();
+  rlTranslatef(o.x, o.y, 0);
+  rlScalef(z, z, 1);
+  gLook = true;
+  gLookZ = z;
+  gLookO = o;
+  gLookOuter = outer;
+  scissor(outer);
+}
+void endLook() {
+  rlDrawRenderBatchActive();
+  rlPopMatrix();
+  gLook = false;
+  EndScissorMode();
+}
+void beginClip(Rectangle r) {
+  if (!gLook) { scissor(r); return; }
+  float x0 = std::max(gLookO.x + r.x * gLookZ, gLookOuter.x), y0 = std::max(gLookO.y + r.y * gLookZ, gLookOuter.y);
+  float x1 = std::min(gLookO.x + (r.x + r.width) * gLookZ, gLookOuter.x + gLookOuter.width);
+  float y1 = std::min(gLookO.y + (r.y + r.height) * gLookZ, gLookOuter.y + gLookOuter.height);
+  scissor({x0, y0, std::max(0.f, x1 - x0), std::max(0.f, y1 - y0)});
+}
+void endClip() {
+  if (gLook) scissor(gLookOuter); // back to the picture's own edge
+  else EndScissorMode();
+}
 Vector2 inFrame(Vector2 s) { return {(s.x - gAt.x) / gScale, (s.y - gAt.y) / gScale}; }
 float frameScale() { return gScale; }
 

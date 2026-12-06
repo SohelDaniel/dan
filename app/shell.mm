@@ -201,6 +201,21 @@ static void addEditMenu() {
   [bar addItem:vi];
 }
 
+static double gPinch;
+void shellGestures(void *nsWindow) {
+  NSWindow *w = (__bridge NSWindow *)nsWindow;
+  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMagnify handler:^NSEvent *(NSEvent *e) {
+    if (e.window == w) gPinch += e.magnification;
+    return e;
+  }];
+}
+double shellPinch(void) {
+  double p = gPinch;
+  gPinch = 0;
+  return p;
+}
+int shellZoomKey(void) { return (NSEvent.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) != 0; }
+
 void shellAttach(void *nsWindow) {
   gWin = (__bridge NSWindow *)nsWindow;
   gShell = [TutorShell new];

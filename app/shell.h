@@ -29,6 +29,13 @@ void shellPlace(char *out, int size);
 void shellEval(const char *js);
 const char *shellEvalResult(void);
 
+// What GLFW does not pass on from the trackpad and the keyboard, for the stage's closer look: a pinch over this
+// window since the last call (0.1: a tenth bigger), and whether a key that makes the wheel zoom is held (Command
+// or Control). shellGestures starts the listening, for the app's window and for the stage's own alike.
+void shellGestures(void *nsWindow);
+double shellPinch(void);
+int shellZoomKey(void);
+
 // The pause between two frames of the stage, spent serving the window: keys, clicks and the page's repaints are
 // handled the moment they arrive. (Sleeping through it made the interface wait for the stage's next frame twice
 // per keystroke: 62 ms a round trip, measured, against about 1.)

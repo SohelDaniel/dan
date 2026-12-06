@@ -127,6 +127,11 @@ and the same Inworld key writes it down; the words land in the box for you to re
 lesson stops while you speak. macOS asks once whether Tutor may use the microphone. Without a voice key, the
 button starts the Mac's own dictation instead.
 
+**Your hand on the picture.** Rest the pointer on a thing and the stage names it; click it and your next question
+is about that thing. Where the tutor gives a slider, drag the thing the slider moves. Drag a 3D picture to turn
+it. Pinch (or hold Command and scroll) to look closer, and drag or scroll to move about; double-click the empty
+stage to get the tutor's view back.
+
 **The look.** Settings has one more choice, **Look**: Folio, Instrument or Slate. A look is a whole theme for the
 window and the stage together, with a day and a night version that follow your Mac's appearance. Its colours are
 not yours to mix: each look's ten colours are checked to stay apart for colour-blind eyes too

@@ -2300,3 +2300,198 @@ TEST_CASE("the moment of a thing drawn from a number: the number's change runs s
   CHECK(sec.litOf("q") > 0.9f);
   CHECK(sec.litOf("p") < 0.5f);
 }
+
+// ---- the learner's hand moves things (2026-12-06): a number by the thing drawn from it, a 3D view, a closer look (hand.cpp)
+
+// a press at `from` that moves to `to` over some seconds and lets go; `mid` is asked while it is still down
+static void dragHand(Engine &e, Vector2 from, Vector2 to, float seconds = 0.5f, const std::function<void()> &mid = nullptr) {
+  hand(e, from, 0.1f);
+  hand(e, from, 0.05f, true);
+  int n = (int)std::lround(seconds * 60);
+  for (int i = 1; i <= n; i++) {
+    float k = (float)i / n;
+    Vector2 p{from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k};
+    e.touch(p, true, 1.f / 60);
+    e.update(1.f / 60);
+  }
+  if (mid) mid();
+  hand(e, to, 0.1f);
+}
+static double valueOf(Engine &e, const std::string &id, const std::string &prop = "value") {
+  double v = 0;
+  e.member(id, prop, v);
+  return v;
+}
+
+TEST_CASE("a thing drawn from a number the learner may set is moved by hand, and only such a thing") {
+  const std::string scene = "schema plane x=[0,10] y=[0,6]\nmark k param value=2 range=[0,8] label=\"distance\" set=learner\n"
+                            "mark fixed param value=1\nmark ball circle x={1 + k} y=3 r=0.3 label=\"ball\"\n"
+                            "mark wall rect x={8.5 + fixed} y=3 w=0.3 h=4 label=\"wall\"\nSay: \"A ball and a wall.\"\n";
+  Engine e(live());
+  atHand(e, scene);
+  CHECK(e.sliderOf("ball") == "k");
+  CHECK(e.sliderOf("wall").empty()); // its number has no slider: it is not the learner's to move
+  Vector2 at = spotOf(e, "ball");
+  std::string doing;
+  dragHand(e, at, {at.x + 180, at.y + 6}, 0.5f, [&] { doing = e.handDoing(); });
+  CHECK(doing == "number");
+  Vector2 now = spotOf(e, "ball");
+  CHECK(now.x == doctest::Approx(at.x + 180).epsilon(0.03)); // the ball went with the hand
+  CHECK(valueOf(e, "k") > 2.5);
+  CHECK(e.pinned().empty());                                  // a drag asks nothing
+  CHECK(e.handDoing().empty());
+  double k = valueOf(e, "k");
+  Vector2 w = spotOf(e, "wall");
+  dragHand(e, w, {w.x - 150, w.y});
+  CHECK(valueOf(e, "k") == doctest::Approx(k));               // the wall stays, and nothing else moved for it
+  CHECK(valueOf(e, "fixed") == doctest::Approx(1));
+  dragHand(e, now, {now.x + 4000, now.y});                    // never past the slider's range
+  CHECK(valueOf(e, "k") == doctest::Approx(8));
+
+  // a curve is held where the hand is: pulled up, it gets steeper until it passes through the hand again
+  Engine c(live());
+  atHand(c, "schema axes x=[0,4] y=[0,16]\nmark s param value=1 range=[0,3] label=\"steepness\" set=learner\n"
+            "mark f path fn={s*x^2} label=\"curve\"\nSay: \"A curve.\"\n");
+  REQUIRE(c.sliderOf("f") == "s");
+  Vector2 on = spotOf(c, "f");
+  dragHand(c, on, {on.x, on.y - 80});
+  CHECK(valueOf(c, "s") > 1.3);
+  hand(c, {on.x, on.y - 80}, 0.4f);
+  CHECK(c.touching() == "f");                                   // the curve is under the hand where the hand let go
+  double steep = valueOf(c, "s");
+  dragHand(c, {on.x, on.y - 80}, {on.x + 120, on.y - 80});      // along the curve's own run it barely changes
+  CHECK(std::fabs(valueOf(c, "s") - steep) < 1.0);
+  // a thing with no place of its own to follow (a bar's length): the hand's way across is the slider's way along
+  Engine b(live());
+  atHand(b, "mark n param value=2 range=[0,5] label=\"how many\" set=learner\nmark d bar v={2*n} label=\"twice\"\nmark o bar v=3 label=\"other\"\nSay: \"Two bars.\"\n");
+  REQUIRE(b.sliderOf("d") == "n");
+  Vector2 bar = spotOf(b, "d");
+  dragHand(b, bar, {bar.x + 64, bar.y});
+  CHECK(valueOf(b, "n") == doctest::Approx(3).epsilon(0.05)); // a fifth of the stretch across: a fifth of the range more
+
+  Engine inst(instant()); // an instant engine has no hand
+  played(inst, scene);
+  inst.touch({400, 300}, true, 1.f / 60);
+  inst.touch({600, 300}, true, 1.f / 60);
+  CHECK(inst.handDoing().empty());
+}
+
+TEST_CASE("a 3D view turns with the hand, on top of the tutor's camera, and is handed back when the tutor moves it") {
+  const std::string scene = "schema space x=[-2,2] y=[-2,2] z=[-2,2]\nmark near dot x=1.3 y=0.75 z=0 label=\"near\"\n"
+                            "mark up vector dx=0 dy=0 dz=1.5 label=\"up\"\nSay: \"A point and an arrow.\"\n";
+  Engine e(live());
+  atHand(e, scene);
+  CHECK(!e.turnedByHand());
+  std::string before = e.readback(false);
+  Vector2 was = spotOf(e, "near"), empty{260, 600};
+  REQUIRE(e.thingAt(e.stageAt(empty), 12).empty());
+  std::string doing;
+  dragHand(e, empty, {empty.x + 120, empty.y}, 0.5f, [&] { doing = e.handDoing(); });
+  CHECK(doing == "turn");
+  CHECK(e.turnedByHand());
+  Vector2 right = spotOf(e, "near");
+  CHECK(right.x > was.x + 30);   // the side of the picture nearest the learner went with the hand
+  dragHand(e, empty, {empty.x, empty.y + 90});
+  CHECK(spotOf(e, "near").y > right.y + 10); // ...and down tips it towards them
+  CHECK(e.pinned().empty());
+  CHECK(e.readback(false) == before); // only how the stage is drawn: the scene is what it was
+  // the tutor moves the camera: its move starts from where the tutor left it, and the learner's turn is given back
+  REQUIRE(e.appendText("Say: \"From the front.\"\ncamera view=front\n"));
+  runOut(e);
+  run(e, 3);
+  CHECK(!e.turnedByHand());
+  Engine tutor(live());
+  atHand(tutor, scene + "Say: \"From the front.\"\ncamera view=front\n");
+  runOut(tutor);
+  run(tutor, 3);
+  CHECK(spotOf(e, "near").x == doctest::Approx(spotOf(tutor, "near").x).epsilon(0.01)); // the view is where the tutor's camera alone puts it
+
+  // two clicks on the empty stage give it back too
+  Engine twice(live());
+  atHand(twice, scene);
+  dragHand(twice, empty, {empty.x - 140, empty.y - 40});
+  REQUIRE(twice.turnedByHand());
+  click(twice, empty);
+  click(twice, empty);
+  hand(twice, {3, 3}, 3);
+  CHECK(!twice.turnedByHand());
+  CHECK(spotOf(twice, "near").x == doctest::Approx(was.x).epsilon(0.01));
+}
+
+TEST_CASE("a closer look magnifies the stage about the pointer, moves with the hand, changes nothing in the scene, and gives way to the lesson") {
+  const std::string scene = "mark a box label=\"left\"\nmark b box label=\"middle\"\nmark c box label=\"right\"\nlink ab a -> b\nlink bc b -> c\nSay: \"Three boxes in a row.\"\n";
+  Engine e(live());
+  atHand(e, scene);
+  std::string before = e.readback(false);
+  Vector2 at = spotOf(e, "a"), corner = e.stageAt({0, 0});
+  CHECK(e.looking() == doctest::Approx(1));
+  e.lookWith(at, 1.0f, {0, 0}, false); // a pinch to twice the size, the pointer on the left box
+  hand(e, at, 0.2f);
+  CHECK(e.looking() == doctest::Approx(2));
+  Vector2 still = spotOf(e, "a");
+  CHECK(std::hypot(still.x - at.x, still.y - at.y) < 1.5f); // what was under the pointer is still under it
+  hand(e, at, 0.5f);
+  CHECK(e.touching() == "a");                 // and is still found there
+  CHECK(e.readback(false) == before);         // nothing in the scene has another size or place for it
+  Vector2 f = e.frameAt(e.stageAt({333, 222}));
+  CHECK(std::hypot(f.x - 333, f.y - 222) < 0.01f);
+  e.lookWith(at, 9.f, {0, 0}, false);         // never closer than three times
+  hand(e, at, 0.1f);
+  CHECK(e.looking() == doctest::Approx(3));
+  e.lookWith(at, -0.99f, {0, 0}, false);      // nor further away than the whole stage
+  hand(e, at, 0.1f);
+  CHECK(e.looking() == doctest::Approx(1));
+  CHECK(std::hypot(e.stageAt({0, 0}).x - corner.x, e.stageAt({0, 0}).y - corner.y) < 0.01f);
+
+  // looked at closer, a drag on the empty stage moves the view; it never shows what lies beyond the picture's edge
+  e.lookWith(at, 1.0f, {0, 0}, false);
+  hand(e, at, 0.2f);
+  Vector2 empty{at.x, at.y + 150};
+  REQUIRE(e.thingAt(e.stageAt(empty), 6).empty());
+  Vector2 a0 = spotOf(e, "a");
+  std::string doing;
+  dragHand(e, empty, {empty.x - 90, empty.y - 40}, 0.4f, [&] { doing = e.handDoing(); });
+  CHECK(doing == "pan");
+  Vector2 a1 = spotOf(e, "a");
+  CHECK(a1.x == doctest::Approx(a0.x - 90).epsilon(0.02));
+  CHECK(a1.y == doctest::Approx(a0.y - 40).epsilon(0.02));
+  dragHand(e, empty, {empty.x + 5000, empty.y + 5000}, 0.4f);
+  CHECK(e.stageAt({0, 0}).x >= corner.x - 0.01f);
+  CHECK(e.stageAt({0, 0}).y >= corner.y - 0.01f);
+  e.lookWith({640, 360}, 0, {-30, 0}, false); // two fingers move it too
+  hand(e, {640, 360}, 0.1f);
+  CHECK(e.stageAt({0, 0}).x > corner.x + 50);
+  CHECK(e.looking() == doctest::Approx(2));
+
+  // the lesson comes first: the tutor points at what is out of view, and the whole stage comes back
+  Engine g(live());
+  atHand(g, scene);
+  Vector2 left = spotOf(g, "a");
+  g.lookWith(left, 2.0f, {0, 0}, false);
+  hand(g, left, 1.0f);
+  REQUIRE(g.looking() == doctest::Approx(3));
+  REQUIRE(g.appendText("Say: \"And here is the [c]last one, over on the other side of the stage.\"\n"));
+  for (int i = 0; i < 60 * 8 && g.looking() > 1.001f; i++) { g.touch(left, false, 1.f / 60); g.update(1.f / 60); }
+  CHECK(g.looking() == doctest::Approx(1));
+  // ...and stays while the tutor points at what is in view
+  Engine s(live());
+  atHand(s, scene);
+  s.lookWith(spotOf(s, "a"), 0.5f, {0, 0}, false);
+  hand(s, left, 1.0f);
+  REQUIRE(s.appendText("Say: \"Look at the [a]first one again, the one on the left, for a while.\"\n"));
+  hand(s, left, 4);
+  CHECK(s.looking() == doctest::Approx(1.5));
+  // two clicks on the empty stage put it back, eased
+  click(s, {left.x, left.y + 200});
+  click(s, {left.x, left.y + 200});
+  hand(s, {3, 3}, 0.1f);
+  CHECK(s.looking() < 1.5f);
+  CHECK(s.looking() > 1.0f);
+  hand(s, {3, 3}, 2);
+  CHECK(s.looking() == doctest::Approx(1));
+
+  Engine inst(instant());
+  played(inst, scene);
+  inst.lookWith({400, 300}, 1.0f, {0, 0}, false);
+  CHECK(inst.looking() == doctest::Approx(1));
+}

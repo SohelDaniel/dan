@@ -25,6 +25,7 @@ const float kSlip = 5;       // px the pointer may slip during a click
 const float kClick = 0.6f;   // seconds a click may last (longer is a hold, which asks nothing)
 const float kPhrase = 2.5f;  // the lesson stops at the phrase's end if that is within this, else at the word's
 const float kGone = 0.6f;    // a pinned thing with no place for this long is let go
+const float kTwice = 0.45f;  // two clicks this close together are a double click
 
 float toSegment(Vector2 p, Vector2 a, Vector2 b, Vector2 *at = nullptr) {
   Vector2 d = b - a;
@@ -176,9 +177,7 @@ bool Engine::touchSpot(const std::string &ref, Vector2 &p) {
       half += seg;
     }
   }
-  Rectangle S = stageRect();
-  Vector2 c{S.x + S.width / 2, S.y + S.height / 2};
-  p = c + (q - c) * zoom_;
+  p = frameAt(q);
   return true;
 }
 
@@ -321,14 +320,14 @@ void Engine::touch(Vector2 p, bool down, float dt) {
   bool wasDown = t.down;
   t.down = down;
 
-  // the pointer in the stage's own coordinates (the stage is drawn scaled round its centre)
-  Rectangle S = stageRect();
-  Vector2 c{S.x + S.width / 2, S.y + S.height / 2}, sp = c + (p - c) * (1 / zoom_);
+  // the pointer in the stage's own coordinates (the stage is drawn scaled round its centre, and may be looked at closer)
+  tickLook(dt);
+  Vector2 sp = stageAt(p);
   float scale = std::max(0.2f, frameScale());
-  bool inside = t.moved && dragging_.empty() && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
+  bool inside = t.moved && dragging_.empty() && hand_.doing == Hand::NONE && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
   for (auto &ctl : controls()) // a slider's own row is the slider's
     if (p.y > ctl.track.y - 26 && p.x > ctl.track.x - 30 && p.x < ctl.track.x + ctl.track.width + 30) inside = false;
-  std::string over = inside ? thingAt(sp, kReach / (scale * zoom_)) : "";
+  std::string over = inside ? thingAt(sp, kReach / (scale * zoom_ * look_.z)) : "";
   if (over != t.over) { t.over = over; t.dwell = 0; }
   else t.dwell += dt;
 
@@ -338,9 +337,19 @@ void Engine::touch(Vector2 p, bool down, float dt) {
     t.downFor += dt;
     if (std::hypot(p.x - t.downAt.x, p.y - t.downAt.y) > kSlip / scale) t.dragged = true;
   }
-  if (!down && wasDown && t.askable && t.downInside && !t.dragged && t.downFor < kClick) {
+  bool clicked = !down && wasDown && t.downInside && !t.dragged && t.downFor < kClick;
+  handDrag(p, down, wasDown); // a press that moved is a gesture (hand.cpp), and no click
+  if (clicked && t.askable) {
     if (t.downOn.empty() || t.downOn == t.pin) unpin(true);
     else { pinThing(t.downOn); t.anchor = sp; }
+  }
+  if (clicked && t.downOn.empty()) { // two clicks on the empty stage: the view is the tutor's again
+    if (hand_.sinceUp < kTwice && std::hypot(p.x - hand_.upAt.x, p.y - hand_.upAt.y) < 12) {
+      lookBack();
+      if (SpaceView *v = spaceUnder(sp)) v->handBack = true;
+    }
+    hand_.sinceUp = 0;
+    hand_.upAt = p;
   }
   if (t.pauseDue) {
     if (paused_ || waitingPause_) t.pauseDue = false;
@@ -372,7 +381,7 @@ void Engine::drawTouch() {
   float a = t.show * stageFade_;
   if (t.shown.empty() || a <= 0.01f) return;
   Color ink = t.shown == t.pin ? col::accent : col::ui;
-  float k = 1 / std::clamp(frameScale() * zoom_, 0.5f, 1.f); // as heavy on a small pane as on a large one
+  float k = 1 / std::clamp(frameScale() * zoom_ * look_.z, 0.5f, 1.f); // as heavy on a small pane as on a large one
   auto outline = [&](const std::string &ref, float weight) {
     std::vector<Vector2> path;
     bool loop;
@@ -404,9 +413,7 @@ void Engine::drawTouchTag() {
   bool loop;
   Rectangle box;
   if (!touchOutline(t.shown, path, loop, box)) return;
-  Rectangle S = stageRect();
-  Vector2 c{S.x + S.width / 2, S.y + S.height / 2};
-  auto inFrame = [&](Vector2 q) { return c + (q - c) * zoom_; };
+  auto inFrame = [&](Vector2 q) { return frameAt(q); };
   Vector2 over, under; // it hangs over a box's top edge; on a stroke, by the place the pointer found it
   if (!path.empty()) {
     Vector2 q = t.anchor;
@@ -420,7 +427,11 @@ void Engine::drawTouchTag() {
   float k = 1 / std::clamp(frameScale(), 0.5f, 1.f), size = 17 * k, small = 14 * k, pad = 11 * k;
   std::string name = touchName(t.shown), what = touchWhat(t.shown);
   std::string head = name.empty() ? capital(what) : name, tail = name.empty() ? "" : what;
-  std::string hint = pinned ? "Now ask about it" : t.askable ? "Click to ask about it" : "";
+  std::string held = pinned ? "" : sliderOf(t.shown); // a thing drawn from a number the learner may set can be moved
+  Mark *number = held.empty() ? nullptr : mark(held);
+  std::string hint = pinned ? "Now ask about it"
+                     : number ? "Drag it to change " + displayName(*number) + (t.askable ? ", click to ask about it" : "")
+                     : t.askable ? "Click to ask about it" : "";
   float headW = measure(head, size).x, tailW = tail.empty() ? 0 : measure(tail, small).x + 9 * k;
   float w = std::max(headW + tailW, hint.empty() ? 0 : measure(hint, small).x) + 2 * pad;
   float h = size + (hint.empty() ? 0 : small + 5 * k) + 2 * pad * 0.75f;

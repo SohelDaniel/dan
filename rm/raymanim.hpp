@@ -127,6 +127,8 @@ void fitFrame(float paneW, float paneH, float frameW, float frameH);
 void beginFrame();                       // after BeginDrawing
 void endFrame();                         // before EndDrawing
 void beginClip(Rectangle r);             // BeginScissorMode, for a rectangle of the frame
+void beginLook(float z, Vector2 o, Rectangle outer); // until endLook: drawn magnified by z and moved by o, cut at outer; clips follow
+void endLook();
 void endClip();
 Vector2 inFrame(Vector2 screen);         // a screen position (the mouse) in the frame's coordinates
 float frameScale();

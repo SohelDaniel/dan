@@ -25,6 +25,12 @@ static void rangeOf(const Mark &m, double value, double &lo, double &hi) {
   if (hi <= lo) hi = lo + 1;
 }
 
+// ...and its stops: about a hundred
+void Engine::sliderRange(const Mark &m, double &lo, double &hi, double &step) {
+  rangeOf(m, num(m, "value"), lo, hi);
+  step = std::pow(10, std::floor(std::log10((hi - lo) / 100)));
+}
+
 // one row, centred under the stage: name, track, value
 std::vector<Engine::Control> Engine::controls() {
   std::vector<Control> out;
@@ -59,6 +65,7 @@ void Engine::pointer(Vector2 p, bool down) {
     dragging_.clear();
     return;
   }
+  if (hand_.doing == Hand::NUMBER) return; // the number is held by a thing on the picture (hand.cpp), not by its track
   auto cs = controls();
   if (dragging_.empty())
     for (auto &c : cs) {

@@ -887,14 +887,17 @@ void Engine::draw() {
   std::string s = schemaNow();
   if (!title_.empty()) { // a headline (62 px) on the empty stage, then the corner (24 px)
     float k = 1 - std::pow(1 - headline_, 3.f); // leaves at once, before what arrived has faded in
+    float there = 1 - std::clamp((look_.z - 1) / 0.2f, 0.f, 1.f); // looked at closer, the picture has the corner too
     text(title_, lerp(Vector2{(float)W / 2, (float)H * 0.42f}, Vector2{24, 14}, k), 62 + (24 - 62) * k,
-         lerpColor(col::fg, col::muted, k), 0.5f * (1 - k), 0.5f * (1 - k));
+         fade(lerpColor(col::fg, col::muted, k), there), 0.5f * (1 - k), 0.5f * (1 - k));
   }
   // the stage, scaled when the scene outgrew it; title, hints and the caption band stay at screen size
   Rectangle S = stageRect();
   Vector2 c{S.x + S.width / 2, S.y + S.height / 2}; // the stage's centre is the same at every scale
   // multiplied into the current matrix, not replacing it (BeginMode2D would drop the high-DPI scaling
   // a Retina window draws with, and the stage would shrink into the top-left corner)
+  bool closer = look_.z > 1.001f; // the learner looks closer (hand.cpp): the same picture, magnified, cut at the frame
+  if (closer) beginLook(look_.z, look_.o, {0, 0, (float)W, (float)H});
   rlPushMatrix();
   rlTranslatef(c.x, c.y, 0);
   rlScalef(zoom_, zoom_, 1);
@@ -987,10 +990,12 @@ void Engine::draw() {
   drawTouch();
   drawInfo();
   rlPopMatrix();
+  if (closer) endLook();
   drawCaptionBand(); // over anything a zoomed stage drew past the frame's bottom edge
   drawSubtitle();
   drawControls();
   drawTouchTag();
+  drawHandHints();
   drawHud();
 }
 

@@ -482,7 +482,9 @@ int main(int argc, char **argv) {
   // TUTOR_TOUCH=x,y,seconds[,click]: a test's hand on the picture (nobody can hover in a hidden window), at a
   // place in the frame from that moment on, with a click 0.9 s later
   // (TUTOR_TOUCH=@id,seconds[,click]: on the thing of that name, wherever it stands)
-  struct { bool on = false, click = false; Vector2 at{0, 0}; double from = 0; std::string ref; } fakeHand;
+  // …,drag=DX:DY: instead of the click, a press there that moves that far in 0.6 s and lets go; …,zoom=Z: a pinch
+  // to Z times, 0.3 s after the hand is there
+  struct { bool on = false, click = false, zoomed = false; Vector2 at{0, 0}, drag{0, 0}; float zoom = 0; double from = 0; std::string ref; } fakeHand;
   if (const char *e = std::getenv("TUTOR_TOUCH")) {
     float x = 0, y = 0, from = 0;
     char ref[128] = "";
@@ -491,8 +493,11 @@ int main(int argc, char **argv) {
     fakeHand.at = {x, y};
     fakeHand.from = from;
     fakeHand.click = std::strstr(e, ",click") != nullptr;
+    if (const char *d = std::strstr(e, ",drag=")) std::sscanf(d, ",drag=%f:%f", &fakeHand.drag.x, &fakeHand.drag.y);
+    if (const char *z = std::strstr(e, ",zoom=")) fakeHand.zoom = (float)std::atof(z + 6);
   }
   eng.touchable(record.empty()); // someone is at this window (a recording has no one)
+  if (record.empty()) shellGestures(GetWindowHandle());
   if (const char *e = std::getenv("TUTOR_SHOT"); e && std::strchr(e, ':')) {
     shotFile.assign(e, std::strchr(e, ':'));
     shotAt = (float)std::atof(std::strchr(e, ':') + 1);
@@ -633,8 +638,20 @@ int main(int argc, char **argv) {
         if (!fakeHand.ref.empty()) eng.touchSpot(fakeHand.ref, fakeHand.at);
         hand = t >= fakeHand.from ? fakeHand.at : Vector2{2, 2};
         handDown = fakeHand.click && t >= fakeHand.from + 0.9 && t < fakeHand.from + 1.0;
+        if (fakeHand.drag.x != 0 || fakeHand.drag.y != 0) {
+          float k = (float)std::clamp((t - fakeHand.from - 1.0) / 0.6, 0.0, 1.0);
+          if (t >= fakeHand.from + 0.9) hand = {fakeHand.at.x + fakeHand.drag.x * k, fakeHand.at.y + fakeHand.drag.y * k};
+          handDown = t >= fakeHand.from + 0.9 && t < fakeHand.from + 1.8;
+        }
       }
       eng.touch(hand, handDown, GetFrameTime());
+      // a closer look: a pinch, or the wheel with Command held, about the pointer; two fingers move the view
+      float pinch = (float)shellPinch();
+      if (fakeHand.on && fakeHand.zoom > 1 && !fakeHand.zoomed && GetTime() >= fakeHand.from + 0.3) {
+        fakeHand.zoomed = true;
+        pinch = fakeHand.zoom - 1;
+      }
+      eng.lookWith(hand, pinch, GetMouseWheelMoveV(), shellZoomKey() != 0);
     }
     if (!typing && IsKeyPressed(KEY_SPACE)) {
       if (eng.waiting()) eng.resume();

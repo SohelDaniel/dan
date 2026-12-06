@@ -452,6 +452,10 @@ void Engine::doSpaceCamera(const Line &ln) {
     return;
   }
   viz::Orbit now = v.proj.view, to = now;
+  now.theta -= v.handTheta; // the tutor's camera moves from where the tutor left it; a turn the learner gave the
+  now.phi -= v.handPhi;     // view is handed back meanwhile (layoutSpace eases it out)
+  to = now;
+  v.handBack = true;
   bool absolute = ln.kind == "reset";
   if (ln.kind == "reset") to = viz::Orbit{};
   if (const Value *vw = findProp(ln.props, "view")) {
@@ -503,13 +507,24 @@ void Engine::layoutSpace(Rectangle area, float dt) {
   // the camera: a move eases from -> to; the spin adds a slow turn on top (not in an instant run)
   auto mix = [](double a, double b, double k) { return a + (b - a) * k; };
   if (!opt_.instant) {
-    v.spinRate = smoothApproach(v.spinRate, v.spin ? kSpinRate : 0.f, dt, 2);
+    v.spinRate = smoothApproach(v.spinRate, v.spin && !v.held ? kSpinRate : 0.f, dt, 2); // a view held by the hand does not turn under it
     v.from.theta += v.spinRate * dt;
     v.to.theta += v.spinRate * dt;
   }
   viz::Orbit &o = v.proj.view;
   o.theta = mix(v.from.theta, v.to.theta, v.k);
   o.phi = mix(v.from.phi, v.to.phi, v.k);
+  if (!opt_.instant) { // the learner's turn of the view (hand.cpp), on top of the camera's own
+    if (v.handBack) {
+      v.handTheta = smoothApproach((float)v.handTheta, 0.f, dt, 4);
+      v.handPhi = smoothApproach((float)v.handPhi, 0.f, dt, 4);
+      if (std::fabs(v.handTheta) < 1e-3 && std::fabs(v.handPhi) < 1e-3) { v.handTheta = v.handPhi = 0; v.handBack = false; }
+    }
+    double own = o.phi;
+    o.theta += v.handTheta;
+    o.phi = viz::clampTilt(own + v.handPhi);
+    v.handPhi = o.phi - own; // a hand pushing past the tilt's end does not wind up a turn to be undone
+  }
   o.zoom = std::exp(mix(std::log(v.from.zoom), std::log(v.to.zoom), v.k));
   V3 a = v.from.aimed ? v.from.target : v.proj.centre(), b = v.to.aimed ? v.to.target : v.proj.centre();
   o.aimed = v.from.aimed || v.to.aimed;
