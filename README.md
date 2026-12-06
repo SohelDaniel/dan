@@ -1,13 +1,17 @@
 # Dan
 
-**A visual AI tutor that explains by drawing and speaking, in the spirit of 3Blue1Brown.**
+**A small language for explanations, the engine that plays it, and a tutor that writes it.**
 
-You ask a question. Claude answers in a small declarative markup called Dan. A C++20 engine built on raylib
-draws it, animates it, narrates it with streaming text-to-speech, and reads it back to check that the picture
-means what the words say. Claude never gives a pixel: the engine owns layout, timing, colour, scales and the
-camera, so the picture stays honest.
+Dan is a declarative markup for explaining something by drawing and speaking, in the spirit of 3Blue1Brown. A
+`.dan` file says what to show and what to say; a C++20 engine built on raylib draws it, animates it, narrates it
+with streaming text-to-speech, and reads it back to check that the picture means what the words say. Whoever
+writes Dan never gives a pixel: the engine owns layout, timing, colour, scales and the camera, so the picture
+stays honest.
 
-<p align="center"><img src="docs/images/stage.png" alt="Six frames from the stage: a derivative as a limit, backpropagation through a graph, a saddle surface in 3D, gradient descent over a contour field, kinetic energy as a formula and two bars, an integral as accumulated area" width="100%"></p>
+The app built on it is a tutor for the Mac. You ask a question, Claude answers in Dan, and the lesson plays while
+it is still being written. [Install it with one line](#install), or read on for how it works.
+
+<p align="center"><img src="docs/images/app.png" alt="Dan's window: a lesson on the derivative. A curve, a secant line through two points, the slope formula above them, the sentence being spoken underneath, and a player bar with the lesson's parts" width="100%"></p>
 
 ```
 title "How a bank transfer works"
@@ -27,11 +31,35 @@ The arrow draws itself on the word *thirty* and both bars ease to their new heig
 `--readback` prints the scene in the same vocabulary, with what changed, so a checker can confirm that the
 picture is the one the markup describes.
 
+<p align="center"><img src="docs/images/stage.png" alt="Six frames from the stage: a derivative as a limit, backpropagation through a graph, a saddle surface in 3D, gradient descent over a contour field, kinetic energy as a formula and two bars, an integral as accumulated area" width="100%"></p>
+
+## Install
+
+On a Mac with an Apple chip and macOS 13.5 or later, open Terminal, paste this line and press Return:
+
+```sh
+curl -fsSL https://danielsohel.com/dan/install.sh | bash
+```
+
+It downloads **Dan** from this repository's [newest release](https://github.com/SohelDaniel/dan/releases/latest),
+checks it against its checksum, puts it in your Applications folder and opens it. Everything Dan runs is inside
+the app (the engine, Node, Python, MathJax), except Claude: Dan asks Claude through
+[Claude Code](https://claude.com/claude-code) on your own Claude plan (Pro or Max), and on its first start it
+shows the two lines that install Claude Code and sign you in. A voice is optional (an [Inworld](https://inworld.ai)
+key, pasted in Settings).
+
+**To update, paste the same line again.** It replaces the app only when there is something newer, and your
+lessons, courses and settings (in `~/Library/Application Support/Dan`) stay as they were. In Dan, Settings has
+"Check for updates". [danielsohel.com/dan](https://danielsohel.com/dan) has all of it step by step: the first
+start, the voice key, what leaves your Mac, how to remove it.
+
+To work on Dan, or to run it on a Mac the app is not built for, [build it from source](#build-from-source).
+
 ## What it does
 
 | | |
 |---|---|
-| **Ask anything** | Type on the stage window or in the browser console. Claude plans the explanation, writes Dan one beat at a time, and the stage plays each line while the next is still being written. Formulas are typeset with LaTeX, with one step per sentence and a rest after it. |
+| **Ask anything** | Type a question, or speak it. Claude plans the explanation, writes Dan one beat at a time, and the stage plays each line while the next is still being written. Formulas are typeset with LaTeX, with one step per sentence and a rest after it. |
 | **A lesson you can steer** | A lesson comes in short parts on a bar like a video's: back a sentence, pause, a timeline with a chapter for each part. A tool the lesson leans on comes up as a card that opens a deeper lesson on it and brings you back to your sentence. When a part ends on a question, its answers are there to tap. The next part is written while you listen, so Continue does not wait. |
 | **Lessons** | Every lesson is kept as its script and shown as a cover: a picture of its stage under the question it answers. The ones with a part still to come are on top, then a shelf for each course and subject. A click plays the script again on the stage. |
 | **Explain again** | One button under the stage. The lesson stops at its sentence, that step is explained another way on the same picture, and the lesson goes on from the sentence it stopped at. |
@@ -77,11 +105,13 @@ checker decide where everything goes. See [Axioms, enforced](#axioms-enforced) f
   line on the word itself, and a spoken number or name gets a pointer on the thing it names.
 - **MCP.** `chat/mcp/server.mjs` exposes `show`, `ask` and `stage` over stdio (Claude Code, the desktop app).
   The chat's Claude writes only a brief; the
-  tutor's own Claude writes the scene, so the 67K-character teaching prompt never loads into the chat.
+  tutor's own Claude writes the scene, so the 100K-character teaching prompt never loads into the chat.
 
-## Getting started
+## Build from source
 
-It runs on a Mac. You need about ten minutes and four things:
+This is how Dan is worked on, and how it runs where the app is not built for (an Intel Mac is untried). From
+source the app is called **Tutor** and lives beside an installed Dan without touching it: it keeps its chats in
+this folder, and `git pull` updates it. You need about ten minutes and four things:
 
 - **Xcode Command Line Tools**, for the compiler. `xcode-select --install` (skip it if you have them).
 - **[Homebrew](https://brew.sh)**, to install the libraries.
@@ -153,6 +183,11 @@ tutor write           # the Dan playground: an editor beside the stage
 ```
 
 **Updating:** `git pull && ./bin/tutor restart`.
+
+**Releasing** (for whoever publishes Dan): `tutor release status` says what the published app has and what has
+been committed since; `tutor release publish 1.2.0 "what changed"` builds the app with everything it runs inside
+it, tries it in an empty home folder, and puts it on GitHub as the newest release, which is what the install line
+fetches (`tools/release.sh`; the installer itself is `install.sh`, tested by `tests/install.sh`).
 
 **If something is off:**
 - `./bin/tutor check` says what is missing.
@@ -233,7 +268,9 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `chat/courses.mjs`, `chat/course-prompt.md`, `chat/chats.mjs` | courses (files, the map, planning a course from its files); the chats as folders, and what a chat's menu does to one |
 | `themes/`, `chat/theme.mjs`, `tools/palette/` | the looks: one theme file for the stage and the page, the page's colours made from the engine's reading of it, and the check that a look's colours stay apart |
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm`), the bundle and its installer |
-| `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 34 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
+| `install.sh`, `tools/release.sh`, `tools/release/` | Dan as an app anyone installs: the script behind the install line (it installs, updates and repairs), and the command that builds the package, tries it in an empty home and publishes a release |
+| `chat/paths.mjs`, `chat/update.mjs` | where the tutor's own files are and where the learner's are (one place from a checkout, two in an installed app); "Check for updates" |
+| `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 35 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
 | `chat/aside.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | "Explain again"; sandboxed python blocks; files the learner uploads |
 | `chat/lessons.mjs`, `chat/covers.mjs` | the Lessons page: a chat read as a lesson, what goes on top and on which shelf; a lesson's cover, drawn by the engine in the background |
@@ -242,8 +279,8 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
 | `tests/` | doctest units (place, viz, parser, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, the chat's pieces and MCP |
 | `scripts/*.dan` | 39 example explanations |
-| `docs/` | `HANDOFF.md` (the map for anyone working on it), `history.md` (what was tried and measured), `guide.html` |
-| `reports/`, `research_notes/` | research write-ups with sources: the axiom audit, overlap, pacing, spoken-but-not-shown, lecture mode |
+| `docs/` | `guide.html`, a guide to the language with pictures; the pictures on this page |
+| `reports/`, `research_notes/` | research write-ups with sources: the axiom audit, overlap, pacing, spoken-but-not-shown, the learner's interface, the look, distribution |
 
 ## Testing
 
@@ -257,7 +294,7 @@ node tests/toolbox.mjs && node tests/mcp.mjs
 ```
 
 `make append` reports four differences on two 3D scripts (`space-saddle`, `space-downhill`): a known artefact of
-one stale comment in the streamed readback, listed in `docs/HANDOFF.md`.
+one stale comment in the streamed readback (the model lines are identical).
 
 Measuring with Claude in the loop (`tools/eval/`): Claude writes scenes for a question set, a judge scores
 frames 1 to 5 on picture and teaching, and `sentences.mjs` asks whether each spoken claim is shown. The judge's
@@ -267,14 +304,15 @@ schema raised the picture score from 2.88 to 3.46.
 
 ## Status
 
-Working and used daily by its author. Built in a few weeks of research-first sessions with Claude: every
+Working, used daily by its author, and installed by friends. Built in research-first sessions with Claude: every
 feature started as a write-up with sources (`reports/`, `research_notes/`), got a baseline, a test that failed on
-the old engine, and a look at the frames. `docs/history.md` is the full log, with the numbers and their noise, and
-`docs/HANDOFF.md` lists what is open.
+the old engine, and a look at the frames.
 
 ## License
 
 MIT. `third_party/` holds nlohmann/json and doctest (MIT). Narration uses Inworld's TTS API under its own terms.
+The app a release packs also carries raylib, Node, Python and MathJax, each under its own licence
+(`tools/release/THIRD-PARTY.md`).
 
 ## The language
 
