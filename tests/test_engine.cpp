@@ -2601,3 +2601,41 @@ TEST_CASE("a marker under a number line is named as it was written when its name
   float line = body(p, "l3")->box.y - 36;
   for (const char *id : {"l3", "l0", "avg", "m"}) CHECK(body(p, id)->box.y >= line + 34);
 }
+
+TEST_CASE("an axis's finer tick numbers are readable or not there: never faint on a plot at rest") {
+  initFonts();
+  rm::Axes a; // half the stage, as one of two views side by side
+  a.area = {110, 100, 450, 540};
+  a.xmin = 0; a.xmax = 7; a.ymin = 0; a.ymax = 1.1f; // a die: faces 64 px apart, tenths 49 px apart
+  a.settle(0);
+  CHECK(a.xNumbers == 1); // 1 2 3 4 6 7 beside the 5 (they stood at a tenth of their ink)
+  CHECK(a.yNumbers == 1);
+  rm::Axes far = a; // ones 9 and 13 px apart: no room for them
+  far.xmax = 50; far.ymax = 40; far.xNumbers = far.yNumbers = -1;
+  far.settle(0);
+  CHECK(far.xNumbers == 0);
+  CHECK(far.yNumbers == 0);
+  rm::Axes plane; // halves between whole numbers only with room to spare: 57 px a half is not that
+  plane.area = {30, 70, 1140, 570}; plane.xmin = -5; plane.xmax = 5; plane.ymin = -2.5f; plane.ymax = 2.5f;
+  plane.settle(0);
+  CHECK(plane.xNumbers == 0);
+  for (float hi = 2; hi < 400; hi *= 1.13f) { // whatever the range, a plot that has settled shows a number or does not
+    rm::Axes s = a;
+    s.xmax = s.ymax = hi; s.xNumbers = s.yNumbers = -1;
+    s.settle(0);
+    CHECK((s.xNumbers == 0 || s.xNumbers == 1));
+    CHECK((s.yNumbers == 0 || s.yNumbers == 1));
+  }
+  // a view that zooms out: the ones leave in a third of a second, not at once
+  a.xmax = 20; // 22 px apart: "20" no longer has room
+  a.settle(1.f / 60);
+  CHECK(a.xNumbers < 1);
+  CHECK(a.xNumbers > 0.9f);
+  for (int i = 0; i < 30; i++) a.settle(1.f / 60);
+  CHECK(a.xNumbers == 0);
+  // further out the steps move on: the fives, which stood as the coarser step, are the finer one now and still stand
+  a.xmax = 30;
+  a.settle(1.f / 60);
+  CHECK(a.xFiner == doctest::Approx(5));
+  CHECK(a.xNumbers == 1);
+}

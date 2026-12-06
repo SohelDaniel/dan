@@ -337,7 +337,7 @@
     <div class="grow"></div>
     <button class="hb" id="video" title="Save this lesson as a video with its narration (in Movies/Tutor)"><i data-ic="video"></i><span>Save video</span></button>
     <button class="hb" id="save" title="Keep what is on the stage now, to load again by name"><i data-ic="bookmark"></i><span>Keep picture</span></button>
-    <button class="hb" id="talkBtn" title="What was said, as text"><i data-ic="panel-right"></i><span>Transcript</span></button>
+    <button class="hb" id="talkBtn" title="The lesson's parts, and what was said as text"><i data-ic="panel-right"></i><span>Parts</span></button>
   </header>
   <div id="lesson" hidden><div class="q" id="lq"></div><div class="steps"><span class="nowtext" id="nowtext"></span></div></div>
   <div id="show">
@@ -387,9 +387,9 @@
 </main>
 
 <aside id="talk">
-  <div class="panehead"><span class="tabs"><button type="button" id="tabTalk" class="on">Transcript</button><button type="button" id="tabParts">Parts</button></span><button id="talkClose" class="ib" title="Close"><i data-ic="x"></i></button></div>
-  <div id="log"></div>
-  <div id="partsList" hidden></div>
+  <div class="panehead"><span class="tabs"><button type="button" id="tabParts" class="on">Parts</button><button type="button" id="tabTalk">Transcript</button></span><button id="talkClose" class="ib" title="Close"><i data-ic="x"></i></button></div>
+  <div id="log" hidden></div>
+  <div id="partsList"></div>
 </aside>
 
 <dialog id="setDlg">
@@ -1086,7 +1086,7 @@ es.onmessage = (msg) => {
     const b = block, drew = !!turnMeta.stage;
     refresh().then(() => { if (drew) replayable(b, info.turn); });
   }
-  else if (e.t === 'error') block.tail.insertAdjacentHTML('beforeend', `<div class="error">${esc(e.v)}</div>`);
+  else if (e.t === 'error') { block.tail.insertAdjacentHTML('beforeend', `<div class="error">${esc(e.v)}</div>`); showTalk(); }
   else if (e.t === 'video') {
     const v = $('#video');
     v.disabled = e.state === 'recording';
@@ -1097,7 +1097,7 @@ es.onmessage = (msg) => {
         : `<div class="error">the video failed: ${esc(e.error || '')}</div>`);
       const btn = note.querySelector('.reveal');
       if (btn) btn.onclick = () => post('/api/reveal', { path: e.path });
-      if (isApp && !talkOn) $('#talkBtn').click(); // so the news is seen
+      showTalk(); // so the news is seen
     }
   } else if (e.t === 'state' && e.v === 'listening') {
     $('#hint').textContent = isApp ? 'Your turn' : 'Your turn: answer here, or on the stage.';
@@ -1275,11 +1275,13 @@ $('#talkBtn').onclick = $('#talkClose').onclick = () => {
   document.body.classList.toggle('talk', talkOn || !isApp);
   $('#talkBtn').classList.toggle('on', talkOn);
   place(); log.scrollTop = log.scrollHeight;
+  partsList();
 };
-// The pane's other side: the lesson's parts, each with the stage as it left it. A click plays that part.
-let partsOn = false, partsShown = '';
+// The pane opens on the lesson's parts, each with the stage as it left it (a click plays that part); what was
+// said, as text, is the tab beside it. The pictures are asked for only while the pane is there to show them.
+let partsOn = true, partsShown = '';
 function partsList() {
-  if (!partsOn) return;
+  if (!partsOn || !(talkOn || !isApp)) return;
   const p = info.player || { parts: [] }, made = p.parts.filter((x) => x.says), todo = (info.map?.parts || []).filter((m) => m.state === 'todo');
   const html = made.map((x, i) => `<button type="button" class="part${p.here?.turn === x.turn ? ' now' : ''}" data-turn="${x.turn}" title="Play this part from its start">
       <span class="cover">${coverOf(current, x.turn, x.says)}</span><span><b>${i + 1}</b>${esc(x.name || 'Part ' + (i + 1))}<small>${x.says} sentence${x.says > 1 ? 's' : ''}</small></span></button>`).join('') +
@@ -1292,8 +1294,14 @@ $('#tabTalk').onclick = $('#tabParts').onclick = (e) => {
   partsOn = e.currentTarget.id === 'tabParts';
   $('#tabParts').classList.toggle('on', partsOn); $('#tabTalk').classList.toggle('on', !partsOn);
   $('#partsList').hidden = !partsOn; log.hidden = partsOn;
+  if (!partsOn) log.scrollTop = log.scrollHeight;
   partsList();
 };
+// News that is only in the transcript (an answer that failed, a video saved) is put in front of the learner.
+function showTalk() {
+  if (isApp && !talkOn) $('#talkBtn').click();
+  if (partsOn) $('#tabTalk').click();
+}
 $('#partsList').onclick = (e) => { const b = e.target.closest('[data-turn]'); if (b) press('to', { turn: Number(b.dataset.turn), say: 0 }); };
 $('#new').onclick = async () => { await post('/api/new'); show('chat'); load(); input.focus(); };
 $('#newCourse').onclick = async () => {
@@ -1369,7 +1377,7 @@ load().then(() => {
   if (m) return coursePage(m[1]);
   if (location.hash === '#lessons') return lessonsPage();
   if (location.hash === '#transcript' || location.hash === '#parts') $('#talkBtn').click(); // opened with the pane showing
-  if (location.hash === '#parts') $('#tabParts').click();
+  if (location.hash === '#transcript') $('#tabTalk').click();
   place();
 });
 </script>

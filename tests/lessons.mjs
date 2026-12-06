@@ -109,6 +109,9 @@ check('a lesson\'s tile carries the chat\'s own menu (rename, move, delete), and
   web.includes("if (view === 'lessons') lessonsPage();") && web.includes('menuOn?.btn === btn'));
 check('a tool not opened yet is made as its card would make it', web.includes("post('/api/card', { tool: make.dataset.make, turn: Number(make.dataset.turn) })"));
 check('the pane lists the lesson\'s parts beside the transcript', web.includes('id="tabParts"') && web.includes('id="partsList"') && web.includes("press('to', { turn: Number(b.dataset.turn), say: 0 })"));
+check('the pane opens on the parts, the transcript is the tab beside them, and news in the transcript brings it forward',
+  /id="tabParts" class="on">Parts<\/button><button type="button" id="tabTalk">Transcript/.test(web) && web.includes('<div id="log" hidden>') &&
+  web.includes('let partsOn = true') && web.includes("if (partsOn) $('#tabTalk').click();") && /e\.t === 'error'\) \{[^\n]*showTalk\(\)/.test(web));
 check('the icon is a file of the icon set', fs.existsSync(path.join(HERE, 'chat', 'icons', 'library.svg')));
 
 fs.rmSync(root, { recursive: true, force: true });

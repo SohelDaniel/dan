@@ -809,40 +809,81 @@ static std::string tickText(double v, double step) {
   return buf;
 }
 
-// Ticks and grid from the visible range: a major step with room for its numbers, and the next finer
-// step fading in as the view zooms (steps divide each other, so nothing ever jumps; see viz::tickLevels).
+// Whether the numbers of an axis's finer tick step have room. Ones (1, 2, 3; 10, 20; 0.1, 0.2) are how an axis
+// is read, so they are written whenever they fit beside each other; halves and fives between them only with room
+// to spare (three quarters of what a step needs to become the coarser one).
+static bool finerFits(const viz::TickLevel &finer, double lo, double hi, double px, double minPx, bool across) {
+  if (!(hi > lo) || !(px > 0)) return false;
+  double sp = finer.step * px / (hi - lo);
+  double lead = finer.step / std::pow(10.0, std::floor(std::log10(finer.step) + 1e-9));
+  if (std::fabs(lead - 1) > 1e-6) return sp >= minPx * 0.75;
+  if (!across) return sp >= 30;
+  double k0 = std::ceil(lo / finer.step - 1e-6), k1 = std::floor(hi / finer.step + 1e-6); // the widest stands at an end
+  float widest = std::max(measure(tickText(k0 * finer.step, finer.step), 16).x, measure(tickText(k1 * finer.step, finer.step), 16).x);
+  return sp >= widest + 14;
+}
+
+// The finer step's numbers come in when they have room and go when they have not, in a third of a second: a
+// plot at rest never shows a number half there. (They used to fade with the spacing itself, which is right
+// only during a zoom: a die's faces drawn 64 px apart stood at a tenth of their ink for the whole lesson, the
+// 5 alone readable.) When a zoom moves the steps on, what was the coarser step is the finer one now and stands;
+// a new finer step starts out.
+void Axes::settle(float dt) {
+  auto one = [&](double lo, double hi, double px, double minPx, bool across, float &in, double &was) {
+    viz::TickLevel M, m;
+    viz::tickLevels(hi - lo, px, minPx, M, m);
+    float want = finerFits(m, lo, hi, px, minPx, across) ? 1.f : 0.f;
+    if (in < 0 || dt <= 0) in = want;
+    else {
+      if (std::fabs(m.step - was) > m.step * 1e-6) in = m.step > was ? 1.f : 0.f;
+      in += std::clamp(want - in, -dt / 0.3f, dt / 0.3f);
+    }
+    was = m.step;
+  };
+  one(xmin, xmax, area.width, 80, true, xNumbers, xFiner);
+  one(ymin, ymax, area.height, 60, false, yNumbers, yFiner);
+}
+
+// Ticks and grid from the visible range: a major step with room for its numbers, and the next finer step, whose
+// lines fade in as the view zooms (steps divide each other, so nothing ever jumps; see viz::tickLevels) and
+// whose numbers are in or out (settle).
 void Axes::draw(Color c, float alpha, bool labels, bool grid) const {
   Color cc = fade(c, alpha);
   viz::TickLevel MX, mX, MY, mY;
   viz::tickLevels(xmax - xmin, area.width, 80, MX, mX);
   viz::tickLevels(ymax - ymin, area.height, 60, MY, mY);
   float x0 = std::clamp(0.f, xmin, xmax), y0 = std::clamp(0.f, ymin, ymax);
-  auto level = [&](const viz::TickLevel &L, const viz::TickLevel *major, bool xAxis) {
-    if (L.alpha <= 0.01f) return;
+  // numbers: how far in this level's numbers are (the coarser step's always are)
+  auto level = [&](const viz::TickLevel &L, const viz::TickLevel *major, bool xAxis, float numbers) {
+    float ticks = std::max(L.alpha, numbers); // a number is never without its tick
+    if (ticks <= 0.01f) return;
     double lo = xAxis ? xmin : ymin, hi = xAxis ? xmax : ymax;
     long k0 = (long)std::ceil(lo / L.step - 1e-6), k1 = (long)std::floor(hi / L.step + 1e-6);
     if (k1 - k0 > 400) return;
-    Color gc = fade(col::grid, alpha * L.alpha), tc = fade(c, alpha * L.alpha), lc = fade(col::muted, alpha * L.labelAlpha);
+    Color gc = fade(col::grid, alpha * L.alpha), tc = fade(c, alpha * ticks), lc = fade(col::muted, alpha * numbers);
     for (long k = k0; k <= k1; k++) {
       double v = k * L.step;
       if (major && std::fabs(std::remainder(v, major->step)) < major->step * 1e-6) continue; // drawn by the major level
       if (xAxis) {
         Vector2 p = toScreen((float)v, y0);
-        if (grid) DrawLineEx(toScreen((float)v, ymin), toScreen((float)v, ymax), 1, gc);
+        if (grid && L.alpha > 0.01f) DrawLineEx(toScreen((float)v, ymin), toScreen((float)v, ymax), 1, gc);
         DrawLineEx(p - Vector2{0, 5}, p + Vector2{0, 5}, 2, tc);
-        if (labels && std::fabs(v) > L.step * 1e-6 && L.labelAlpha > 0.01f) text(tickText(v, L.step), p + Vector2{0, 10}, 16, lc, 0.5f, 0);
+        if (labels && std::fabs(v) > L.step * 1e-6 && numbers > 0.01f) text(tickText(v, L.step), p + Vector2{0, 10}, 16, lc, 0.5f, 0);
       } else {
         Vector2 p = toScreen(x0, (float)v);
-        if (grid) DrawLineEx(toScreen(xmin, (float)v), toScreen(xmax, (float)v), 1, gc);
+        if (grid && L.alpha > 0.01f) DrawLineEx(toScreen(xmin, (float)v), toScreen(xmax, (float)v), 1, gc);
         DrawLineEx(p - Vector2{5, 0}, p + Vector2{5, 0}, 2, tc);
-        if (labels && std::fabs(v) > L.step * 1e-6 && L.labelAlpha > 0.01f) text(tickText(v, L.step), p - Vector2{10, 0}, 16, lc, 1, 0.5f);
+        if (labels && std::fabs(v) > L.step * 1e-6 && numbers > 0.01f) text(tickText(v, L.step), p - Vector2{10, 0}, 16, lc, 1, 0.5f);
       }
     }
   };
-  level(mX, &MX, true);
-  level(MX, nullptr, true);
-  level(mY, &MY, false);
-  level(MY, nullptr, false);
+  auto in = [&](float settled, const viz::TickLevel &m, double lo, double hi, double px, double minPx, bool across) {
+    return settled >= 0 ? settled : finerFits(m, lo, hi, px, minPx, across) ? 1.f : 0.f;
+  };
+  level(mX, &MX, true, in(xNumbers, mX, xmin, xmax, area.width, 80, true));
+  level(MX, nullptr, true, 1);
+  level(mY, &MY, false, in(yNumbers, mY, ymin, ymax, area.height, 60, false));
+  level(MY, nullptr, false, 1);
   arrow(toScreen(xmin, y0), toScreen(xmax, y0) + Vector2{14, 0}, 2.5f, cc, 12);
   arrow(toScreen(x0, ymin), toScreen(x0, ymax) - Vector2{0, 14}, 2.5f, cc, 12);
 }

@@ -171,6 +171,12 @@ struct NumberLine {
 struct Axes {
   Rectangle area{140, 80, 1000, 520};
   float xmin = -1, xmax = 5, ymin = -1, ymax = 10;
+  // How far in the numbers of the finer tick step are, across and up. A number is readable or not there: at rest
+  // this is 1 or 0, and it is eased between the two while a view zooms (settle, once a frame). -1: not settled
+  // yet, and draw() decides for itself.
+  float xNumbers = -1, yNumbers = -1;
+  double xFiner = 0, yFiner = 0; // the finer steps those belong to
+  void settle(float dt);         // dt <= 0: at once
   Vector2 toScreen(float x, float y) const;
   Vector2 toWorld(Vector2 p) const;
   void draw(Color c, float alpha = 1, bool labels = true, bool grid = true) const;

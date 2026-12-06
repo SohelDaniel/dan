@@ -461,8 +461,9 @@ int main(int argc, char **argv) {
     if (std::sscanf(e, "%511[^:]:%f:%d", pre, &burstAt, &burstFrames) == 3) burstPrefix = pre;
   }
   // A look at the app's window, which screen capture cannot see: the interface (web.png), the stage's own frame
-  // (stage.png), where the stage sits (place.txt), how long the page waits for the app (pump.txt), and what a line
-  // of JavaScript returned in the page (js.txt: scroll a list, click a button, ask a question).
+  // (stage.png), where the stage sits (place.txt), how long the page waits for the app (pump.txt), who has the
+  // keyboard (keys.txt: "page", also after a click on the stage), and what a line of JavaScript returned in the
+  // page (js.txt: scroll a list, click a button, ask a question).
   //   TUTOR_APP_SHOT=dir:seconds [TUTOR_APP_JS=…]   at that time, then quit (a test run)
   //   .tutor_cache/look                              a file holding a folder, and a line of JavaScript if wanted: the
   //                                                  running app writes the look there within eight seconds and
@@ -616,6 +617,8 @@ int main(int argc, char **argv) {
         uiState = "thinking";
         uiT = 0;
       }
+    } else if (app) {
+      while (GetCharPressed()) {} // the app's question box is the page's: nothing is typed on the stage
     } else if (live) {
       // start typing: any key that makes a character (space pauses, as always)
       for (int c; (c = GetCharPressed()) != 0;) {
@@ -638,6 +641,7 @@ int main(int argc, char **argv) {
         if (!fakeHand.ref.empty()) eng.touchSpot(fakeHand.ref, fakeHand.at);
         hand = t >= fakeHand.from ? fakeHand.at : Vector2{2, 2};
         handDown = fakeHand.click && t >= fakeHand.from + 0.9 && t < fakeHand.from + 1.0;
+        if (app && handDown) shellStageClicked(); // as a real click does: the stage's view takes the keyboard
         if (fakeHand.drag.x != 0 || fakeHand.drag.y != 0) {
           float k = (float)std::clamp((t - fakeHand.from - 1.0) / 0.6, 0.0, 1.0);
           if (t >= fakeHand.from + 0.9) hand = {fakeHand.at.x + fakeHand.drag.x * k, fakeHand.at.y + fakeHand.drag.y * k};
@@ -688,6 +692,7 @@ int main(int argc, char **argv) {
       MakeDirectory(look.dir.c_str());
       std::ofstream(look.dir + "/js.txt") << shellEvalResult() << "\n";
       std::ofstream(look.dir + "/pump.txt") << shellPumpResult() << "\n";
+      std::ofstream(look.dir + "/keys.txt") << shellKeyboard() << "\n"; // who has the keyboard
       Image img = LoadImageFromScreen();
       ExportImage(img, (look.dir + "/stage.png").c_str());
       UnloadImage(img);

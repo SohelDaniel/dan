@@ -286,7 +286,11 @@ void shellEval(const char *js) {
 }
 const char *shellEvalResult(void) { return gEval.c_str(); }
 
+const char *shellKeyboard(void) { return gWin && gStage && gWin.firstResponder == gStage ? "stage" : "page"; }
+void shellStageClicked(void) { if (gWin && gStage) [gWin makeFirstResponder:gStage]; }
+
 void shellWait(double seconds) {
+  if (gWeb && gWin.firstResponder == gStage) [gWin makeFirstResponder:gWeb]; // the keyboard is the page's
   NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
   for (;;) {
     @autoreleasepool {

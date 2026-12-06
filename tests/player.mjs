@@ -123,6 +123,9 @@ check('a press that is none is nothing', same(press('rewind', at(3, 1)), {}));
 
   const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8'), server = fs.readFileSync(path.join(root, 'chat', 'server.mjs'), 'utf8');
   const engine = fs.readFileSync(path.join(root, 'markup', 'touch.cpp'), 'utf8') + fs.readFileSync(path.join(root, 'main.cpp'), 'utf8');
+  const shell = fs.readFileSync(path.join(root, 'app', 'shell.mm'), 'utf8');
+  check('in the app the keyboard is the page\'s: the window takes it back from the stage, and the stage opens no typing bar',
+    shell.includes('if (gWeb && gWin.firstResponder == gStage) [gWin makeFirstResponder:gWeb];') && /\} else if \(app\) \{\s*while \(GetCharPressed\(\)\) \{\}/.test(engine));
   check('the stage says which thing was clicked, and the server keeps it with the sentence that introduced it',
     engine.includes('emit("touch {\\"ref\\":"') && server.includes("kind === 'touch'") && server.includes('bornPlace(partTexts(), thing.ref)') && server.includes("broadcast({ t: 'touch', thing: touched })"));
   check('the page shows it in the question box, and lets go of it with its button or Escape',

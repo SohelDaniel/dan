@@ -1316,6 +1316,7 @@ void Engine::layoutAxes(Rectangle area) {
     axes_.xmin = cx - hw; axes_.xmax = cx + hw; axes_.ymin = cy - hh; axes_.ymax = cy + hh;
   }
   camApply(axes_.area); // the camera's view, if one is in force
+  axes_.settle(opt_.instant ? 0 : lastDt_); // which tick numbers are written, for the view as it is now
   // under a camera, points outside the view are not drawn (curves and shapes are clipped to the axes)
   auto outside = [&](Vector2 p) {
     const Rectangle &r = axes_.area;

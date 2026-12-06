@@ -36,6 +36,14 @@ void shellGestures(void *nsWindow);
 double shellPinch(void);
 int shellZoomKey(void);
 
+// Who has the keyboard: "page" or "stage". In the app it is the page's (the question box, the player's keys). A
+// click on the stage makes the stage's view the one that gets the keys, as a click on any view does, so the
+// window hands the keyboard back between frames (shellWait): what was typed after a click on the picture used
+// to open a typing bar on the stage itself. shellStageClicked does to the window what a real click on the stage
+// does, for a test's hand.
+const char *shellKeyboard(void);
+void shellStageClicked(void);
+
 // The pause between two frames of the stage, spent serving the window: keys, clicks and the page's repaints are
 // handled the moment they arrive. (Sleeping through it made the interface wait for the stage's next frame twice
 // per keystroke: 62 ms a round trip, measured, against about 1.)
