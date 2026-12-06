@@ -1,6 +1,7 @@
 # What Dan.app carries that others wrote
 
-Dan itself is MIT licensed (`Resources/home/LICENSE`). The app also holds these, each under its own licence:
+Dan itself is under the PolyForm Noncommercial License 1.0.0 (`Resources/home/LICENSE`). The app also holds these,
+each under its own licence:
 
 | what | where in the app | licence | from |
 |---|---|---|---|

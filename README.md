@@ -310,9 +310,14 @@ the old engine, and a look at the frames.
 
 ## License
 
-MIT. `third_party/` holds nlohmann/json and doctest (MIT). Narration uses Inworld's TTS API under its own terms.
-The app a release packs also carries raylib, Node, Python and MathJax, each under its own licence
-(`tools/release/THIRD-PARTY.md`).
+Free for any noncommercial use, under the [PolyForm Noncommercial License 1.0.0](LICENSE): read it, run it, change
+it and share it, with the notice in `LICENSE` kept. Using it commercially needs the author's permission: ask
+through [danielsohel.com](https://danielsohel.com). Releases up to and including 1.0.0 were published under the
+MIT licence and stay under it.
+
+`third_party/` holds nlohmann/json and doctest (MIT) and `chat/icons/` Lucide's icons (ISC), each under its own
+licence. Narration uses Inworld's TTS API under its own terms. The app a release packs also carries raylib, Node,
+Python and MathJax, each under its own licence (`tools/release/THIRD-PARTY.md`).
 
 ## The language
 

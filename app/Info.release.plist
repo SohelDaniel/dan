@@ -30,7 +30,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>
-    <string>Sohel Danial. MIT licence.</string>
+    <string>Copyright © 2026 Sohel Danial. PolyForm Noncommercial License 1.0.0.</string>
     <!-- the microphone button in the question box: macOS shows this the first time it is pressed -->
     <key>NSMicrophoneUsageDescription</key>
     <string>Dan listens only while you speak a question with the microphone button. What you say is written into the question box.</string>
