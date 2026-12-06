@@ -2401,6 +2401,7 @@ void Engine::setVoice(bool on, const std::string &voiceId, float rate) {
 
 Tts &Engine::voice() {
   if (!tts_) {
+    opt_.tts.silent = opt_.recording; // a video's narration is put in from the recordings' files: none of it is played
     tts_ = std::make_unique<Tts>(opt_.tts);
     tts_->setSpeed(opt_.speed);
   }

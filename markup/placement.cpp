@@ -564,7 +564,7 @@ std::vector<TextLabel> Engine::markLabelsAt(const Mark &m) {
     return out;
   }
   if (k == "label" && s == "numberline" && !nlProp_.empty() && findProp(m.props, nlProp_)) { // ▲ mean 62
-    add(markerName(m), {m.pos.x, nl_.a.y + 42 + m.labelLift}, 18, 0.5f, 0, TextLabel::Mark, "label"); // a row down beside a close neighbour
+    add(markerName(m), {m.pos.x, nl_.a.y + 56 + m.labelLift}, 18, 0.5f, 0, TextLabel::Mark, "label"); // a row down beside a close neighbour
     return out;
   }
   if (isSpace(s)) { // a thing in space: its name upright at a projected point (space.cpp)

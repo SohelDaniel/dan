@@ -4,11 +4,13 @@
 //
 // The data box is seen by a camera orbiting its centre: azimuth theta around the vertical (z) axis, measured
 // from +x towards +y, and tilt phi down from straight above. z is up, the frame is right-handed. A narrow
-// perspective, and a scale fitted to the cylinder the box sweeps as it turns about z (the spin), so turning never
-// makes the scene breathe while the stage's width is used.
+// perspective, and a scale fitted to what the scene sweeps as it turns about z (the spin), so turning never
+// makes the scene breathe while the stage's width is used: the whole box, or the rings the scene is said to
+// reach (`keep`), which leave no room for corners of the box where nothing is drawn.
 #pragma once
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace viz {
 
@@ -54,6 +56,10 @@ struct Space {
   double ax = 0, ay = 0, aw = 800, ah = 600;
   double fov = 30 * kDeg;   // narrow: little distortion, still a sense of depth
   Orbit view;
+  // what the fit keeps in view as the scene turns: rings about the vertical through the box's centre (radius and
+  // height, world units). Empty: the box's corners at its bottom and its top, which is the whole box.
+  struct Ring { double r = 0, z = 0; };
+  std::vector<Ring> keep;
 
   V3 centre() const { return {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}; }
   V3 aim() const { return view.aimed ? view.target : centre(); } // what the camera looks at, data units
@@ -67,7 +73,7 @@ struct Space {
   double screenDir(V3 dataDir, double &dx, double &dy) const;
 
 private:
-  mutable double fitKey_[12] = {}, fit_ = 0; // focal() for the view, area and box it was worked out for
+  mutable double fitKey_[14] = {}, fit_ = 0; // focal() for the view, area, box and rings it was worked out for
 };
 
 } // namespace viz

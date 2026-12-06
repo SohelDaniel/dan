@@ -240,8 +240,8 @@
   "maxOverlaps": 1
  },
  "scripts/space-cross.dan": {
-  "mean": 94.4,
-  "worst": 81.9,
+  "mean": 97.9,
+  "worst": 76.9,
   "final": 100,
   "maxOverlaps": 2
  },
@@ -264,10 +264,10 @@
   "maxOverlaps": 0
  },
  "scripts/space-kinds.dan": {
-  "mean": 70.6,
-  "worst": 67.4,
-  "final": 69.8,
-  "maxOverlaps": 2
+  "mean": 96.9,
+  "worst": 95.3,
+  "final": 95.3,
+  "maxOverlaps": 1
  },
  "scripts/space-saddle.dan": {
   "mean": 100,

@@ -636,10 +636,15 @@ void Engine::drawMark(const Mark &mc) {
     if (!m.positioned) return; // info stack draws it
     std::string t = labelText(m);
     if (lineMarker(m)) {
-      // a marker under the line: ▲ mean 62
-      Vector2 p{m.pos.x, nl_.a.y + 34};
+      // a marker under the line: ▲ mean 62. The ▲ stands under the row of tick numbers (on that row it covered
+      // the number it stood at), and its line comes down to it unless a number is in the way
+      Vector2 p{m.pos.x, nl_.a.y + 48};
       tri(p + Vector2{0, -12}, p + Vector2{-8, 2}, p + Vector2{8, 2}, fade(c, a));
-      DrawLineEx({m.pos.x, nl_.a.y - 70}, {m.pos.x, nl_.a.y + 20}, 2, fade(c, a * 0.6f));
+      float st = nl_.step > 0 ? nl_.step : niceStep(nl_.max - nl_.min, 10);
+      float tick = std::round(nl_.fromScreen(m.pos) / st) * st;
+      bool onNumber = tick >= nl_.min - st * 1e-3f && tick <= nl_.max + st * 1e-3f &&
+                      std::fabs(nl_.toScreen(tick).x - m.pos.x) < measure(fmtNum(tick), 18).x / 2 + 5;
+      DrawLineEx({m.pos.x, nl_.a.y - 70}, {m.pos.x, nl_.a.y + (onNumber ? 11.f : 36.f)}, 2, fade(c, a * 0.6f));
       drawLabels(m);
       return;
     }
@@ -845,7 +850,7 @@ void Engine::drawHud() {
 // the current data view's furniture: its line or axes, ticks and titles, and heat maps under them
 void Engine::drawFurniture() {
   std::string s = schemaNow();
-  const float F = stageFade_;
+  const float F = stageFade_ * furnitureIn();
   if (s == "numberline") nl_.draw(col::fg, F, true);
   if (s == "timeline") {
     DrawLineEx(nl_.a - Vector2{20, 0}, nl_.b + Vector2{24, 0}, 3, fade(col::muted, F));
@@ -882,14 +887,89 @@ void Engine::drawFurniture() {
 
 }
 
+// A scene's question as a headline: the largest size at which it stands in three lines or fewer, broken between
+// words into lines of about one length, and where the sentence itself pauses when that costs little (in one line
+// a long question ran off both sides of the stage).
+std::vector<std::string> Engine::headlineLines(const std::string &title, float &size) {
+  static std::string was; // asked every frame the headline stands: worked out once for a title
+  static float wasSize = 0;
+  static std::vector<std::string> wasLines;
+  if (title == was && !wasLines.empty()) { size = wasSize; return wasLines; }
+  std::vector<std::string> words;
+  for (size_t i = 0; i < title.size();) {
+    size_t j = title.find(' ', i);
+    if (j == std::string::npos) j = title.size();
+    if (j > i) words.push_back(title.substr(i, j - i));
+    i = j + 1;
+  }
+  const size_t N = words.size();
+  auto line = [&](size_t a, size_t b) {
+    std::string l;
+    for (size_t i = a; i < b; i++) l += (i > a ? " " : "") + words[i];
+    return l;
+  };
+  auto wide = [&](size_t a, size_t b) { return measure(line(a, b), size).x; };
+  auto wrap = [&](float width) { // as many words to a line as fit
+    std::vector<std::string> lines;
+    for (size_t a = 0, b = 1; a < N; a = b++) {
+      while (b < N && wide(a, b + 1) <= width) b++;
+      lines.push_back(line(a, b));
+    }
+    return lines;
+  };
+  const float room = W - 160;
+  std::vector<std::string> lines;
+  for (float sz : {62.f, 52.f, 44.f, 38.f}) {
+    size = sz;
+    lines = wrap(room);
+    if (lines.size() <= 3) break;
+  }
+  if (lines.size() == 2 || lines.size() == 3) {
+    // every way to break it into that many lines: the longest line as short as can be, or up to a fifth longer
+    // for a break where the sentence pauses (after a colon, a comma)
+    struct Way { float widest; int pauses; size_t i, j; };
+    std::vector<Way> ways;
+    auto pause = [&](size_t end) { return std::string(":,;.?!").find(words[end - 1].back()) != std::string::npos ? 1 : 0; };
+    for (size_t i = 1; i < N; i++)
+      if (lines.size() == 2) ways.push_back({std::max(wide(0, i), wide(i, N)), pause(i), i, N});
+      else for (size_t j = i + 1; j < N; j++) ways.push_back({std::max({wide(0, i), wide(i, j), wide(j, N)}), pause(i) + pause(j), i, j});
+    float least = 1e9f;
+    for (auto &w : ways) least = std::min(least, w.widest);
+    const Way *best = nullptr;
+    for (auto &w : ways)
+      if (w.widest <= std::min(room, least * 1.2f) && (!best || w.pauses > best->pauses || (w.pauses == best->pauses && w.widest < best->widest))) best = &w;
+    if (best) {
+      lines = {line(0, best->i), line(best->i, best->j)};
+      if (best->j < N) lines.push_back(line(best->j, N));
+    }
+  }
+  was = title; wasSize = size; wasLines = lines;
+  return lines;
+}
+
+// How far the stage's own furniture has come in (axes, grids, a view's name, the line between views): none of it
+// while a scene's question stands large on the empty stage, then in as the question leaves for its corner. A
+// schema is known from a scene's first line, so its axes used to lie under the question.
+float Engine::furnitureIn() const { return title_.empty() ? 1 : 1 - std::pow(1 - headline_, 3.f); }
+
 void Engine::draw() {
   ClearBackground(col::bg);
   std::string s = schemaNow();
-  if (!title_.empty()) { // a headline (62 px) on the empty stage, then the corner (24 px)
+  if (!title_.empty()) { // a headline on the empty stage, then the corner (24 px)
     float k = 1 - std::pow(1 - headline_, 3.f); // leaves at once, before what arrived has faded in
     float there = 1 - std::clamp((look_.z - 1) / 0.2f, 0.f, 1.f); // looked at closer, the picture has the corner too
-    text(title_, lerp(Vector2{(float)W / 2, (float)H * 0.42f}, Vector2{24, 14}, k), 62 + (24 - 62) * k,
-         fade(lerpColor(col::fg, col::muted, k), there), 0.5f * (1 - k), 0.5f * (1 - k));
+    float size = 62;
+    std::vector<std::string> lines;
+    if (k < 1) lines = headlineLines(title_, size);
+    if (lines.size() <= 1) { // one line travels to its corner
+      text(title_, lerp(Vector2{(float)W / 2, (float)H * 0.42f}, Vector2{24, 14}, k), size + (24 - size) * k,
+           fade(lerpColor(col::fg, col::muted, k), there), 0.5f * (1 - k), 0.5f * (1 - k));
+    } else { // several give way where they stand, as the one line comes in at the corner
+      float lead = size * 1.28f, top = H * 0.42f - lead * (lines.size() - 1) / 2;
+      for (size_t i = 0; i < lines.size(); i++)
+        text(lines[i], {(float)W / 2, top + lead * i}, size, fade(col::fg, (1 - k) * there), 0.5f, 0.5f);
+      text(title_, {24, 14}, 24, fade(col::muted, k * there), 0, 0);
+    }
   }
   // the stage, scaled when the scene outgrew it; title, hints and the caption band stay at screen size
   Rectangle S = stageRect();
@@ -908,7 +988,7 @@ void Engine::draw() {
   for (auto &[vid, c] : dataCtx_) if (vid != curData_) { DataScope ds(*this, vid); drawFurniture(); }
   if (isSpace(schemaNow())) drawSpace(); // a 3D view: its furniture and things, back to front (names come later)
   for (auto &[vid, c] : dataCtx_) if (vid != curData_) { DataScope ds(*this, vid); if (isSpace(schemaNow())) drawSpace(); }
-  const float F = stageFade_;
+  const float F = stageFade_, Fin = F * furnitureIn();
 
   // shared zero baselines, one per run of bars with the same property
   {
@@ -935,11 +1015,11 @@ void Engine::draw() {
 
   for (size_t i = 0; i < views_.size(); i++) { // each view's name, and a quiet line between views
     const View &v = views_[i];
-    if (auto l = findProp(v.props, "label"); l && l->type == Value::STR) text(l->str, {v.area.x + 4, v.area.y + 2}, 19, fade(col::muted, F), 0, 0);
+    if (auto l = findProp(v.props, "label"); l && l->type == Value::STR) text(l->str, {v.area.x + 4, v.area.y + 2}, 19, fade(col::muted, Fin), 0, 0);
     if (i > 0) {
       const Rectangle &p = views_[i - 1].area;
-      if (v.area.x > p.x + 1) DrawLineEx({v.area.x - 20, v.area.y}, {v.area.x - 20, v.area.y + v.area.height}, 1.5f, fade(col::muted, 0.35f * F));
-      else DrawLineEx({v.area.x, v.area.y - 20}, {v.area.x + v.area.width, v.area.y - 20}, 1.5f, fade(col::muted, 0.35f * F));
+      if (v.area.x > p.x + 1) DrawLineEx({v.area.x - 20, v.area.y}, {v.area.x - 20, v.area.y + v.area.height}, 1.5f, fade(col::muted, 0.35f * Fin));
+      else DrawLineEx({v.area.x, v.area.y - 20}, {v.area.x + v.area.width, v.area.y - 20}, 1.5f, fade(col::muted, 0.35f * Fin));
     }
   }
   if (!seqRow_.empty()) // lifelines: a party's line down through the conversation

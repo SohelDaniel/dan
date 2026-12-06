@@ -75,8 +75,10 @@ Tts::Tts(TtsConfig cfg) : cfg_(std::move(cfg)) {
   instance_ = this;
   curl_global_init(CURL_GLOBAL_DEFAULT);
   mkdir(cfg_.cacheDir.c_str(), 0755);
-  if (!IsAudioDeviceReady()) InitAudioDevice();
-  if (IsAudioDeviceReady()) {
+  if (!cfg_.silent && !IsAudioDeviceReady()) InitAudioDevice();
+  if (cfg_.silent) {
+    // a video being saved: no device is opened and nothing is played
+  } else if (IsAudioDeviceReady()) {
     SetAudioStreamBufferSizeDefault(2048); // ~43 ms at 48 kHz: hooks stay tight to the words
     stream_ = LoadAudioStream(kRate, 16, 1);
     SetAudioStreamCallback(stream_, &Tts::audioCallback);

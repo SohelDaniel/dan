@@ -530,12 +530,31 @@ void Engine::layoutSpace(Rectangle area, float dt) {
   o.aimed = v.from.aimed || v.to.aimed;
   o.target = a + (b - a) * v.k;
 
+  // The fit keeps in view what the scene reaches as it turns about the vertical (viz::Space::keep): the axes with
+  // room for their names, the floor, every thing of the view. The box's corners where nothing is drawn get no room
+  // (a scene of a few arrows filled under two thirds of the stage's height). How far the scene reaches is kept as
+  // a share of the box's corner radius at a few heights; within a scene it only grows, so the picture does not
+  // swell and shrink, and when a thing reaches further the view eases back, as a camera pulls back.
+  const int levels = 9;
+  std::vector<double> want(levels, -1.0); // -1: nothing at this height
+  V3 w0 = v.proj.world({v.proj.lo[0], v.proj.lo[1], v.proj.lo[2]}), w1 = v.proj.world({v.proj.hi[0], v.proj.hi[1], v.proj.hi[2]});
+  const double corner = std::max(1e-9, std::hypot(w1.x - w0.x, w1.y - w0.y) / 2), tall = std::max(1e-9, w1.z - w0.z);
+  auto reach = [&](V3 q) {
+    V3 w = v.proj.world(q);
+    if (!std::isfinite(w.x) || !std::isfinite(w.y) || !std::isfinite(w.z)) return;
+    double r = std::min(1.0, std::hypot(w.x, w.y) / corner), at = std::clamp((w.z - w0.z) / tall, 0.0, 1.0) * (levels - 1);
+    for (int i : {(int)std::floor(at), (int)std::ceil(at)}) want[i] = std::max(want[i], r);
+  };
+  auto place = [&] {
   for (auto &id : order_) {
     Mark *m = mark(id);
     if (!m || !inDataView(*m)) continue;
     std::string k = effectiveKind(*m);
     if (k != "dot" && k != "vector" && k != "line" && k != "arrow" && k != "path" && k != "polygon" && k != "grid" && k != "field" && !isSpaceKind(k)) continue;
     SpaceShape s = spaceShape(*m);
+    for (auto &st : s.strokes) for (auto &q : st.pts) reach(q);
+    for (auto &t : s.tris) { reach(t.a); reach(t.b); reach(t.c); }
+    for (auto &q : s.dots) reach(q);
     // a thing the box doesn't hold leaves the picture: say so (against the ranges it is easing to)
     auto outside = [&](V3 q) {
       double c[3] = {q.x, q.y, q.z};
@@ -572,6 +591,41 @@ void Engine::layoutSpace(Rectangle area, float dt) {
       m->tpos = {x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2};
     }
     m->positioned = m->direct = true;
+  }
+  };
+  place();
+  const Value *gv = findProp(schemaProps_, "grid"), *av = findProp(schemaProps_, "axes");
+  double origin[3];
+  for (int i = 0; i < 3; i++) origin[i] = std::clamp(0.0, v.proj.lo[i], v.proj.hi[i]);
+  if (!gv || flagOn(gv))
+    for (double x : {v.proj.lo[0], v.proj.hi[0]}) for (double y : {v.proj.lo[1], v.proj.hi[1]}) reach({x, y, floorZ(v.proj)});
+  bool first = v.reach.empty();
+  if (first) v.reach = v.reachTo = want;
+  float ease = first || opt_.instant ? 1.f : std::min(1.f, dt * 4);
+  for (int i = 0; i < levels; i++) {
+    v.reachTo[i] = std::max(v.reachTo[i], want[i]);
+    if (v.reachTo[i] >= 0) v.reach[i] = std::max(0.0, v.reach[i]) + (v.reachTo[i] - std::max(0.0, v.reach[i])) * ease;
+  }
+  std::vector<viz::Space::Ring> keep;
+  for (int i = 0; i < levels; i++)
+    if (v.reach[i] >= 0) keep.push_back({v.reach[i] * corner, w0.z + tall * i / (levels - 1)});
+  if (!av || flagOn(av)) { // an axis, and past its end the room its name takes (about 34 px, whatever the scale comes to)
+    double room = 34.0 * 2.2 / std::max(100.0, v.proj.ah);
+    for (int i = 0; i < 3; i++)
+      for (int end = 0; end < 2; end++) {
+        double q[3] = {origin[0], origin[1], origin[2]};
+        q[i] = end ? v.proj.hi[i] : v.proj.lo[i];
+        V3 w = v.proj.world({q[0], q[1], q[2]});
+        double past = end ? room : -room * 0.4, *along = i == 0 ? &w.x : i == 1 ? &w.y : &w.z;
+        *along += past;
+        keep.push_back({std::hypot(w.x, w.y), w.z});
+      }
+  }
+  bool moved = keep.size() != v.proj.keep.size();
+  for (size_t i = 0; i < keep.size() && !moved; i++) moved = std::fabs(keep[i].r - v.proj.keep[i].r) > 1e-6 || std::fabs(keep[i].z - v.proj.keep[i].z) > 1e-6;
+  if (moved) {
+    v.proj.keep = keep;
+    place(); // where things are, at the fit that keeps them in view
   }
 }
 
@@ -717,7 +771,7 @@ void Engine::drawSpace() {
   };
 
   // furniture: the floor grid, then the three axes with their arrows
-  const float F = stageFade_;
+  const float F = stageFade_ * furnitureIn();
   const Value *gv = findProp(schemaProps_, "grid"), *av = findProp(schemaProps_, "axes");
   double origin[3];
   for (int i = 0; i < 3; i++) origin[i] = std::clamp(0.0, P.lo[i], P.hi[i]);

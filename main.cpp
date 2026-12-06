@@ -781,6 +781,7 @@ int main(int argc, char **argv) {
   CloseWindow();
 
   // give the recording its narration: each clip delayed to the moment it was spoken
+  if (!record.empty() && opt.verbose) std::fprintf(stderr, "recording: sound device %s\n", IsAudioDeviceReady() ? "was opened" : "never opened");
   const auto &clips = eng.audioLog();
   if (!record.empty() && !clips.empty()) {
     std::string tmp = record + ".voiced.mp4";

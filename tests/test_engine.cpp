@@ -2495,3 +2495,109 @@ TEST_CASE("a closer look magnifies the stage about the pointer, moves with the h
   inst.lookWith({400, 300}, 1.0f, {0, 0}, false);
   CHECK(inst.looking() == doctest::Approx(1));
 }
+
+TEST_CASE("a scene's question stands whole on the empty stage, and the axes wait for it to leave") {
+  initFonts();
+  // one line of a long question ran off both sides of the stage: it is broken into lines of about one length
+  float size = 0;
+  auto joined = [](const std::vector<std::string> &ls) { std::string s; for (auto &l : ls) s += (s.empty() ? "" : " ") + l; return s; };
+  const std::string longQ = "Two arrows in space: what flat sheet are they on, and how do I write it down?";
+  auto lines = Engine::headlineLines(longQ, size);
+  REQUIRE(lines.size() >= 2);
+  CHECK(lines.size() <= 3);
+  CHECK(joined(lines) == longQ);
+  float widest = 0, narrowest = 1e9f;
+  for (auto &l : lines) { widest = std::max(widest, rm::measure(l, size).x); narrowest = std::min(narrowest, rm::measure(l, size).x); }
+  CHECK(widest <= rm::W - 160);
+  CHECK(narrowest > 0.6f * widest);
+  CHECK(size >= 38);
+  // it breaks where the sentence pauses when that makes no line much longer
+  auto colon = Engine::headlineLines("About 3 emails an hour: how likely is exactly 0, or exactly 5?", size);
+  REQUIRE(colon.size() == 2);
+  CHECK(colon[0] == "About 3 emails an hour:");
+  // a short one keeps its one line at full size; a very long one is set smaller before it takes a fourth line
+  CHECK(Engine::headlineLines("Why is the sky blue?", size).size() == 1);
+  CHECK(size == doctest::Approx(62));
+  const std::string veryLong = longQ + " And then what is the one equation that every point of that sheet has to pass, and why does it work?";
+  auto many = Engine::headlineLines(veryLong, size);
+  CHECK(many.size() <= 3);
+  CHECK(size < 62);
+  CHECK(joined(many) == veryLong);
+  for (auto &l : many) CHECK(rm::measure(l, size).x <= rm::W - 160);
+
+  // a schema is known from a scene's first line: its axes used to lie under the question while it was large
+  Engine e(live());
+  REQUIRE(e.loadText("title \"Where does the tangent come from?\"\nschema plane x=[-3,3] y=[-2,6]\n"
+                     "Say: \"Here is a question worth a minute of anyone's time.\"\nmark p dot x=1 y=1 label=\"p\"\n"
+                     "Say: \"And here is a point.\"\n"));
+  for (int i = 0; i < 6; i++) e.update(1.f / 60);
+  CHECK(e.furnitureIn() == doctest::Approx(0)); // the question alone
+  for (int i = 0; i < 60 * 30 && !e.finished(); i++) e.update(1.f / 60);
+  CHECK(e.furnitureIn() == doctest::Approx(1)); // the first thing has come, and the axes with it
+  // with no question on the stage nothing waits
+  Engine bare(live());
+  REQUIRE(bare.loadText("schema plane x=[-3,3] y=[-2,6]\nSay: \"A plane.\"\n"));
+  bare.update(1.f / 60);
+  CHECK(bare.furnitureIn() == doctest::Approx(1));
+}
+
+TEST_CASE("a 3D view is fitted to what is drawn in it, not to the box's empty corners, and eases back when a thing reaches further") {
+  initFonts();
+  // two short arrows in a tall box: the axes filled under two thirds of the stage's height
+  const std::string scene = "schema space x=[-3,3] y=[-3,3] z=[-4,4]\nmark u vector dx=1 dy=0 dz=1 label=\"u\"\n";
+  Engine e(instant());
+  played(e, scene + "mark top dot x=0 y=0 z=4 label=\"\"\nmark bottom dot x=0 y=0 z=-4 label=\"\"\n");
+  auto tallOf = [](Engine &g) { place::Picture p = g.picture(); return body(p, "bottom")->box.y - body(p, "top")->box.y; };
+  float tall = tallOf(e);
+  CHECK(tall > 0.72f * 614); // the vertical axis, end to end, of the stage's 614 px (it was 0.64)
+  CHECK(tall < 614);
+  // a sheet that fills the box reaches its top and bottom far from the axis: the view makes room, and never again takes it back
+  Engine g(live());
+  REQUIRE(g.loadText(scene + "mark top dot x=0 y=0 z=4 label=\"\"\nmark bottom dot x=0 y=0 z=-4 label=\"\"\n"));
+  for (int i = 0; i < 120; i++) g.update(1.f / 60);
+  float before = tallOf(g);
+  CHECK(before == doctest::Approx(tall).epsilon(0.02));
+  REQUIRE(g.appendText("mark P plane normal=[-1,-1,1] d=0 label=\"the sheet\"\n"));
+  g.update(1.f / 60);
+  g.update(1.f / 60);
+  float just = tallOf(g);
+  CHECK(just > before - 12); // eased, not a jump
+  for (int i = 0; i < 180; i++) g.update(1.f / 60);
+  float after = tallOf(g);
+  CHECK(after < before - 12);
+  CHECK(after > 0.64f * 614); // still more than the whole box got
+  REQUIRE(g.appendText("hide P\n"));
+  for (int i = 0; i < 180; i++) g.update(1.f / 60);
+  CHECK(tallOf(g) == doctest::Approx(after).epsilon(0.01)); // the picture does not swell again within a scene
+}
+
+TEST_CASE("a video being saved has its voice to keep time by, and plays none of it") {
+  // Save video renders faster than it plays: each sentence started through the speakers and was cut off by the next
+  REQUIRE(!IsAudioDeviceReady());
+  TtsConfig cfg;
+  cfg.silent = true;
+  cfg.workers = 1;
+  {
+    Tts t(cfg);
+    CHECK(!IsAudioDeviceReady()); // no device was opened
+    CHECK(t.hasAudio());          // and the recordings still time the sentences
+  }
+  CHECK(!IsAudioDeviceReady());
+}
+
+TEST_CASE("a marker under a number line is named as it was written when its name has a number, and stands clear of the tick numbers") {
+  Engine e(instant());
+  played(e, "title \"Emails in an hour\"\nschema numberline prop=emails range=[0,12] bin=1\n"
+            "mark l3 label emails=3 label=\"exactly 3: 24%\"\nmark l0 label emails=0 label=\"none: 6%\"\n"
+            "mark avg label emails=2.91 color=yellow label=\"average 2.91\"\nmark m label emails=7 label=\"mean\"\n"
+            "Say: \"Four markers.\"\n");
+  place::Picture p = e.picture();
+  auto nameOf = [&](const char *id) { return e.markerNameOf(id); };
+  CHECK(nameOf("l3") == "exactly 3: 24%"); // was "exactly 3: 24% 3"
+  CHECK(nameOf("l0") == "none: 6%");       // was "none: 6% 0"
+  CHECK(nameOf("avg") == "average 2.91");  // was "average 2.91 2.91"
+  CHECK(nameOf("m") == "mean 7");          // a bare name still says where it stands
+  // the tick numbers are written from 14 to 32 px under the line: the marker's ▲ starts under them (it covered "0" and "3")
+  float line = body(p, "l3")->box.y - 36;
+  for (const char *id : {"l3", "l0", "avg", "m"}) CHECK(body(p, id)->box.y >= line + 34);
+}

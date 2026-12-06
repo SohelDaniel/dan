@@ -240,8 +240,8 @@
   "maxOverlaps": 1
  },
  "scripts/space-cross.dan": {
-  "mean": 99.8,
-  "worst": 95.6,
+  "mean": 99.6,
+  "worst": 91.5,
   "final": 100,
   "maxOverlaps": 1
  },

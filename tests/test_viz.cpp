@@ -280,6 +280,36 @@ TEST_CASE("space: the whole box fits from every side, and its centre stays put (
     }
 }
 
+TEST_CASE("space: fitted to the rings a scene reaches, it is larger than fitted to the whole box, and still does not breathe") {
+  Space box, s;
+  for (Space *v : {&box, &s}) {
+    v->lo[0] = -3; v->hi[0] = 3; v->lo[1] = -3; v->hi[1] = 3; v->lo[2] = -4; v->hi[2] = 4;
+    v->ax = 40; v->ay = 66; v->aw = 1200; v->ah = 600;
+  }
+  // the box's own corner circles, said as rings, are the whole box: the same fit
+  V3 lo = box.world({-3, -3, -4}), hi = box.world({3, 3, 4});
+  double corner = std::hypot(hi.x - lo.x, hi.y - lo.y) / 2;
+  s.keep = {{corner, lo.z}, {corner, hi.z}};
+  CHECK(s.focal() == doctest::Approx(box.focal()));
+  // axes and a floor: the vertical axis to the box's top and bottom, the floor's corners at mid height
+  s.keep = {{0, lo.z}, {0, hi.z}, {corner, 0}};
+  CHECK(s.focal() > 1.25 * box.focal());
+  double fit = s.focal();
+  for (int t = 0; t < 360; t += 15) { // turning about the vertical changes nothing, and what was kept stays in view
+    s.view.theta = t * kDeg;
+    CHECK(s.focal() == doctest::Approx(fit));
+    for (V3 q : {V3{0, 0, -4}, V3{0, 0, 4}, V3{3, 3, 0}, V3{-3, 3, 0}, V3{3, -3, 0}, V3{-3, -3, 0}}) {
+      Projected p = s.project(q);
+      CHECK(p.x >= s.ax); CHECK(p.x <= s.ax + s.aw);
+      CHECK(p.y >= s.ay); CHECK(p.y <= s.ay + s.ah);
+    }
+  }
+  // a thing that reaches the top of the box away from the axis asks for room there: the fit comes down, not below the box's
+  s.keep.push_back({corner * 0.7, hi.z});
+  CHECK(s.focal() < fit);
+  CHECK(s.focal() > box.focal());
+}
+
 TEST_CASE("space: nearer is shallower; equal units keep a cube a cube, box units fit a tall range") {
   Space s;
   Projected nearPt = s.project({1, 0.6, 0}), farPt = s.project({-1, -0.6, 0}); // the eye is out along +x, +y

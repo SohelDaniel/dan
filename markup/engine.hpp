@@ -370,6 +370,11 @@ public:
 
   std::string readback(bool withComments = true);
   Color colorFor(const std::string &id) { Mark *m = mark(id); return m ? colorOf(*m) : BLANK; } // for tests
+  std::string markerNameOf(const std::string &id) { Mark *m = mark(id); return m ? markerName(*m) : ""; } // for tests
+  // a scene's question on the empty stage (render.cpp): its lines and their size; and how far the views' own
+  // furniture (axes, grids, names) has come in, which waits for the question to leave
+  static std::vector<std::string> headlineLines(const std::string &title, float &size);
+  float furnitureIn() const;
   bool nameLifted(const std::string &id) { Mark *m = mark(id); return m && m->labelLift > 0; } // tests: its name stands off, on a leader
   // layout: everything drawn, as the placement checker sees it; and its verdict (placement.cpp)
   place::Picture picture();
@@ -869,6 +874,9 @@ private:
     // the learner's turn of the view, on top of the tutor's camera: it is given back when the tutor next moves it
     double handTheta = 0, handPhi = 0;
     bool held = false, handBack = false;
+    // how far from the vertical the scene reaches at each of a few heights, as a share of the box's corner radius:
+    // what the fit keeps in view (spaceKeep). `reachTo` only grows within a scene; `reach` eases to it
+    std::vector<double> reach, reachTo;
   } spc_;
   struct DataCtx {
     std::string schema = "auto", nlProp, rangeSig;

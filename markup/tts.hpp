@@ -33,6 +33,9 @@ struct TtsConfig {
   int contextLines = 2;               // synthesisContext: this many earlier sentences (0: none)
   std::string cacheDir = ".tutor_cache";
   int workers = 3;
+  // the recordings are fetched and timed but never played: a video being saved, which renders faster than it
+  // plays (each sentence used to start through the speakers and be cut off by the next)
+  bool silent = false;
 };
 
 struct Utterance {
@@ -76,7 +79,7 @@ public:
     size_t p = readPos_.load(), behind = (size_t)((float)kOutputLatency * speed_.load()); // of the recording's samples
     return p > behind ? p - behind : 0;
   }
-  bool hasAudio() const { return audio_; }
+  bool hasAudio() const { return audio_ || cfg_.silent; } // there is a voice to keep time by (heard, or only recorded)
   UttPtr current();
 
   static std::string loadKey(const std::string &cliKey); // --inworld-key, $INWORLD_API_KEY, .inworld_key
