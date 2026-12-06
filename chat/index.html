@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tutor</title>
+<title>Dan</title>
 <style>
   /* Colours come from /api/theme: the look chosen in Settings, in its day or night version as the Mac is, the same
      theme the stage wears (chat/theme.mjs). These are Folio's at night, until it answers. One accent, used for the
@@ -312,11 +312,27 @@
   .meter .track i { display: block; height: 100%; background: var(--accent); }
   .keyRow { display: flex; gap: 8px; }
   .keyRow input { min-width: 170px; flex: 1; }
+  dialog a { color: var(--accent); }
+  /* a line to paste in Terminal: one click selects all of it, the button copies it */
+  .cmd { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+  .cmd code { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 7px 10px; font: 12.5px ui-monospace, "SF Mono", Menlo, monospace; white-space: nowrap; overflow-x: auto; user-select: all; -webkit-user-select: all; color: var(--fg); }
+  .about { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--soft); padding: 2px 0 8px; }
+  #setup p { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  /* the set-up: a step is ticked off when it is done, and its line to paste goes */
+  .steps { list-style: none; margin: 0 0 8px; padding: 0; }
+  .steps li { display: grid; grid-template-columns: 20px 1fr; gap: 12px; padding: 12px 0 4px; border-top: 1px solid var(--line); }
+  .steps li > div { min-width: 0; }
+  .steps b { color: var(--fg); font-weight: 600; } .steps b span { font-weight: 400; color: var(--muted); margin-left: 6px; }
+  .steps p { margin: 4px 0 8px; }
+  .steps .tick { width: 18px; height: 18px; margin-top: 1px; border: 1.5px solid var(--muted); border-radius: 50%; display: grid; place-items: center; color: var(--raised); }
+  .steps .tick .ic { width: 12px; height: 12px; stroke-width: 3; visibility: hidden; }
+  .steps li.done .tick { background: var(--ok); border-color: var(--ok); } .steps li.done .tick .ic { visibility: visible; }
+  .steps li.done .todo { display: none; } .steps li:not(.done) .did { display: none; }
 </style>
 </head>
 <body class="web">
 <aside id="side">
-  <div class="sidehead"><span class="brand">Tutor</span><button class="ib" id="hide" title="Hide the sidebar"><i data-ic="panel-left"></i></button></div>
+  <div class="sidehead"><span class="brand">Dan</span><button class="ib" id="hide" title="Hide the sidebar"><i data-ic="panel-left"></i></button></div>
   <nav><button class="row" id="new"><i data-ic="square-pen"></i><span class="t"><span>New chat</span></span></button>
     <button class="row" id="lessonsRow" title="Every lesson, to go on with or to come back to"><i data-ic="library"></i><span class="t"><span>Lessons</span></span></button></nav>
   <div class="scroll">
@@ -335,7 +351,7 @@
     <button class="ib" id="toggle" title="Show the sidebar"><i data-ic="panel-left"></i></button>
     <div class="where" id="where"></div>
     <div class="grow"></div>
-    <button class="hb" id="video" title="Save this lesson as a video with its narration (in Movies/Tutor)"><i data-ic="video"></i><span>Save video</span></button>
+    <button class="hb" id="video" title="Save this lesson as a video with its narration (in your Movies folder)"><i data-ic="video"></i><span>Save video</span></button>
     <button class="hb" id="save" title="Keep what is on the stage now, to load again by name"><i data-ic="bookmark"></i><span>Keep picture</span></button>
     <button class="hb" id="talkBtn" title="The lesson's parts, and what was said as text"><i data-ic="panel-right"></i><span>Parts</span></button>
   </header>
@@ -401,12 +417,40 @@
   <label>Which voice <select id="voiceId"></select></label>
   <label>Voice key <span class="keyRow"><input type="password" id="keyIn" placeholder="paste your Inworld key" autocomplete="off" spellcheck="false"><button class="btn" id="keySave">Save</button></span></label>
   <p id="keyNote"></p>
+  <h2 class="next">This app</h2>
+  <div class="about"><span id="aboutVersion"></span><button class="btn" id="updCheck">Check for updates</button></div>
+  <p id="updNote"></p>
+  <div id="updHow" hidden>
+    <div class="cmd"><code id="updCmd"></code><button class="btn" data-copy="updCmd">Copy</button></div>
+    <p><a id="updPage" target="_blank" rel="noopener">How updating works</a></p>
+  </div>
   <h2 class="next">What the tutor takes</h2>
   <div id="meter"></div>
   <h2 class="next">How the tutor teaches you</h2>
   <p>Its own note on how you like to be taught. It goes with every question, and the tutor keeps it up to date. Edit freely.</p>
   <textarea id="memText" style="height:200px"></textarea>
   <div class="actions"><button class="btn" id="setClose">Close</button><button class="btn primary" id="memSave">Save</button></div>
+</dialog>
+<dialog id="welcome">
+  <h2>Set up Dan</h2>
+  <p>Dan thinks with Claude, through Claude Code signed in to your own Claude plan (Pro or Max). Two lines in Terminal, once.</p>
+  <ol class="steps">
+    <li id="stepClaude"><span class="tick"><i data-ic="check"></i></span><div><b>Install Claude Code</b>
+      <p class="todo">Open Terminal (press ⌘ Space, type Terminal, press Return). Paste this line and press Return.</p>
+      <div class="cmd todo"><code id="cmdInstall"></code><button class="btn" data-copy="cmdInstall">Copy</button></div>
+      <p class="did">Claude Code is on this Mac.</p></div></li>
+    <li id="stepSign"><span class="tick"><i data-ic="check"></i></span><div><b>Sign in to Claude</b>
+      <p class="todo">Paste this line in Terminal too. Your browser opens: sign in with your Claude account, then come back here.</p>
+      <div class="cmd todo"><code id="cmdSign"></code><button class="btn" data-copy="cmdSign">Copy</button></div>
+      <p class="did">Signed in.</p></div></li>
+    <li id="stepVoice"><span class="tick"><i data-ic="check"></i></span><div><b>Give it a voice <span>optional</span></b>
+      <p class="todo">Without a key Dan teaches in silence, with subtitles. Inworld's voices are free to start: <a href="https://platform.inworld.ai/signup" target="_blank" rel="noopener">make an account</a>, open <a href="https://platform.inworld.ai/api-keys" target="_blank" rel="noopener">API Keys</a>, choose Create Inworld API key, Standard, then Copy key, and paste it here.</p>
+      <div class="cmd todo"><span class="keyRow" style="flex:1"><input type="password" id="keyIn2" placeholder="paste your Inworld key" autocomplete="off" spellcheck="false"><button class="btn" id="keySave2">Save</button></span></div>
+      <p class="todo" id="keyNote2"></p>
+      <p class="did">A voice key is saved. Dan speaks.</p></div></li>
+  </ol>
+  <p id="welcomeNote"></p>
+  <div class="actions"><button class="btn" id="welcomeLater">Later</button><button class="btn primary" id="welcomeDone">Start</button></div>
 </dialog>
 <div id="menu" class="menu" hidden></div>
 <div id="toast" hidden></div>
@@ -863,7 +907,7 @@ function emptyState() {
 }
 async function load() {
   info = await get('/api/info');
-  flagSetup();
+  flagSetup(); offerSetup();
   current = info.session;
   if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
   $('#voice').checked = !info.mute;
@@ -891,7 +935,8 @@ async function load() {
 // Settings carries a dot while something is still missing (no Claude Code, no voice key): a new user looks there
 const pct = (x) => Math.round(x * 100) + '%';
 function flagSetup() {
-  $('#settings').classList.toggle('todo', !!info.setup && !(info.setup.claude && info.setup.voiceKey));
+  $('#settings').classList.toggle('todo', !!info.setup && !(canAnswer(info.setup) && info.setup.voiceKey));
+  $('#video').hidden = !!info.about?.installed && !!info.setup && !info.setup.ffmpeg; // an installed app brings no ffmpeg: no button that cannot work
   // and, once most of a limit of the plan's is used, says so under its name: Continue will wait again
   const high = info.usage?.windows.find((w) => w.high);
   $('#high').textContent = high ? `${pct(high.used)} used ${high.name}` : '';
@@ -1091,7 +1136,7 @@ es.onmessage = (msg) => {
     const v = $('#video');
     v.disabled = e.state === 'recording';
     v.classList.toggle('on', e.state === 'recording');
-    v.title = e.state === 'recording' ? 'Recording the video…' : 'Save this lesson as a video with its narration (in Movies/Tutor)';
+    v.title = e.state === 'recording' ? 'Recording the video…' : 'Save this lesson as a video with its narration (in your Movies folder)';
     if (e.state !== 'recording') {
       const note = add('ai', e.state === 'done' ? `<div class="chips"><span>saved: ${esc(e.name)}</span><button class="again reveal">${ic('folder-open')}show in Finder</button></div>`
         : `<div class="error">the video failed: ${esc(e.error || '')}</div>`);
@@ -1248,7 +1293,7 @@ window.tutorMic = (m) => {
   if (m.state === 'listening') return mic.on === 'asking' ? micListening() : micDrop();
   if (!mic.on) return;
   if (m.state === 'done') return m.wav ? micSend(Uint8Array.from(atob(m.wav), (c) => c.charCodeAt(0))) : micEnd('I did not catch anything. Try once more, a little closer.');
-  if (m.state === 'denied') return micEnd('The microphone is switched off for Tutor. Turn it on in System Settings, under Privacy & Security, Microphone.');
+  if (m.state === 'denied') return micEnd(`The microphone is switched off for ${info.about?.installed ? 'Dan' : 'Tutor'}. Turn it on in System Settings, under Privacy & Security, Microphone.`);
   if (m.state === 'unavailable') return micEnd(m.why === 'install' ? 'The app has to be installed once more before it can listen: run "tutor app install" in Terminal.' : 'No microphone could be opened.');
   micEnd();
 };
@@ -1322,15 +1367,97 @@ $('#where').onclick = async (e) => {
   if (c) return coursePage(c.dataset.course);
   if (e.target.closest('[data-back]')) { const r = await post('/api/card', { back: true }); if (r.error) toast(r.error === 'busy' ? 'It is still answering: go back when it is done.' : r.error); else load(); }
 };
+// Can it answer? Claude Code is there and is not known to be signed out (one too old to say counts as signed in).
+const canAnswer = (s) => !!s.claude && s.signedIn !== false;
+const KEY_HELP = 'No key yet: Dan teaches without a voice, subtitles only. <a href="https://platform.inworld.ai/api-keys" target="_blank" rel="noopener">Create a key at Inworld</a> (free to start: Create Inworld API key, Standard, Copy key), paste it here, and it speaks.';
 // What a new user still has to see to, said where they will look: a line for each thing that is missing.
 function setupNotes(setup) {
   const missing = [];
-  if (!setup.claude) missing.push('Claude Code is not installed, so the tutor cannot answer yet. Install it from claude.com/claude-code, run <b>claude</b> once in Terminal and sign in, then run <b>./bin/tutor app install</b> again.');
-  if (!setup.ffmpeg) missing.push('Save video needs ffmpeg: <b>brew install ffmpeg</b>.');
+  if (!canAnswer(setup)) missing.push(`<span>${setup.claude ? 'Claude Code is not signed in' : 'Claude Code is not installed'}, so Dan cannot answer yet.</span><button class="btn" id="setupOpen">Set it up</button>`);
+  if (!setup.ffmpeg && !info.about?.installed) missing.push('<span>Save video needs ffmpeg: <b>brew install ffmpeg</b>.</span>');
   $('#setup').innerHTML = missing.map((m) => `<p>${m}</p>`).join('');
-  $('#keyNote').textContent = setup.voiceKey ? 'A key is saved on this Mac. Paste another to replace it.'
-    : 'No key yet: the tutor teaches without a voice, subtitles only. Get a key at inworld.ai, paste it here, and it speaks.';
+  if ($('#setupOpen')) $('#setupOpen').onclick = () => { $('#setDlg').close(); openSetup(); };
+  if (setup.voiceKey) $('#keyNote').textContent = 'A key is saved on this Mac. Paste another to replace it.';
+  else $('#keyNote').innerHTML = KEY_HELP;
 }
+// Which Dan this is, and whether there is a newer one: asked only by this button, never by itself. Updating is
+// the install line pasted in Terminal again; a lesson, a setting, a key all stay where they are.
+function aboutNotes() {
+  const a = info.about || {};
+  $('#aboutVersion').textContent = a.installed ? `Dan ${a.version}` : 'Dan, run from its repository: git updates it.';
+  $('#updCheck').hidden = !a.installed;
+  $('#updNote').textContent = ''; $('#updHow').hidden = true;
+}
+function updShow(r) {
+  $('#updNote').textContent = r.state === 'newer' ? `Version ${r.latest} is out${r.date ? ` (${r.date})` : ''}.${r.notes ? ' ' + r.notes : ''} To get it, paste this line in Terminal. Your lessons and settings stay.`
+    : r.state === 'current' ? `You have the newest version (${r.version}).`
+    : r.state === 'dev' ? 'This copy is run from its repository: git updates it.'
+    : `Could not check (${r.why || 'no answer'}). Pasting this line in Terminal installs the newest version, or says you have it.`;
+  $('#updHow').hidden = !(r.state === 'newer' || r.state === 'unknown');
+  $('#updCmd').textContent = r.command || '';
+  $('#updPage').href = (r.page || '') + '#update';
+}
+$('#updCheck').onclick = async () => {
+  $('#updCheck').disabled = true; $('#updNote').textContent = 'Checking…'; $('#updHow').hidden = true;
+  let r; try { r = await get('/api/update'); } catch { r = { state: 'unknown', why: 'no answer' }; }
+  $('#updCheck').disabled = false;
+  updShow(r);
+};
+// A line to paste in Terminal is copied by its button (and one click on the line selects all of it).
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const area = Object.assign(document.createElement('textarea'), { value: text }); // a web view may refuse the clipboard's own call
+  area.style.cssText = 'position:fixed;opacity:0'; (document.querySelector('dialog[open]') || document.body).append(area); area.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {}
+  area.remove(); return ok;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const ok = await copyText($('#' + b.dataset.copy).textContent);
+  b.textContent = ok ? 'Copied' : 'Select and ⌘C'; setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+});
+// ---- the set-up: what an install needs before its first answer (Claude Code, and a sign-in to it), with the lines
+// to paste in Terminal. It opens by itself while one of the two is missing, asks every few seconds while it is
+// open, and ticks each off as it is done. The voice is its third step, and optional.
+let setupTimer = null, setupOffered = false;
+function setupShow(s) {
+  $('#stepClaude').classList.toggle('done', !!s.claude);
+  $('#stepSign').classList.toggle('done', !!s.claude && s.signedIn !== false);
+  $('#stepVoice').classList.toggle('done', !!s.voiceKey);
+  if (s.steps) { $('#cmdInstall').textContent = s.steps.install; $('#cmdSign').textContent = s.steps.signIn; }
+  const ready = canAnswer(s);
+  $('#welcomeDone').disabled = !ready;
+  $('#welcomeLater').hidden = ready;
+  $('#welcomeNote').textContent = ready ? 'All set. Ask anything you want to understand.' : !s.claude ? 'Waiting for Claude Code. This page notices by itself when it is there.' : 'Waiting for the sign-in. This page notices by itself.';
+}
+async function setupAsk() {
+  const s = await get('/api/setup');
+  if (info) { info.setup = { ...info.setup, ...s }; flagSetup(); }
+  setupShow(s);
+  return s;
+}
+async function openSetup() {
+  await setupAsk();
+  if (!$('#welcome').open) $('#welcome').showModal();
+  clearInterval(setupTimer);
+  setupTimer = setInterval(() => { if ($('#welcome').open) setupAsk().catch(() => {}); else clearInterval(setupTimer); }, 2500);
+}
+// asked once as the page opens: an install that cannot answer yet is shown what to do before anything is asked
+async function offerSetup() {
+  if (setupOffered) return; setupOffered = true;
+  try { const s = await get('/api/setup'); if (info) { info.setup = { ...info.setup, ...s }; flagSetup(); } if (!canAnswer(s)) openSetup(); } catch {}
+}
+$('#welcomeLater').onclick = $('#welcomeDone').onclick = () => $('#welcome').close();
+async function saveKey(input, note) {
+  const r = await post('/api/key', { inworld: input.value });
+  if (r.error) { note.textContent = r.error; return false; }
+  input.value = '';
+  note.textContent = r.checked ? 'Saved. Dan speaks from its next sentence.' : 'Saved, but Inworld could not be reached to check it.';
+  await refresh();
+  voicePicker(info.voice || 'Tyler');
+  return true;
+}
+$('#keySave2').onclick = async () => { if (await saveKey($('#keyIn2'), $('#keyNote2'))) setupAsk(); };
 // What the tutor has taken of the plan's limit, as Claude Code last said it, and what became of the parts it wrote
 // ahead. A meter, not a choice.
 function meterNotes({ windows, ahead }) {
@@ -1345,20 +1472,14 @@ function meterNotes({ windows, ahead }) {
 $('#settings').onclick = async () => {
   $('#memText').value = (await get('/api/memory')).text;
   const now = await get('/api/info');
-  setupNotes(now.setup); meterNotes(now.usage);
+  info.setup = now.setup; info.about = now.about;
+  setupNotes(now.setup); aboutNotes(); meterNotes(now.usage);
   $('#keyIn').value = '';
   $('#look').innerHTML = (theme?.looks || []).map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
   lookPicked();
   $('#setDlg').showModal();
 };
-$('#keySave').onclick = async () => {
-  const r = await post('/api/key', { inworld: $('#keyIn').value });
-  if (r.error) { $('#keyNote').textContent = r.error; return; }
-  $('#keyIn').value = '';
-  $('#keyNote').textContent = r.checked ? 'Saved. The tutor speaks from its next sentence.' : 'Saved, but Inworld could not be reached to check it.';
-  await refresh();
-  voicePicker(info.voice || 'Tyler');
-};
+$('#keySave').onclick = () => saveKey($('#keyIn'), $('#keyNote'));
 $('#setClose').onclick = () => $('#setDlg').close();
 $('#memSave').onclick = async () => { await post('/api/memory', { text: $('#memText').value }); $('#setDlg').close(); };
 // every choice here is sent when it is made

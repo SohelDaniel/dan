@@ -27,7 +27,9 @@
 #endif
 #include <cctype>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <system_error>
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -75,6 +77,25 @@ static void wakeDisplay() {
 static void wakeDisplay() {}
 #endif
 
+// An installed app (Dan.app: put in place by the install command, replaced whole by an update) carries what it
+// runs: the tutor's files in Contents/Resources/home, node and python in Contents/Resources/bin. Its home, or "".
+static volatile std::sig_atomic_t gAskedToQuit = 0; // set by SIGTERM in the app
+
+static std::string installedHome() {
+  const std::string exe = rm::exePath();
+  const size_t at = exe.rfind("/Contents/MacOS/");
+  if (at == std::string::npos) return "";
+  const std::string home = exe.substr(0, at) + "/Contents/Resources/home";
+  return FileExists((home + "/chat/server.mjs").c_str()) ? home : "";
+}
+
+// Which version this is: the line in VERSION, which a release writes into the app. From the repository: "dev".
+static std::string version() {
+  std::ifstream f(rm::ownFile("VERSION"));
+  std::string v;
+  return f && std::getline(f, v) && !v.empty() ? v : "dev";
+}
+
 int main(int argc, char **argv) {
   std::string path, record, font, key, snapshot, at = "end", layoutReport, themeSpec;
   bool printTheme = false;
@@ -110,6 +131,7 @@ int main(int argc, char **argv) {
     else if (a == "--font" && i + 1 < argc) font = argv[++i];
     else if (a == "--theme" && i + 1 < argc) themeSpec = argv[++i];
     else if (a == "--print-theme") printTheme = true;
+    else if (a == "--version") { std::printf("%s\n", version().c_str()); return 0; }
     else if (a == "--window-pos" && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &windowX, &windowY);
     else if (a == "-h" || a == "--help") return usage();
     else if (path.empty() && a[0] != '-') path = a;
@@ -120,9 +142,33 @@ int main(int argc, char **argv) {
   // no claude; the PATH of the terminal it was installed from comes along as TUTOR_PATH (seen on 2026-11-28: a PATH
   // written in the app's Info.plist reaches it only when it is opened with `open`)
   if (const char *p = std::getenv("TUTOR_PATH"); app && p && *p) setenv("PATH", p, 1);
+  // An installed app is told nothing: it finds its own files, and keeps what the learner makes (chats, settings,
+  // the voice key, the caches) in a folder of theirs, where an update does not reach. It brings node and python;
+  // Claude Code is the learner's own, looked for where its installer puts it and where Homebrew puts things.
+  const std::string installed = installedHome();
+  if (!installed.empty()) {
+    const std::string user = std::getenv("HOME") ? std::getenv("HOME") : "", resources = installed.substr(0, installed.rfind('/'));
+    const char *told = std::getenv("TUTOR_DATA");
+    const std::string data = told && *told ? told : user + "/Library/Application Support/Dan";
+    const char *was = std::getenv("PATH");
+    setenv("TUTOR_HOME", installed.c_str(), 1);
+    setenv("TUTOR_ENGINE", rm::exePath().c_str(), 1);
+    setenv("TUTOR_DATA", data.c_str(), 1);
+    setenv("PATH", (resources + "/bin:" + user + "/.local/bin:/opt/homebrew/bin:/usr/local/bin:" + (was && *was ? was : "/usr/bin:/bin:/usr/sbin:/sbin")).c_str(), 1);
+    if (argc == 1) app = live = true; // opened as the app
+    if (app) {
+      std::error_code failed;
+      std::filesystem::create_directories(data, failed);
+      if (chdir(data.c_str()) != 0) {
+        std::fprintf(stderr, "dan: cannot open its folder %s\n", data.c_str());
+        return 1;
+      }
+    }
+  }
   if (path.empty() && !app && !printTheme) return usage();
-  // the app is started by the Dock, from nowhere: its home (the key file, the caches, the server) is given to it
-  if (const char *home = std::getenv("TUTOR_HOME"); app && home && *home && chdir(home) != 0) {
+  // the developer's app is started by the Dock, from nowhere: its home (the repository: the key file, the caches,
+  // the server) is given to it
+  if (const char *home = std::getenv("TUTOR_HOME"); installed.empty() && app && home && *home && chdir(home) != 0) {
     std::fprintf(stderr, "tutor: cannot open its home %s\n", home);
     return 1;
   }
@@ -343,7 +389,7 @@ int main(int argc, char **argv) {
                  (live || !record.empty() ? 0 : FLAG_VSYNC_HINT) | (app ? FLAG_WINDOW_RESIZABLE : 0));
   if (live) keepAwake();
   SetTraceLogLevel(LOG_WARNING);
-  if (app) InitWindow(appW, appH, "Tutor");
+  if (app) InitWindow(appW, appH, installed.empty() ? "Tutor" : "Dan");
   else InitWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
   if (!IsWindowReady()) { // no screen to open on (asleep, or none): say so, and do not go on into a window that is not there
     std::fprintf(stderr, "tutor: no display to open a window on\n");
@@ -378,12 +424,13 @@ int main(int argc, char **argv) {
     serverSince = GetTime();
     pageUp = slowSaid = false;
     nextTry = serverSince + std::min(8, 1 << std::min(tries++, 3));
-    serverRan = shellStartServer(port, serverLog.c_str(), mute) >= 0;
+    serverRan = shellStartServer(port, serverLog.c_str(), mute, rm::ownFile("chat/server.mjs").c_str()) >= 0;
     if (!serverRan) shellNotice("The tutor could not start", shellServerError());
   };
   double frameGap = 1.0 / 60, frameDue = 0; // the app: seconds between frames of the stage, and when the next is due
   if (app) {
     std::signal(SIGPIPE, SIG_IGN); // a server that went away must not take the window with it
+    std::signal(SIGTERM, [](int) { gAskedToQuit = 1; }); // asked to quit from outside (an update replacing the app): leave as from the menu, the server stopped and the chat saved
     shellAttach(GetWindowHandle());
     MakeDirectory(".tutor_cache");
     shellNotice("Starting…", "");
@@ -504,7 +551,7 @@ int main(int argc, char **argv) {
     shotAt = (float)std::atof(std::strchr(e, ':') + 1);
   }
 
-  while (!WindowShouldClose()) {
+  while (!WindowShouldClose() && !gAskedToQuit) {
     // a hitch is clamped so motion doesn't jump, but not while the voice speaks: then
     // animations must keep pace with the audio clock
     float dt = record.empty() ? std::min(GetFrameTime(), eng.speaking() ? 0.25f : 0.05f) : 1.f / 60.f;

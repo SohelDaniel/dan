@@ -14,9 +14,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kindOf, looksLikeText, pageCount, blocksFor, textOf } from './ingest.mjs';
 import { ask, fence } from './claude.mjs';
+import { kept } from './paths.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const COURSES = process.env.TUTOR_COURSES || path.join(HERE, 'courses'); // a test points this at a scratch folder
+export const COURSES = process.env.TUTOR_COURSES || kept('courses'); // a test points this at a scratch folder
 const PLAN_PROMPT = path.join(HERE, 'course-prompt.md');
 const PDF_PAGES = 100; // above this Claude reads a PDF's text (with page marks) instead of its pages
 const FILE_LIMIT = 60e6;

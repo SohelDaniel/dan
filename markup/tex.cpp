@@ -45,7 +45,7 @@ static bool exists(const std::string &p) { struct stat st; return stat(p.c_str()
 
 static std::string helperPath() {
   if (const char *e = std::getenv("TUTOR_TEX_HELPER"); e && exists(e)) return e;
-  for (auto base : {exeDir(), std::string(".")}) {
+  for (auto base : {rm::ownHome(), exeDir(), std::string(".")}) {
     std::string p = base + "/tools/tex/tex2paths.mjs";
     if (exists(p)) return p;
   }

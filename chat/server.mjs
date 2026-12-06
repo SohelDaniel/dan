@@ -36,22 +36,23 @@ import { turnsOf, lessonOf, page as lessonsPage } from './lessons.mjs';
 import { covers } from './covers.mjs';
 import { openings, pick, named } from './opening.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
-import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
+import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp, signedIn, CLAUDE_INSTALL } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { hear, termsOf, MAX_BYTES } from './hear.mjs';
 import { readSettings, writeSettings, choices, modelOf, speedOf } from './settings.mjs';
 import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace } from './player.mjs';
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
+import { WORK, ENGINE, INSTALLED, VERSION, kept, work } from './paths.mjs';
+import * as update from './update.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '..');
-const TUTOR = path.join(ROOT, 'tutor');
-const LIBRARY = path.join(HERE, 'library');
-const SESSIONS = path.join(HERE, 'sessions');
-const MEMORY_DIR = path.join(HERE, 'memory');
+const HERE = path.dirname(fileURLToPath(import.meta.url)); // the server's own files: the page, the icons, the openings
+const TUTOR = ENGINE;
+const LIBRARY = kept('library');
+const SESSIONS = kept('sessions');
+const MEMORY_DIR = kept('memory');
 const MEMORY = path.join(MEMORY_DIR, 'learner.md');
-const SETTINGS = path.join(HERE, 'settings.json');
+const SETTINGS = kept('settings.json');
 
 const argv = process.argv.slice(2);
 const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
@@ -252,7 +253,7 @@ function spawnStage() {
     return;
   }
   const args = [file('live.dan'), '--stdin', ...stageArgs(), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
-  stage = spawn(TUTOR, args, { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'] }); // cwd ROOT: .inworld_key + caches
+  stage = spawn(TUTOR, args, { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'] }); // where the voice key and the caches are
   wireStage();
 }
 function wireStage() {
@@ -362,7 +363,7 @@ function restartStage() {
 function runTutor(text, name, flag) {
   fs.writeFileSync(file(name), text);
   return new Promise((done) => {
-    const p = spawn(TUTOR, [file(name), flag], { cwd: ROOT });
+    const p = spawn(TUTOR, [file(name), flag], { cwd: WORK });
     let out = '', err = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (err += d)); // lints and parse errors: never part of the scene text
@@ -380,7 +381,7 @@ async function readback(text) {
 function snapshotFrame(text) {
   fs.writeFileSync(file('.frame.dan'), text);
   S.frame = null;
-  const p = spawn(TUTOR, [file('.frame.dan'), '--snapshot', file('frame'), '--at', 'end', '--mute'], { cwd: ROOT, stdio: 'ignore' });
+  const p = spawn(TUTOR, [file('.frame.dan'), '--snapshot', file('frame'), '--at', 'end', '--mute'], { cwd: WORK, stdio: 'ignore' });
   p.on('close', (code) => { if (code === 0 && fs.existsSync(file('frame_end.png'))) S.frame = file('frame_end.png'); });
 }
 
@@ -693,7 +694,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
   const runBlock = ({ id, seed, code }) => {
     if (!id) { computeIssues.push('python: a block needs an id= (```python id=walk)'); return; }
     ready = ready.then(async () => {
-      const r = await runPython(code, { seed, cacheDir: path.join(ROOT, '.tutor_cache', 'compute') });
+      const r = await runPython(code, { seed, cacheDir: work('.tutor_cache', 'compute') });
       if (r.error) computeIssues.push(`python ${id}: ${r.error}`);
       else S.data[id] = r.data;
     });
@@ -844,7 +845,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
 // The engine plays the whole lesson in a hidden window and pipes the frames to ffmpeg (--record), then lays the
 // narration under it (the voice clips come from the disk cache when the lesson was spoken before). Saved in
 // ~/Movies/Tutor, named after the chat. It renders faster than real time; the learner can keep using the stage.
-const VIDEOS = path.join(os.homedir(), 'Movies', 'Tutor');
+const VIDEOS = path.join(os.homedir(), 'Movies', INSTALLED ? 'Dan' : 'Tutor');
 let recording = null;
 function saveVideo(text) {
   if (recording) return { error: 'already recording one' };
@@ -855,7 +856,7 @@ function saveVideo(text) {
   const out = path.join(VIDEOS, name);
   fs.writeFileSync(file('video.dan'), text);
   broadcast({ t: 'video', state: 'recording', name });
-  recording = spawn(TUTOR, [file('video.dan'), '--record', out, ...stageArgs()], { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'] });
+  recording = spawn(TUTOR, [file('video.dan'), '--record', out, ...stageArgs()], { cwd: WORK, stdio: ['ignore', 'ignore', 'pipe'] });
   let err = '';
   recording.stderr.on('data', (d) => (err += d));
   recording.on('close', (code) => {
@@ -867,11 +868,27 @@ function saveVideo(text) {
 }
 
 // ------------------------------------------------------------ what this Mac still lacks (the voice key: voice-key.mjs)
-const KEY_FILE = path.join(ROOT, '.inworld_key');
+const KEY_FILE = work('.inworld_key');
 const voiceKey = () => readVoiceKey(KEY_FILE);
-const onPath = (name) => (process.env.PATH || '').split(':').some((dir) => { try { fs.accessSync(path.join(dir, name), fs.constants.X_OK); return true; } catch { return false; } });
-// what a new user has to see to: Settings shows a line for each thing that is missing
-const setup = () => ({ claude: onPath('claude'), voiceKey: !!voiceKey(), ffmpeg: onPath('ffmpeg') });
+const whereIs = (name) => (process.env.PATH || '').split(':').filter(Boolean).map((dir) => path.join(dir, name)).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } }) || '';
+const onPath = (name) => !!whereIs(name);
+// What a new user has to see to: the page opens the set-up by itself while Claude Code is missing or signed out,
+// and Settings shows a line for each thing that is missing. Whether Claude Code is signed in is its own to say
+// (a fifth of a second), so it is asked apart from /api/info and remembered: a minute once it says yes, a moment
+// while it says no (the set-up asks again every few seconds until the learner has signed in).
+const signed = { is: null, at: 0, asking: null };
+function signedNow() {
+  if (!onPath('claude')) { signed.is = null; return Promise.resolve(null); }
+  if (Date.now() - signed.at < (signed.is ? 60000 : 1500)) return Promise.resolve(signed.is);
+  return (signed.asking ||= signedIn().then((is) => { Object.assign(signed, { is, at: Date.now(), asking: null }); return is; }));
+}
+signedNow(); // asked as the server starts, so the first page already knows
+const setup = () => ({ claude: onPath('claude'), signedIn: onPath('claude') ? signed.is : null, voiceKey: !!voiceKey(), ffmpeg: onPath('ffmpeg') });
+// The set-up's own lines to paste in Terminal. Claude Code is named by where it is, or where its installer puts
+// it: a Terminal opened before the install does not have it on its PATH yet.
+const setupSteps = () => ({ install: CLAUDE_INSTALL, signIn: `${(whereIs('claude') || '~/.local/bin/claude').replace(os.homedir(), '~')} auth login` });
+// which Dan this is: a release's version in an installed app, "dev" in a checkout of the repository
+const about = () => ({ version: update.numbers(VERSION) ? VERSION : 'dev', installed: INSTALLED, page: update.PAGE });
 
 // ------------------------------------------------------------ the voices Inworld offers (asked once per run)
 let voices = null;
@@ -982,7 +999,7 @@ const lessons = () => lessonsPage(listSessions().flatMap((c) => lessonOf(SESSION
 // A lesson's cover: the stage at the end of one of its parts (the last, when none is named), in the look the
 // learner wears: its file, or null while it is not drawn (chat/covers.mjs draws it and the page is told), or when
 // there is no such part.
-const pictures = covers({ dir: path.join(ROOT, '.tutor_cache', 'covers'), tutor: TUTOR, cwd: ROOT, drawn: (tag) => broadcast({ t: 'cover', ...tag }) });
+const pictures = covers({ dir: work('.tutor_cache', 'covers'), tutor: TUTOR, cwd: WORK, drawn: (tag) => broadcast({ t: 'cover', ...tag }) });
 function cover(id, turn = 0) {
   const turns = chats.readMeta(SESSIONS, id) ? turnsOf(path.join(SESSIONS, id)) : [];
   if (!turns.length) return null;
@@ -1020,10 +1037,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (url.pathname === '/api/info') {
-    return json(res, { setup: setup(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
+    return json(res, { setup: setup(), about: about(), session: S.id, title: S.title, state: read('state.dan'), turn: S.turn, mute, voice, speed, model: defaultModel, effort: defaultEffort,
       busy: S.busy, speaking: speech.speaking, opening: opening && { ask: opening.ask }, touch: touched, player: playerInfo(), from: cameFrom(), usage: usageInfo(), messages: messages(), sessions: listSessions(), trash: chats.listTrash(SESSIONS), library: libraryNames(), app: APP, ...mapInfo(),
       courses: courses.listCourses().map(({ id, name, question, files, status, updated }) => ({ id, name, question, files, status, updated })) });
   }
+  if (req.method === 'GET' && url.pathname === '/api/setup') { await signedNow(); return json(res, { ...setup(), steps: setupSteps() }); } // asked by the set-up while it is open
+  if (req.method === 'GET' && url.pathname === '/api/update') return json(res, await update.check({ version: VERSION, installed: INSTALLED })); // only when the learner asks
   if (req.method === 'GET' && url.pathname === '/api/theme') { // the page asks what to wear, and says whether the Mac is in its dark appearance
     wear({ scheme: url.searchParams.get('scheme') });
     return json(res, pageTheme({ look, scheme: scheme(), mode, tutor: TUTOR }));

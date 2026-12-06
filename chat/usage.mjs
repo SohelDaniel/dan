@@ -10,9 +10,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { kept, VERSION } from './paths.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const usageDir = () => process.env.TUTOR_USAGE || path.join(HERE, 'usage'); // a test points this at a scratch folder
+export const usageDir = () => process.env.TUTOR_USAGE || kept('usage'); // a test points this at a scratch folder
 const callsFile = () => path.join(usageDir(), 'calls.jsonl');
 
 const num = (v) => (Number.isFinite(v) ? v : 0);
@@ -96,10 +97,12 @@ export function keepPrompt(text) {
   return id;
 }
 
-// Which code is running: the commit, with a + when tracked files differ from it. '' outside a git checkout.
+// Which code is running: an installed app's version; from the repository the commit, with a + when tracked files
+// differ from it. '' when neither is known.
 let built;
 export function build() {
   if (built !== undefined) return built;
+  if (VERSION) return (built = VERSION);
   const git = (...a) => execFileSync('git', ['-C', HERE, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 }).trim();
   try { built = git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain', '--untracked-files=no') ? '+' : ''); } catch { built = ''; }
   return built;

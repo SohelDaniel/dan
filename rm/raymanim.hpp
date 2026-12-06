@@ -75,6 +75,12 @@ const Theme &theme();
 // worked out from what it gives, never taken from Slate.
 bool readTheme(const std::string &text, bool night, Theme &out, std::string &err);
 bool loadTheme(const std::string &spec, std::string &err); // FILE or a name in themes/, then ":day" or ":night" if wanted
+// Where the tutor's own files are (themes/, tools/tex, chat/). Run from its repository that is the working folder.
+// An installed app carries them inside itself (Contents/Resources/home) and works in a folder of the learner's
+// own, so nothing of the tutor's is looked for by a bare relative path: it goes through ownFile.
+std::string exePath();                              // this program's file
+std::string ownHome();                              // $TUTOR_HOME, the working folder, or the bundle's own
+std::string ownFile(const std::string &rel);        // ownHome()/rel
 std::string themeJson();                 // the theme in place, for the page that shares it: {"ground":"#RRGGBB",…}
 // Small writing in a colour: the colour itself where it stands clear of the ground (4.5 to 1), else mixed toward
 // the ink until it does. On paper a yellow is an ochre as a line and a darker ochre as a word. Writing in the

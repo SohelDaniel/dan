@@ -8,12 +8,16 @@
 // --fork-session with --resume answers in a conversation of its own and leaves the one it read as it was.
 // $FAKE_SLOW, when set, is how many milliseconds an answer takes: half is written at once, the rest after that long.
 // $FAKE_USED, when set, is the share of the week's limit the meter reports (0 to 1).
+// $FAKE_SIGNED_OUT, when set, makes `auth status` say nobody is signed in; $FAKE_OLD makes it a Claude Code from
+// before `auth` (its --help does not name it).
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
 
 const args = process.argv.slice(2);
-if (args.includes('--help')) { console.log('  --safe-mode\n  --exclude-dynamic-system-prompt-sections'); process.exit(0); } // the flags the tutor looks for
+// `claude auth status --json`: signed in, unless $FAKE_SIGNED_OUT is set (and never a word about who)
+if (args[0] === 'auth') { console.log(JSON.stringify({ loggedIn: !process.env.FAKE_SIGNED_OUT, email: 'nobody@example.com' })); process.exit(process.env.FAKE_SIGNED_OUT ? 1 : 0); }
+if (args.includes('--help')) { console.log('  --safe-mode\n  --exclude-dynamic-system-prompt-sections' + (process.env.FAKE_OLD ? '' : '\nCommands:\n  auth       Manage authentication')); process.exit(0); } // the flags and the command the tutor looks for
 const resume = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : '', fork = resume && args.includes('--fork-session');
 const store = process.env.FAKE_SESSIONS;
 const saved = () => { try { return JSON.parse(fs.readFileSync(store, 'utf8')); } catch { return {}; } };

@@ -45,7 +45,7 @@ function sandboxProfile(dir) {
 (deny file-write*)
 (allow file-write* (subpath "${dir}"))
 (deny file-read* (subpath "${os.homedir()}"))
-(allow file-read* (subpath "${dir}"))
+(allow file-read* (subpath "${dir}") (subpath "${fs.realpathSync(PY_HOME)}"))
 (deny process-exec)
 (allow process-exec (literal "${PYTHON}") (subpath "${fs.realpathSync(PY_HOME)}"))`;
 }

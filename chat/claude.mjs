@@ -5,8 +5,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import { listener, promptId } from './usage.mjs';
+import { INSTALLED, kept } from './paths.mjs';
 
 export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
   .filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^CLAUDE_PID$|^CLAUDE_EFFORT$/.test(k)));
@@ -16,7 +17,7 @@ export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
 // was until 2026-12-05), the tutor was handed the repository's CLAUDE.md and the index of a developer's notes with
 // every question, and since the folder's path stands in the system prompt ahead of the tutor's own, no two chats
 // shared a cached prompt: each new chat wrote the whole of it afresh.
-const HOME = process.env.TUTOR_CLAUDE_HOME || path.join(os.homedir(), 'Library', 'Application Support', 'Tutor', 'claude');
+const HOME = process.env.TUTOR_CLAUDE_HOME || (INSTALLED ? kept('claude') : path.join(os.homedir(), 'Library', 'Application Support', 'Tutor', 'claude'));
 export function claudeHome() { fs.mkdirSync(HOME, { recursive: true }); return HOME; }
 // Claude Code keeps a conversation under the folder it was started in. A chat begun before the shared folder
 // (no `home` in its session.json) goes on in its own, where its conversation is.
@@ -48,9 +49,35 @@ export function claudeArgs({ model, effort, system, resume, fork = false, stream
 
 const LIMIT = /hit your (session|usage) limit|usage limit reached/i;
 
-// Claude Code is not installed, or the app was installed before it was: said in words a new user can act on. A
-// spawn that fails raises 'error'; unhandled, it ended the server, which the app then started again, for ever.
-export const NO_CLAUDE = 'Claude Code was not found on this Mac. Install it (https://claude.com/claude-code), run `claude` once in a terminal and sign in, then run `tutor app install` again so the app knows where it is.';
+// Claude Code is not installed, or the developer's app was installed before it was: said in words a new user can
+// act on. A spawn that fails raises 'error'; unhandled, it ended the server, which the app then started again,
+// for ever.
+export const CLAUDE_INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash'; // Anthropic's own installer: no Node needed, ~/.local/bin/claude
+export const NO_CLAUDE = INSTALLED
+  ? 'Claude Code was not found on this Mac. Open Settings: the set-up there has the two lines to paste in Terminal.'
+  : 'Claude Code was not found on this Mac. Install it (https://claude.com/claude-code), run `claude` once in a terminal and sign in, then run `tutor app install` again so the app knows where it is.';
+// Is Claude Code signed in? It says so itself (`claude auth status --json`, Claude Code 2.1, a fifth of a second).
+// Only its yes or no is read, never who is signed in. null: it cannot be told (no Claude Code, or one too old
+// to say), and nobody is nagged about what cannot be told. A Claude Code whose --help names no `auth` is not
+// asked: it would take the two words for a question.
+export const saysAuth = (help) => /^\s+auth\b/m.test(String(help));
+let auth = null;
+export function signedIn({ timeout = 4000 } = {}) {
+  return new Promise((done) => {
+    if (auth === null) {
+      try { auth = saysAuth(execFileSync('claude', ['--help'], { env: CLEAN_ENV, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })); }
+      catch (e) { if (e.code !== 'ENOENT') auth = false; } // not there yet: asked again once it is
+    }
+    if (!auth) return done(null);
+    const child = execFile('claude', ['auth', 'status', '--json'], { env: CLEAN_ENV, cwd: claudeHome(), timeout, encoding: 'utf8' }, (err, stdout) => {
+      let said = null;
+      try { said = JSON.parse(String(stdout).slice(String(stdout).indexOf('{'))); } catch {}
+      done(said && typeof said.loggedIn === 'boolean' ? said.loggedIn : null);
+    });
+    child.on('error', () => {}); // no Claude Code: the callback has said so
+    child.stdin?.end();
+  });
+}
 // A session id is one to keep only once a conversation has been written down under it: an assistant's message, or
 // a result that did not fail. A Claude Code with a SessionStart hook sends events carrying an id the moment it
 // starts, before any message is saved, and a failed result carries the id of a session that never was. Kept,
@@ -67,8 +94,11 @@ export const failure = (e) => String(e.result || (e.errors || []).join('; ') || 
 // knows. Its own words end "Run --model to pick a different model", which nobody in the app can do, and the
 // tutor has one model on purpose: said for a learner instead.
 const NO_MODEL = /issue with the selected model|not have access to (it|this model|that model)/i;
+// What Claude Code answers when nobody is signed in or the sign-in has run out (it names its own /login).
+const NO_SIGN_IN = /\/login\b|not logged in|authentication_error/i;
 export const modelHelp = (err, model) => (NO_MODEL.test(err)
   ? `Claude Code would not run the tutor's model (${model}) on this account. The tutor teaches with that one model: check that the Claude plan you are signed in to includes it (in a terminal, \`claude\` and then /model shows what it offers).`
+  : NO_SIGN_IN.test(err) ? `Claude Code is not signed in on this Mac. In Terminal, run \`claude auth login\` and sign in with your Claude account, then ask again. (Claude Code said: ${err})`
   : err);
 
 export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code could not be started: ${e.message}`);

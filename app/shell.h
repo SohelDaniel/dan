@@ -55,10 +55,10 @@ void shellWait(double seconds);
 void shellPumpTest(void);
 const char *shellPumpResult(void);
 
-// Start `node chat/server.mjs --app …` in the current folder. Its lines for the stage arrive on this process's
+// Start `node SCRIPT --app …` (the chat server) in the current folder. Its lines for the stage arrive on this process's
 // stdin, the stage's events and diagnostics go to it from stdout and stderr; its own output is added to `logPath`
 // (after a line saying when it started). Returns its pid, or -1: shellServerError then says why.
-int shellStartServer(int port, const char *logPath, int mute);
+int shellStartServer(int port, const char *logPath, int mute, const char *script); // script: the server's own file
 const char *shellServerError(void);
 int shellServerAlive(void);
 void shellStopServer(void);

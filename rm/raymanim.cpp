@@ -10,6 +10,13 @@
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+#include <climits>
+#include <cstdlib>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 namespace rm {
 
@@ -130,6 +137,36 @@ bool readTheme(const std::string &text, bool night, Theme &out, std::string &err
   out = t;
   return true;
 }
+std::string exePath() {
+  char buf[PATH_MAX] = {0}, real[PATH_MAX] = {0};
+#ifdef __APPLE__
+  uint32_t n = sizeof buf;
+  if (_NSGetExecutablePath(buf, &n) != 0) return "";
+#else
+  if (readlink("/proc/self/exe", buf, sizeof buf - 1) <= 0) return "";
+#endif
+  return realpath(buf, real) ? real : buf;
+}
+
+std::string ownHome() {
+  static const std::string home = [] {
+    auto holds = [](const std::string &dir) { // the tutor's files are there: a look every build has is
+      struct stat st;
+      return !dir.empty() && stat((dir + "/themes/folio.theme").c_str(), &st) == 0;
+    };
+    std::string exe = exePath(), beside = exe.substr(0, exe.rfind('/') == std::string::npos ? 0 : exe.rfind('/'));
+    const char *told = std::getenv("TUTOR_HOME");
+    for (const std::string &dir : {std::string(told ? told : ""), std::string("."), beside, beside + "/../Resources/home"}) {
+      char real[PATH_MAX];
+      if (holds(dir) && realpath(dir.c_str(), real)) return std::string(real); // absolute: the working folder may change
+    }
+    return std::string(".");
+  }();
+  return home;
+}
+
+std::string ownFile(const std::string &rel) { return ownHome() + "/" + rel; }
+
 bool loadTheme(const std::string &spec, std::string &err) {
   std::string path = spec;
   bool night = false, said = false;
@@ -139,7 +176,7 @@ bool loadTheme(const std::string &spec, std::string &err) {
       path.resize(path.size() - std::strlen(m));
     }
   if (path == "slate" && (night || !said)) { setTheme(kSlate); return true; } // built in; its day version is a file
-  if (path.find('/') == std::string::npos && path.find('.') == std::string::npos) path = "themes/" + path + ".theme";
+  if (path.find('/') == std::string::npos && path.find('.') == std::string::npos) path = ownFile("themes/" + path + ".theme");
   std::ifstream f(path);
   if (!f) { err = "cannot read " + path; return false; }
   std::stringstream ss;

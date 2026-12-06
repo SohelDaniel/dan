@@ -11,9 +11,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { HOME as ROOT, WORK, work } from './paths.mjs'; // ROOT: the tutor's own files (themes/); WORK: where an engine is run
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RICE = path.join(os.homedir(), '.config', 'desktop-rice');
 export const LOOKS = [{ id: 'folio', name: 'Folio' }, { id: 'instrument', name: 'Instrument' }, { id: 'slate', name: 'Slate' }];
 export const FIRST = 'folio'; // what a new install wears
@@ -82,7 +81,7 @@ export function desktopStageTheme(d, slateText) {
 
 // What the stage is told (`--theme SPEC`, `#!theme SPEC`): a look's name and its version, or for the desktop's
 // look a file written for it in `cache`.
-export function stageSpec(look, scheme, { root = RICE, cache = path.join(ROOT, '.tutor_cache') } = {}) {
+export function stageSpec(look, scheme, { root = RICE, cache = work('.tutor_cache') } = {}) {
   const d = look === 'desktop' ? desktopTheme(root) : null;
   if (!d) return `${look === 'desktop' ? FIRST : look}:${scheme === 'day' ? 'day' : 'night'}`;
   const file = path.join(cache, 'desktop.theme');
@@ -105,7 +104,7 @@ const asked = new Map();
 export function engineTheme(tutor, spec) {
   if (asked.has(spec)) return asked.get(spec);
   let t = null;
-  try { t = JSON.parse(execFileSync(tutor, ['--theme', spec, '--print-theme'], { cwd: ROOT, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch {}
+  try { t = JSON.parse(execFileSync(tutor, ['--theme', spec, '--print-theme'], { cwd: WORK, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch {}
   if (t && !path.isAbsolute(spec)) asked.set(spec, t);
   return t;
 }

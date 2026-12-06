@@ -335,7 +335,7 @@ void shellPlace(char *out, int size) {
 static std::string gServerError;
 const char *shellServerError(void) { return gServerError.c_str(); }
 
-int shellStartServer(int port, const char *logPath, int mute) {
+int shellStartServer(int port, const char *logPath, int mute, const char *script) {
   gServerError.clear();
   int toStage[2], fromStage[2], stageErr[2];
   if (pipe(toStage) || pipe(fromStage) || pipe(stageErr)) { gServerError = std::string("no pipes: ") + strerror(errno); return -1; }
@@ -371,7 +371,7 @@ int shellStartServer(int port, const char *logPath, int mute) {
   posix_spawnattr_init(&at);
   posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT); // nothing else of ours leaks into it
   std::string p = std::to_string(port);
-  const char *argv[] = {"node", "chat/server.mjs", "--app", "--no-open", "--port", p.c_str(), mute ? "--mute" : nullptr, nullptr};
+  const char *argv[] = {"node", script, "--app", "--no-open", "--port", p.c_str(), mute ? "--mute" : nullptr, nullptr};
   pid_t pid = -1;
   int rc = posix_spawnp(&pid, "node", &fa, &at, (char *const *)argv, environ);
   posix_spawn_file_actions_destroy(&fa);
