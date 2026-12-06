@@ -570,6 +570,7 @@ void endClip() {
   else EndScissorMode();
 }
 Vector2 inFrame(Vector2 s) { return {(s.x - gAt.x) / gScale, (s.y - gAt.y) / gScale}; }
+Vector2 fromFrame(Vector2 p) { return {gAt.x + p.x * gScale, gAt.y + p.y * gScale}; }
 float frameScale() { return gScale; }
 
 // ================================================================ primitives

@@ -21,6 +21,9 @@
 set -euo pipefail
 REPO=${0:A:h:h}
 OUT=$REPO/build/release
+# The app as packed, in a folder Spotlight does not index (a name ending in .noindex): the Dan a Mac offers must be
+# the installed one. On 2026-12-06 it offered the package lying in the build folder, and that one was used for a day.
+PACKED=$OUT/packed.noindex/Dan.app
 DEPS=$REPO/.tutor_cache/release-deps
 MIN_MACOS=13.5
 ARCH=arm64
@@ -103,7 +106,7 @@ icon() { # the bundle's icon from the picture in the repository
 # Everything the app holds, by name. Left out on purpose: the developer's notes (CLAUDE.md, docs/), tests, research,
 # the eval, the MCP tools, the example scripts, and anything that is the learner's.
 pack() { # pack VERSION local|full
-  local v=$1 kind=$2 app=$OUT/Dan.app
+  local v=$1 kind=$2 app=$PACKED
   local res=$app/Contents/Resources home=$app/Contents/Resources/home
   rm -rf $app; mkdir -p $app/Contents/MacOS $res/bin $home/chat $home/tools/tex/node_modules
   cp $OUT/src/tutor $app/Contents/MacOS/Dan
@@ -161,6 +164,8 @@ build() {
   if [[ "${1:-}" == --local ]]; then kind=local; v=${2:-0.0.0}; notes="A package for this Mac only."; semver "$v" || die "build --local [VERSION]"
   else v=${1:-}; notes=${2:-}; semver "$v" || die "build VERSION [\"notes\"], a version like 1.0.0 (or build --local)"; fi
   [[ "$notes" != *$'\n'* && ${#notes} -le 300 ]] || die "the notes are one line, 300 characters at most"
+  local open=$(pgrep -f "^$PACKED/Contents/MacOS/Dan" | head -1) # a build replaces that app: never under someone using it
+  [[ -z "$open" ]] || die "a Dan is open from $PACKED (pid $open), and a build replaces it: quit it first"
   rm -rf $OUT/out; mkdir -p $OUT/out
   if [[ $kind == local ]]; then
     local rl=$(brew --prefix raylib)
@@ -172,12 +177,12 @@ build() {
   [[ -x $OUT/src/tutor ]] || die "the engine did not build"
   pack $v $kind
   local file=Dan-$v-macos-$ARCH.tar.gz
-  COPYFILE_DISABLE=1 tar -czf $OUT/out/$file -C $OUT Dan.app
+  COPYFILE_DISABLE=1 tar -czf $OUT/out/$file -C ${PACKED:h} Dan.app
   printf 'version=%s\ndate=%s\nmin_macos=%s\narch=%s\nfile=%s\nsha256=%s\nsize=%s\nnotes=%s\n' \
     $v "$(date +%Y-%m-%d)" $MIN_MACOS $ARCH $file "$(sha $OUT/out/$file)" "$(stat -f %z $OUT/out/$file)" "$notes" > $OUT/out/latest.txt
   cp $REPO/install.sh $OUT/out/install.sh
   print -r -- $kind > $OUT/kind
-  print "built Dan $v ($kind): $(du -sh $OUT/Dan.app | cut -f1) as an app, $(( $(stat -f %z $OUT/out/$file) / 1000000 )) MB to download"
+  print "built Dan $v ($kind): $(du -sh $PACKED | cut -f1) as an app, $(( $(stat -f %z $OUT/out/$file) / 1000000 )) MB to download"
 }
 
 # ---------------------------------------------------------------- try
@@ -185,10 +190,10 @@ build() {
 # PATH, nothing of a developer's. What it must do there, it does here first.
 try() {
   local kind=$(cat $OUT/kind 2>/dev/null || true)
-  [[ -x $OUT/Dan.app/Contents/MacOS/Dan ]] || die "nothing is built yet: tools/release.sh build VERSION"
+  [[ -x $PACKED/Contents/MacOS/Dan ]] || die "nothing is built yet: tools/release.sh build VERSION"
   local box=$(mktemp -d ${TMPDIR:-/tmp}/dan-try.XXXXXX); box=${box:A}
   mkdir -p $box/Applications $box/elsewhere
-  cp -Rc $OUT/Dan.app $box/Applications/Dan.app 2>/dev/null || cp -R $OUT/Dan.app $box/Applications/Dan.app
+  cp -Rc $PACKED $box/Applications/Dan.app 2>/dev/null || cp -R $PACKED $box/Applications/Dan.app
   local app=$box/Applications/Dan.app
   local dan=$app/Contents/MacOS/Dan res=$app/Contents/Resources home=$app/Contents/Resources/home
   local v=$(cat $home/VERSION) data="$box/Library/Application Support/Dan" bad=0 got
@@ -252,7 +257,8 @@ console.log(VERSION, INSTALLED, KEPT);' > $box/elsewhere/own.mjs
   if lsof -ti tcp:$TRY_PORT -sTCP:LISTEN >/dev/null 2>&1; then no "the test port $TRY_PORT is free" "something listens on it"; else
     (caffeinate -u -d -t 90 &)
     local shot=$box/shot js
-    env -i HOME=$box PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=${TMPDIR:-/tmp} TUTOR_APP_SIZE=1360x860 TUTOR_APP_SHOT=$shot:14 \
+    # a test's hand under the picture, told to the window as a pointer's move is: the stage has to hear of it
+    env -i HOME=$box PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=${TMPDIR:-/tmp} TUTOR_APP_SIZE=1360x860 TUTOR_APP_SHOT=$shot:14 TUTOR_TOUCH=640,800,6,window \
       TUTOR_APP_JS='JSON.stringify([info.about.version, info.about.installed, document.querySelector("#welcome").open === !(info.setup.claude && info.setup.signedIn !== false), info.setup.claude, document.querySelector(".brand").textContent, getComputedStyle(document.body).backgroundColor, !!info.opening, document.title])' \
       $dan --app --mute --port $TRY_PORT > $box/app.log 2>&1 || true
     js=$(cat $shot/js.txt 2>/dev/null || true)
@@ -263,12 +269,16 @@ console.log(VERSION, INSTALLED, KEPT);' > $box/elsewhere/own.mjs
     [[ -d "$data/sessions" && -f "$data/.tutor_cache/server.log" ]] && ok "what the learner makes is kept in their own folder" || no "what the learner makes is kept in their own folder" "$(ls -A "$data" 2>&1 | tr '\n' ' ')"
     got=$(awk '{ print ($2 < 60); exit }' $shot/pump.txt 2>/dev/null) # the page's wait for the app: median and worst, ms
     want "its main thread is not held up (median and worst wait, ms: $(head -1 $shot/pump.txt 2>/dev/null))" "$got" 1
+    got=$(awk '{ print (($1 - 640) ^ 2 + ($2 - 800) ^ 2 <= 8); exit }' $shot/pointer.txt 2>/dev/null) # within 2 px of where it was told
+    want "the stage hears where the pointer is (told 640 800, it reads $(head -1 $shot/pointer.txt 2>/dev/null)) while the $(head -1 $shot/keys.txt 2>/dev/null) has the keyboard" "$got" 1
     [[ -f $shot/web.png ]] && cp $shot/web.png $OUT/first-start-page.png && cp $shot/stage.png $OUT/first-start-stage.png 2>/dev/null || true
     lsof -ti tcp:$TRY_PORT -sTCP:LISTEN >/dev/null 2>&1 && no "it stops its server when it quits" "port $TRY_PORT is still held" || ok "it stops its server when it quits"
   fi
   want "it wrote nothing into itself" "$(seal)" "$before"
   print -r -- "note what it left in the home: $(cd $box && find Library -mindepth 1 -maxdepth 2 2>/dev/null | sort | tr '\n' ' ')"
   want "and nothing outside the home's Library" "$(cd $box && find . -mindepth 1 -maxdepth 1 ! -name Library ! -name Applications ! -name elsewhere ! -name shot ! -name app.log | tr '\n' ' ')" ""
+  # macOS noted the copy it was started from as an app: it is not one to offer anybody
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u $app >/dev/null 2>&1 || true
   rm -rf $box
   if (( bad )); then print "\n$bad FAILED"; return 1; fi
   print "\nthe package holds: Dan $v ($kind)"

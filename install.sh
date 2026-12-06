@@ -212,7 +212,8 @@ main() {
   if ! mv "$NEW" "$DEST"; then fail "the new Dan could not be put in place. The old one is back where it was."; fi
   CHANGED=1
   rm -rf "$OLD"
-  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
+  # Spotlight and the Dock are told of the app in its real place only: one put elsewhere for a test would be offered too
+  [ -n "${DAN_APP_DIR:-}" ] || /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
 
   # ---- what now
   say ""

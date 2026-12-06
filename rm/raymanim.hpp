@@ -137,6 +137,7 @@ void beginLook(float z, Vector2 o, Rectangle outer); // until endLook: drawn mag
 void endLook();
 void endClip();
 Vector2 inFrame(Vector2 screen);         // a screen position (the mouse) in the frame's coordinates
+Vector2 fromFrame(Vector2 p);            // and back: where in the pane a place of the frame is drawn
 float frameScale();
 
 // ---------------------------------------------------------------- primitives

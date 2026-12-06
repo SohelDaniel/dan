@@ -249,6 +249,15 @@ void shellAttach(void *nsWindow) {
   else { [root addSubview:gWeb]; [root addSubview:gStage]; }        // the stage above the page
   addEditMenu();
   [gWin makeFirstResponder:gWeb];
+  // The keyboard is the page's, and a window tells only the view that has the keyboard that the pointer moved.
+  // The stage would never learn where the pointer is: nothing is hovered, and a press, which says no place of
+  // its own, is read where the pointer last was. So the stage is told of every move in the window, and of a
+  // press's place before the press arrives (the click that brings the window forward had no move before it).
+  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDown
+                                        handler:^NSEvent *(NSEvent *e) {
+    if (e.window == gWin && (e.type != NSEventTypeMouseMoved || gWin.firstResponder != gStage)) [gStage mouseMoved:e];
+    return e;
+  }];
 }
 
 void shellNotice(const char *title, const char *detail) {
@@ -288,6 +297,16 @@ const char *shellEvalResult(void) { return gEval.c_str(); }
 
 const char *shellKeyboard(void) { return gWin && gStage && gWin.firstResponder == gStage ? "stage" : "page"; }
 void shellStageClicked(void) { if (gWin && gStage) [gWin makeFirstResponder:gStage]; }
+
+void shellPointerAt(void *nsWindow, double x, double y) {
+  NSWindow *w = (__bridge NSWindow *)nsWindow;
+  NSView *v = gStage ?: w.contentView;
+  NSPoint at = [v convertPoint:NSMakePoint(x, v.bounds.size.height - y) toView:nil];
+  [NSApp postEvent:[NSEvent mouseEventWithType:NSEventTypeMouseMoved location:at modifierFlags:0
+                                     timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:w.windowNumber
+                                       context:nil eventNumber:0 clickCount:0 pressure:0]
+           atStart:NO];
+}
 
 void shellWait(double seconds) {
   if (gWeb && gWin.firstResponder == gStage) [gWin makeFirstResponder:gWeb]; // the keyboard is the page's

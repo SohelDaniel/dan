@@ -44,6 +44,11 @@ int shellZoomKey(void);
 const char *shellKeyboard(void);
 void shellStageClicked(void);
 
+// The pointer moved to a place of the stage's view (from its top left), told to the window the way the system
+// tells it: a mouse-moved event in its queue. For a test's hand that has to arrive as a real pointer does (a
+// hidden window has no pointer over it); the stage then reads the place as it reads any pointer's.
+void shellPointerAt(void *nsWindow, double x, double y);
+
 // The pause between two frames of the stage, spent serving the window: keys, clicks and the page's repaints are
 // handled the moment they arrive. (Sleeping through it made the interface wait for the stage's next frame twice
 // per keystroke: 62 ms a round trip, measured, against about 1.)

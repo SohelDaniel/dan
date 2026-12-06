@@ -26,6 +26,7 @@
 #include <objc/runtime.h>
 #endif
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -532,7 +533,11 @@ int main(int argc, char **argv) {
   // (TUTOR_TOUCH=@id,seconds[,click]: on the thing of that name, wherever it stands)
   // …,drag=DX:DY: instead of the click, a press there that moves that far in 0.6 s and lets go; …,zoom=Z: a pinch
   // to Z times, 0.3 s after the hand is there
-  struct { bool on = false, click = false, zoomed = false; Vector2 at{0, 0}, drag{0, 0}; float zoom = 0; double from = 0; std::string ref; } fakeHand;
+  // …,window: the hand's place is not given to the stage: the window is told the pointer moved there, as the
+  // system tells it, and the stage has to learn of it the way it learns of a real pointer (the click is still
+  // the test's). pointer.txt among a hidden run's files is where the stage then believes the pointer to be
+  struct { bool on = false, click = false, zoomed = false, window = false; Vector2 at{0, 0}, drag{0, 0}, told{-1, -1}; float zoom = 0; double from = 0; std::string ref; } fakeHand;
+  Vector2 pointerSeen{0, 0}; // the pointer's place in the frame as the window last gave it
   if (const char *e = std::getenv("TUTOR_TOUCH")) {
     float x = 0, y = 0, from = 0;
     char ref[128] = "";
@@ -541,6 +546,7 @@ int main(int argc, char **argv) {
     fakeHand.at = {x, y};
     fakeHand.from = from;
     fakeHand.click = std::strstr(e, ",click") != nullptr;
+    fakeHand.window = std::strstr(e, ",window") != nullptr;
     if (const char *d = std::strstr(e, ",drag=")) std::sscanf(d, ",drag=%f:%f", &fakeHand.drag.x, &fakeHand.drag.y);
     if (const char *z = std::strstr(e, ",zoom=")) fakeHand.zoom = (float)std::atof(z + 6);
   }
@@ -681,12 +687,16 @@ int main(int argc, char **argv) {
     }
 
     { // the learner's hand: a slider dragged, a thing named under the pointer, a click that asks about it
-      Vector2 hand = rm::inFrame(GetMousePosition());
+      Vector2 hand = pointerSeen = rm::inFrame(GetMousePosition());
       bool handDown = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
       if (fakeHand.on) { // a test's hand: at a place in the frame from a moment on, and a click there
         double t = GetTime();
         if (!fakeHand.ref.empty()) eng.touchSpot(fakeHand.ref, fakeHand.at);
-        hand = t >= fakeHand.from ? fakeHand.at : Vector2{2, 2};
+        if (!fakeHand.window) hand = t >= fakeHand.from ? fakeHand.at : Vector2{2, 2};
+        else if (t >= fakeHand.from && (std::fabs(fakeHand.at.x - fakeHand.told.x) > 0.5f || std::fabs(fakeHand.at.y - fakeHand.told.y) > 0.5f)) {
+          Vector2 p = rm::fromFrame(fakeHand.told = fakeHand.at); // through the window: it arrives as a pointer's move does
+          shellPointerAt(GetWindowHandle(), p.x, p.y);
+        }
         handDown = fakeHand.click && t >= fakeHand.from + 0.9 && t < fakeHand.from + 1.0;
         if (app && handDown) shellStageClicked(); // as a real click does: the stage's view takes the keyboard
         if (fakeHand.drag.x != 0 || fakeHand.drag.y != 0) {
@@ -740,6 +750,7 @@ int main(int argc, char **argv) {
       std::ofstream(look.dir + "/js.txt") << shellEvalResult() << "\n";
       std::ofstream(look.dir + "/pump.txt") << shellPumpResult() << "\n";
       std::ofstream(look.dir + "/keys.txt") << shellKeyboard() << "\n"; // who has the keyboard
+      std::ofstream(look.dir + "/pointer.txt") << std::lround(pointerSeen.x) << " " << std::lround(pointerSeen.y) << "\n"; // where the stage believes the pointer is
       Image img = LoadImageFromScreen();
       ExportImage(img, (look.dir + "/stage.png").c_str());
       UnloadImage(img);

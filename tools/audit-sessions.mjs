@@ -2,10 +2,11 @@
 // never committed). For each session and each turn, the turns so far are played as the stage played them:
 // the layout report samples every half second (overlaps, worst moment, labels that flipped side).
 //
-//   node tools/audit-sessions.mjs [--last 8] [--only SESSION] [--frames DIR] [--sheet OUT.png] [--tutor BIN]
+//   node tools/audit-sessions.mjs [--last 8] [--only SESSION] [--frames DIR] [--sheet OUT.png] [--tutor BIN] [--sessions DIR]
 //     --frames  snapshots at each turn's worst moment
 //     --sheet   every turn's end frame on one contact sheet, captioned "session/turn score"
 //     --tutor   another build of the engine (an older commit, to compare); it still runs from this folder
+//     --sessions  another folder of chats: an installed Dan keeps its own in ~/Library/Application Support/Dan/sessions
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +22,7 @@ const sheet = flag('--sheet', '');
 const tiles = [];
 const last = Number(flag('--last', 8));
 const frames = flag('--frames', '');
-const SESS = path.join(ROOT, 'chat', 'sessions');
+const SESS = path.resolve(flag('--sessions', path.join(ROOT, 'chat', 'sessions')).replace(/^~(?=\/)/, os.homedir()));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tutor-audit-'));
 
 const sessions = fs.readdirSync(SESS).filter((s) => fs.existsSync(path.join(SESS, s, 'turns')) && (!only || s === only)).sort().slice(-last);
