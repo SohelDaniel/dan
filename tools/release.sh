@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Dan as an app anyone can install with one line: this builds the package, tries it, and publishes it.
 #
-#   tools/release.sh status                    what is published, and what has been committed since
+#   tools/release.sh status                    what is published, what has been committed since, how often each release was fetched
 #   tools/release.sh deps                      fetch what the package brings along (Node, Python, raylib): 57 MB, once
 #   tools/release.sh build VERSION ["notes"]   the package in build/release/out: the app as a .tar.gz, latest.txt, install.sh
 #   tools/release.sh build --local             the same from what this Mac has (Homebrew's raylib, its node and python):
@@ -301,6 +301,23 @@ publish() {
   (cd $REPO && git fetch -q --tags origin) || true # the tag was made on GitHub: `status` counts the commits since it
   print "published Dan $v. Whoever pastes the install line now gets it; an installed Dan says so under Settings, Check for updates."
 }
+# What GitHub counted for each release. An install or an update fetches the app's archive once, so that count is
+# the installs and updates of a version; the installer's own is how often the line was run. Both hold this Mac's
+# tries of the real line and anybody's download from the release's page too. Nothing in Dan reports anything: this
+# is all there is to count. What was seen is remembered, so the next look can say what is new.
+downloads() {
+  local seen=$REPO/.tutor_cache/release-downloads.tsv rows tag app line was n day
+  rows=$(gh api "repos/$GITHUB/releases?per_page=100" --jq '.[] | [.tag_name, ([.assets[] | select(.name | endswith(".tar.gz")) | .download_count] | add // 0), ([.assets[] | select(.name == "install.sh") | .download_count] | add // 0)] | @tsv' 2>/dev/null || true)
+  if [[ -z "$rows" ]]; then print "downloads: GitHub did not say (is gh signed in?)"; return; fi
+  print "downloads, as GitHub counts them:"
+  print -r -- "$rows" | while IFS=$'\t' read -r tag app line; do
+    was=$(awk -F'\t' -v t=$tag '$2 == t { n = $3; d = $1 } END { if (d != "") print n " " d }' $seen 2>/dev/null || true)
+    n=${was%% *}; day=${was##* }
+    print "  $tag: the app fetched $app times$([[ -n "$was" && $app != $n ]] && print -n " ($(( app - n )) more than on $day)"), the line run $line times"
+    [[ -n "$was" && $app == $n ]] || { mkdir -p ${seen:h}; print -r -- "$(date +%Y-%m-%d)"$'\t'"$tag"$'\t'"$app"$'\t'"$line" >> $seen }
+  done
+}
+
 status() {
   local last=$(released)
   if [[ -z "$last" ]]; then print "nothing is published yet (the first: tools/release.sh publish 1.0.0 \"…\")"; return; fi
@@ -310,6 +327,7 @@ status() {
     if (( n == 0 )); then print "nothing has been committed since: friends have what is here"
     else print "$n commits since, not in friends' hands yet:"; (cd $REPO && git log --oneline "$last..HEAD" | head -20); fi
   else print "its tag is not in this checkout: git fetch --tags"; fi
+  downloads
 }
 
 case "${1:-}" in

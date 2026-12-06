@@ -184,8 +184,8 @@ tutor write           # the Dan playground: an editor beside the stage
 
 **Updating:** `git pull && ./bin/tutor restart`.
 
-**Releasing** (for whoever publishes Dan): `tutor release status` says what the published app has and what has
-been committed since; `tutor release publish 1.2.0 "what changed"` builds the app with everything it runs inside
+**Releasing** (for whoever publishes Dan): `tutor release status` says what the published app has, what has
+been committed since and how often each release was fetched (GitHub's own count: Dan reports nothing); `tutor release publish 1.2.0 "what changed"` builds the app with everything it runs inside
 it, tries it in an empty home folder, and puts it on GitHub as the newest release, which is what the install line
 fetches (`tools/release.sh`; the installer itself is `install.sh`, tested by `tests/install.sh`).
 
