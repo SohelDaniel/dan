@@ -4,7 +4,8 @@
 # where the pointer last was (2026-12-06: both were dead in the app, and no test had a hand that went through the
 # window). The app is started hidden over a stand-in for Claude, one question is asked, and a test's hand goes to
 # a thing as a real pointer does (a mouse-moved event in the window's queue) and clicks it. The page must then
-# say which thing is asked about, with the keyboard still in its question box.
+# say which thing is asked about, with the keyboard still in its question box. Before that, the app is opened
+# once in a window no screen has room for.
 #   /bin/bash tests/app-hand.sh     needs node, a display that is awake and port 4792 free; takes half a minute
 # Nothing of the learner's is read or written: the run's chats, settings and usage log are in a scratch folder.
 cd "$(dirname "$0")/.." || exit 1
@@ -39,9 +40,18 @@ Say: "Here it comes to 32, and that one number is all that is left of the two li
 ```
 EOF
 
-caffeinate -u -d -t 60 >/dev/null 2>&1 &
+caffeinate -u -d -t 90 >/dev/null 2>&1 &
 awake=$!
 disown $awake
+
+# First, a screen with less room than the window needs. A 13-inch MacBook with the Dock showing has 805 points for
+# the stage's 830: raylib 6.0 then worked out a place two thousand million points away, and macOS ended the app
+# for it whenever the window was hidden (2026-12-06: a friend's Dan quit at every cover and every picture of the
+# stage). No screen here is that small, so the window is given a height no screen has room for.
+PATH="$box/bin:$PATH" TUTOR_DATA="$box/tall-data" TUTOR_USAGE="$box/usage" TUTOR_CLAUDE_HOME="$box/claude" FAKE_SESSIONS="$box/sessions.json" \
+  TUTOR_APP_SIZE=420x4400 TUTOR_APP_SHOT="$box/tall:5" ./tutor --app --mute --port $PORT > "$box/tall.log" 2>&1
+[ "$(awk '{ print $5, $6 }' "$box/tall/place.txt" 2>/dev/null)" = "420 4400" ] && ok "a window larger than the screen has room for opens all the same" \
+  || no "a window larger than the screen has room for opens all the same" "$(cat "$box/tall/place.txt" 2>/dev/null) $(grep -m1 -i 'exception\|invalid' "$box/tall.log")"
 ( # the question, as soon as the app's server answers
   for i in $(seq 1 60); do curl -s -m 1 -o /dev/null "http://127.0.0.1:$PORT/api/info" && break; sleep 0.25; done
   curl -s -m 5 -o /dev/null -X POST -H 'content-type: application/json' -d '{"text":"how do two lists become one number"}' "http://127.0.0.1:$PORT/api/send"

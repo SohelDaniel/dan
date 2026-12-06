@@ -82,6 +82,14 @@ static void wakeDisplay() {}
 // runs: the tutor's files in Contents/Resources/home, node and python in Contents/Resources/bin. Its home, or "".
 static volatile std::sig_atomic_t gAskedToQuit = 0; // set by SIGTERM in the app
 
+// Every window is opened through this: raylib 6.0 puts a window that is larger than the screen's free room two
+// thousand million points away, and macOS ends the app for it (app/shell.h, shellRoomAtLeast).
+static void openWindow(int w, int h, const char *title) {
+  shellRoomAtLeast(w, h);
+  InitWindow(w, h, title);
+  shellRoomAsItIs();
+}
+
 static std::string installedHome() {
   const std::string exe = rm::exePath();
   const size_t at = exe.rfind("/Contents/MacOS/");
@@ -315,7 +323,7 @@ int main(int argc, char **argv) {
     wakeDisplay(); // a sleeping display gives no GL context, and the hidden window would crash
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(rm::W, mk::kWindowH, "tutor snapshot");
+    openWindow(rm::W, mk::kWindowH, "tutor snapshot");
     if (!IsWindowReady()) {
       std::fprintf(stderr, "snapshot: no window (is the display asleep?)\n");
       return 2;
@@ -386,16 +394,25 @@ int main(int argc, char **argv) {
   const bool testRun = app && std::getenv("TUTOR_APP_SHOT");
   int appW = 1490, appH = 922; // room for the stage at full size beside a sidebar; the page lays it out
   if (const char *e = std::getenv("TUTOR_APP_SIZE"); testRun && e) std::sscanf(e, "%dx%d", &appW, &appH);
+  // A screen with less room than that (a 13-inch MacBook: 1440 points across, about 800 down beside the Dock): the
+  // window is the room's size, under its title bar, and lies in the room's corner. Larger, its edges were out of
+  // reach. The page lays itself out for whatever it is given.
+  const int kTitleBar = 28;
+  int roomX = 0, roomY = 0, roomW = 0, roomH = 0;
+  if (app && !testRun) shellScreenRoom(&roomX, &roomY, &roomW, &roomH);
+  const bool fitted = roomW > 0 && (appW > roomW || appH > roomH - kTitleBar);
+  if (fitted) { appW = std::min(appW, roomW); appH = std::min(appH, roomH - kTitleBar); }
   SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (testRun || std::getenv("TUTOR_TOUCH") ? FLAG_WINDOW_HIDDEN : 0) |
                  (live || !record.empty() ? 0 : FLAG_VSYNC_HINT) | (app ? FLAG_WINDOW_RESIZABLE : 0));
   if (live) keepAwake();
   SetTraceLogLevel(LOG_WARNING);
-  if (app) InitWindow(appW, appH, installed.empty() ? "Tutor" : "Dan");
-  else InitWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
+  if (app) openWindow(appW, appH, installed.empty() ? "Tutor" : "Dan");
+  else openWindow(rm::W, mk::kWindowH, ("tutor — " + path).c_str());
   if (!IsWindowReady()) { // no screen to open on (asleep, or none): say so, and do not go on into a window that is not there
     std::fprintf(stderr, "tutor: no display to open a window on\n");
     return 1;
   }
+  if (fitted) SetWindowPosition(roomX + (roomW - appW) / 2, roomY + kTitleBar);
   if (windowX >= 0 && windowY >= 0) SetWindowPosition(windowX, windowY);
   SetTargetFPS(record.empty() && !app ? 60 : 0); // the app paces itself: it serves its window between frames (shellWait)
   SetExitKey(live ? KEY_NULL : KEY_ESCAPE); // live: Esc cancels typing, it doesn't close the stage

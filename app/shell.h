@@ -6,6 +6,19 @@
 extern "C" {
 #endif
 
+// A window on a screen with less free room than the window needs (a 13-inch MacBook with the Dock showing leaves
+// about 1440 by 805 points; the stage's window is 1280 by 830, the app's 1490 by 922). raylib 6.0 centres a new
+// window in the screen's room with unsigned arithmetic (6.2 has the casts): when the window is the larger, the
+// place it works out is two thousand million points away. macOS ends the app for that when the window is hidden
+// (every cover, every picture of the stage, every saved video), and a window that shows lands in a corner of the
+// screen. Between shellRoomAtLeast and shellRoomAsItIs every screen says it has at least that much room, so the
+// window lies at the room's top left, as it did with raylib 5. Call them around InitWindow, never apart.
+void shellRoomAtLeast(int w, int h);
+void shellRoomAsItIs(void);
+// The free room of the screen a new window opens on (the one with the menu bar), in points from the screen's top
+// left: all 0 when there is no screen.
+void shellScreenRoom(int *x, int *y, int *w, int *h);
+
 // Take over the stage's window: the interface underneath, the stage on top (hidden until the page says where).
 void shellAttach(void *nsWindow);
 void shellLoad(const char *url);

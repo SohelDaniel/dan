@@ -274,6 +274,12 @@ console.log(VERSION, INSTALLED, KEPT);' > $box/elsewhere/own.mjs
     want "the stage hears where the pointer is (told 640 800, it reads $(head -1 $shot/pointer.txt 2>/dev/null)) while the $(head -1 $shot/keys.txt 2>/dev/null) has the keyboard" "$got" 1
     [[ -f $shot/web.png ]] && cp $shot/web.png $OUT/first-start-page.png && cp $shot/stage.png $OUT/first-start-stage.png 2>/dev/null || true
     lsof -ti tcp:$TRY_PORT -sTCP:LISTEN >/dev/null 2>&1 && no "it stops its server when it quits" "port $TRY_PORT is still held" || ok "it stops its server when it quits"
+    # a screen with less room than the window (a 13-inch MacBook: 805 points for the stage's 830). raylib 6.0 put
+    # such a window two thousand million points away and macOS ended the app; here the window gets a height no
+    # screen has room for, and has to open
+    env -i HOME=$box PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=${TMPDIR:-/tmp} TUTOR_APP_SIZE=420x4400 TUTOR_APP_SHOT=$shot/tall:5 \
+      $dan --app --mute --port $TRY_PORT > $shot/tall.log 2>&1 || true
+    want "it opens in a window larger than the screen has room for" "$(awk '{ print $5, $6 }' $shot/tall/place.txt 2>/dev/null)" "420 4400"
   fi
   want "it wrote nothing into itself" "$(seal)" "$before"
   print -r -- "note what it left in the home: $(cd $box && find Library -mindepth 1 -maxdepth 2 2>/dev/null | sort | tr '\n' ' ')"

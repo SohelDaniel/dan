@@ -1,6 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
+#import <objc/runtime.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
@@ -215,6 +216,40 @@ double shellPinch(void) {
   return p;
 }
 int shellZoomKey(void) { return (NSEvent.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) != 0; }
+
+// ---- a window on a screen with less room than it needs (shell.h says why). What a screen says its room is, is
+// one method of NSScreen; while a window is being opened, it answers through this one.
+static NSSize gRoom;
+static NSRect (*gRealRoom)(id, SEL);
+static NSRect roomWhileOpening(id screen, SEL cmd) {
+  NSRect r = gRealRoom(screen, cmd);
+  if (r.size.width < gRoom.width) r.size.width = gRoom.width;
+  if (r.size.height < gRoom.height) { // its top edge stays where it is: a screen is measured from its bottom
+    r.origin.y -= gRoom.height - r.size.height;
+    r.size.height = gRoom.height;
+  }
+  return r;
+}
+void shellRoomAtLeast(int w, int h) {
+  if (gRealRoom) return;
+  gRoom = NSMakeSize(w, h);
+  gRealRoom = (NSRect (*)(id, SEL))method_setImplementation(class_getInstanceMethod(NSScreen.class, @selector(visibleFrame)), (IMP)roomWhileOpening);
+}
+void shellRoomAsItIs(void) {
+  if (!gRealRoom) return;
+  method_setImplementation(class_getInstanceMethod(NSScreen.class, @selector(visibleFrame)), (IMP)gRealRoom);
+  gRealRoom = nullptr;
+}
+void shellScreenRoom(int *x, int *y, int *w, int *h) {
+  *x = *y = *w = *h = 0;
+  NSScreen *screen = NSScreen.screens.firstObject;
+  if (!screen) return;
+  const NSRect all = screen.frame, room = screen.visibleFrame;
+  *x = (int)(room.origin.x - all.origin.x);
+  *y = (int)(NSMaxY(all) - NSMaxY(room));
+  *w = (int)room.size.width;
+  *h = (int)room.size.height;
+}
 
 void shellAttach(void *nsWindow) {
   gWin = (__bridge NSWindow *)nsWindow;
