@@ -12,6 +12,8 @@
 #   tutor stop            stop it
 #   tutor log             follow the background tutor's output
 #   tutor usage           what the tutor's calls to Claude have taken, and the weekly meter as Claude reports it
+#   tutor release status  what friends have (the app the install line gives them) and what has been committed since;
+#                         tutor release publish 1.2.0 "what changed" builds, tries and publishes the next (tools/release.sh)
 #   tutor write [f.dan]   a playground: an editor in the browser, the stage beside it; what you type plays as you type
 #   tutor mcp install     Claude Code and the Claude desktop app get the tutor as tools (show, ask, stage)
 #   tutor <flags>         anything else goes to chat/server.mjs (--model fable, --effort max, --mute, ...)
@@ -101,13 +103,14 @@ case "$1" in
   stop) stop ;;
   log) exec tail -f "$LOG" ;;
   usage) cd "$REPO" && exec node chat/usage.mjs ;;
+  release) shift; exec zsh "$REPO/tools/release.sh" "$@" ;; # Dan as the app friends install: status, build, try, publish
   trial) stop; build; cd "$REPO" && TUTOR_APP_UNDER=1 exec ./tutor --app ;; # the stage under the page (a trial: close its window, then `tutor`)
   write) shift; build; cd "$REPO" && exec node tools/write.mjs "$@" ;;
   mcp) shift; case "$1" in
     install) shift; exec node "$REPO/chat/mcp/install.mjs" "$@" ;;
     *) echo "tutor mcp install [-y]"; exit 1 ;;
   esac ;;
-  -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
   *)
     if has_app; then # the app is the tutor: open it, on a fresh chat if asked
       build

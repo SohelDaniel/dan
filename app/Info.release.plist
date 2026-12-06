@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Dan.app, the app a release packs (tools/release.sh) and the install line puts in place. Unlike the developer's
+     Tutor.app (Info.plist beside this), it is told nothing about where things are: it finds its own files inside
+     itself and keeps the learner's in ~/Library/Application Support/Dan (main.cpp, installedHome). -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Dan</string>
+    <key>CFBundleDisplayName</key>
+    <string>Dan</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.danielsohel.dan</string>
+    <key>CFBundleExecutable</key>
+    <string>Dan</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>__MIN_MACOS__</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.education</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Sohel Danial. MIT licence.</string>
+    <!-- the microphone button in the question box: macOS shows this the first time it is pressed -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Dan listens only while you speak a question with the microphone button. What you say is written into the question box.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+</dict>
+</plist>
