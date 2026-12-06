@@ -43,3 +43,12 @@ playground/
 # machine-specific: paths to node and this checkout (tutor mcp install writes it)
 chat/mcp/mcp.json
 .claude/worktrees/
+
+# the developer's working notes, written for sessions with Claude Code: they stay on the developer's Mac with a
+# history of their own (.notes.git) and are not part of what is published
+/CLAUDE.md
+/docs/HANDOFF.md
+/docs/history.md
+/docs/plan-one-app.md
+/docs/plan-app-courses.md
+/.notes.git/
