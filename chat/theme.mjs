@@ -17,11 +17,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RICE = path.join(os.homedir(), '.config', 'desktop-rice');
 export const LOOKS = [{ id: 'folio', name: 'Folio' }, { id: 'instrument', name: 'Instrument' }, { id: 'slate', name: 'Slate' }];
 export const FIRST = 'folio'; // what a new install wears
-// Which of a look's two versions is worn: the Mac's (day while it is in its light appearance, night in its dark
-// one), or the one picked in Settings whatever the Mac is in.
+// Which of a look's two versions is worn: the one picked in Settings whatever the Mac is in, or the Mac's (day
+// while it is in its light appearance, night in its dark one). A new install wears the light one (the user,
+// 2026-12-06: "make the default theme when someone downloads it be a folio light").
 export const MODES = ['mac', 'day', 'night'];
-export const modeOf = (m) => (MODES.includes(m) ? m : 'mac');
-export const schemeOf = (mode, mac) => (modeOf(mode) === 'mac' ? (mac === 'day' ? 'day' : 'night') : mode);
+export const FIRST_MODE = 'day';
+export const modeOf = (m) => (MODES.includes(m) ? m : FIRST_MODE);
+export const schemeOf = (mode, mac) => (modeOf(mode) === 'mac' ? (mac === 'day' ? 'day' : 'night') : modeOf(mode));
 
 // KEY="value" lines, as a shell would read them (comments and anything else are skipped)
 export function shellVars(text) {

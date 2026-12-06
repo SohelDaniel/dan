@@ -61,14 +61,18 @@ check('and a look of the tutor\'s in the system\'s font', folio.look === 'folio'
 // the page and the server
 // ---- which version is worn: the one picked in Settings, or the Mac's (the user, 2026-12-05, on a Mac in its dark
 // appearance: "I'm unable to choose the Folio light")
-check('a look is worn as the Mac is until Settings says otherwise', look.schemeOf('mac', 'day') === 'day' && look.schemeOf('mac', 'night') === 'night' && look.schemeOf(undefined, undefined) === 'night');
+check('a new install wears Folio in its light version, whatever the Mac is in', look.FIRST === 'folio' && look.FIRST_MODE === 'day' && look.modeOf(undefined) === 'day' && look.schemeOf(undefined, 'night') === 'day' && look.schemeOf(undefined, undefined) === 'day');
+check('picked "As the Mac is", a look follows the Mac', look.schemeOf('mac', 'day') === 'day' && look.schemeOf('mac', 'night') === 'night' && look.schemeOf('mac', undefined) === 'night');
 check('picked in Settings, light is light and dark is dark whatever the Mac is in', look.schemeOf('day', 'night') === 'day' && look.schemeOf('night', 'day') === 'night');
-check('a choice that means nothing is the Mac\'s', look.modeOf('noon') === 'mac' && look.modeOf('day') === 'day' && look.MODES.join() === 'mac,day,night');
+check('a choice that means nothing is a new install\'s', look.modeOf('noon') === 'day' && look.modeOf('mac') === 'mac' && look.modeOf('night') === 'night' && look.MODES.join() === 'mac,day,night');
 check('Settings may change it, and only to one of the three', choices({ mode: 'day' }).mode === 'day' && !('mode' in choices({ mode: 'noon' })) && !('mode' in choices({})));
 const light = look.pageTheme({ look: 'folio', scheme: look.schemeOf('day', 'night'), mode: 'day', tutor, root: none });
 check('Folio picked light on a dark Mac is paper, and the page is told what is picked', look.luminance(light.bg) > 0.4 && light.mode === 'day' && light.scheme === 'day', light);
 
 const page = fs.readFileSync(path.join(here, 'chat', 'index.html'), 'utf8'), server = fs.readFileSync(path.join(here, 'chat', 'server.mjs'), 'utf8');
+// until the server has said which look is worn, the page wears its stylesheet's own colours: a new install's
+const own = Object.fromEntries([...page.match(/:root \{([^}]*)\}/)[1].matchAll(/--(\w+): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+check('the page\'s own colours are what a new install wears', ['bg', 'dark', 'raised', 'select', 'fg', 'soft', 'muted', 'line', 'accent', 'error', 'ok'].every((k) => own[k] === String(light[k]).toLowerCase()), own);
 check('the page says which version the Mac is in, and asks again when that changes', page.includes("'/api/theme?scheme='") && page.includes("darkMac.addEventListener('change', wear)"));
 check('Settings has the choice, and the server takes it', page.includes('<select id="mode">') && page.includes("post('/api/look', { mode: e.target.value })") && server.includes('wear({ look: b.look, mode: b.mode })'));
 check('the server tells a stage its look when it starts one, and when the look changes', server.includes("'--theme', stageSpec(look, scheme())") && (server.match(/stageSend\('#!theme '/g) || []).length === 2);
