@@ -103,6 +103,11 @@ themselves.
 
 ## 6. The microphone (planned here, not built: the user's "for everything")
 
+**Superseded the same night** by `microphone-and-keys.md` beside this file: Inworld, whose key the friends
+already paste for the voice, sells speech-to-text on that same key, so an outside service needs no second
+sign-up. The recommendation there is Inworld first and the Mac's dictation as what works with no key. The
+table below stands as the comparison made before that was known.
+
 Decided earlier (`docs/plan-one-app.md`): push to talk, the words go into the question box to be read before
 sending, the lesson pauses while it listens, no open microphone, no live conversation.
 
@@ -199,7 +204,8 @@ or shorter. A frame of both at the same instant: `.tutor_cache/app/idea1.png`. D
 1. **`land` and the resting pointer**, together, once the user and the friends have watched recording 5
    beside recording 1. Both are the engine's (constants and the finger); a golden re-baseline on purpose.
 2. **Hover names, click asks**, through the question box.
-3. **The microphone button**, the Mac's dictation first, after the user's five sentences.
+3. **The microphone button**: Inworld's speech-to-text on the voice key (`microphone-and-keys.md`), after the
+   user's five sentences.
 4. **Emphasis**: the markup shown to the user first; a prompt change, measured.
 5. Learner zoom, dragging on the picture, turning 3D: after those, if still wanted.
 
