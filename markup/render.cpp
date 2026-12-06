@@ -806,23 +806,39 @@ void Engine::drawSubtitle() {
     for (size_t k = 0; k < lines.size(); k++) if (!lines[k].empty() && lines[k].front() < std::max<size_t>(said, 1)) at = k;
     first = std::min(at - at % 2, lines.size() - 2);
   }
+  // A sentence with Hebrew in it is drawn in the order it is seen: on a line the words of a Hebrew phrase change
+  // places, and a word may be seen in two parts (rm::piecesSeen). The lines are broken as the sentence is written
+  // and take the same room: the same words.
+  std::vector<std::vector<rm::Piece>> seenAs;
+  std::string sentence;
+  for (const SayWord &sw : say_.words) sentence += sw.text + " ";
+  if (rightToLeft(sentence)) {
+    std::vector<std::string> words;
+    std::vector<size_t> perLine;
+    for (const SayWord &sw : say_.words) words.push_back(sw.text);
+    for (auto &L : lines) perLine.push_back(L.size());
+    seenAs = piecesSeen(words, perLine, startsRightToLeft(sentence) ? Base::Rtl : Base::Ltr);
+  }
   float y = H + 14;
+  // one word, or the part of one that is seen in one stretch, at x: how wide it is
+  auto draw = [&](size_t i, const std::string &shown, float x) {
+    const SayWord &sw = say_.words[i];
+    bool spoken = !say_.active || i < say_.nextWord;
+    bool current = say_.active && i + 1 == say_.nextWord;
+    Color c = spoken ? col::fg : fade(col::fg, 0.32f);
+    if (current) c = col::accent;
+    textInOrder(shown, {x, y}, size, fade(c, alpha), 0, 0);
+    float ww = measure(shown, size).x;
+    if (!sw.hooks.empty() && spoken) DrawLineEx({x, y + size + 2}, {x + ww, y + size + 2}, 2, fade(col::accent, alpha * 0.6f));
+    return ww;
+  };
   for (size_t li = first; li < lines.size() && li < first + 2; li++) {
     auto &L = lines[li];
     float lw = 0;
     for (size_t i : L) lw += measure(say_.words[i].text, size).x + space;
     float x = W / 2.f - lw / 2;
-    for (size_t i : L) {
-      const SayWord &sw = say_.words[i];
-      bool spoken = !say_.active || i < say_.nextWord;
-      bool current = say_.active && i + 1 == say_.nextWord;
-      Color c = spoken ? col::fg : fade(col::fg, 0.32f);
-      if (current) c = col::accent;
-      text(sw.text, {x, y}, size, fade(c, alpha), 0, 0);
-      float ww = measure(sw.text, size).x;
-      if (!sw.hooks.empty() && spoken) DrawLineEx({x, y + size + 2}, {x + ww, y + size + 2}, 2, fade(col::accent, alpha * 0.6f));
-      x += ww + space;
-    }
+    if (seenAs.empty()) for (size_t i : L) x += draw(i, say_.words[i].text, x) + space;
+    else for (const rm::Piece &p : seenAs[li]) x += p.word < 0 ? space : draw((size_t)p.word, p.text, x);
     y += size + 8;
   }
 }

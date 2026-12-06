@@ -58,8 +58,11 @@ static uint64_t fnv(const std::string &s) {
   return h;
 }
 static std::string cachePath(const std::string &src) {
+  // A formula with a character outside ASCII is kept under a second name: a reply kept before the typesetter
+  // said what it dropped does not say so, and only such a formula can have dropped anything.
+  const bool plain = std::all_of(src.begin(), src.end(), [](char c) { return (unsigned char)c < 0x80; });
   char b[32];
-  std::snprintf(b, sizeof b, "%016llx", (unsigned long long)fnv("v1|" + src));
+  std::snprintf(b, sizeof b, "%016llx", (unsigned long long)fnv((plain ? "v1|" : "v2|") + src));
   return std::string(kCacheDir) + "/" + b + ".json";
 }
 
@@ -70,6 +73,7 @@ static TexPtr parseReply(const std::string &line) {
   L->ok = j.value("ok", false);
   if (!L->ok) { L->error = j.value("error", std::string("TeX error")); return L; }
   L->w = j.value("w", 0.f); L->h = j.value("h", 0.f); L->base = j.value("base", 0.f);
+  L->dropped = j.value("dropped", std::string());
   for (auto &s : j["shapes"]) {
     TexShape sh;
     sh.id = s.value("id", std::string());

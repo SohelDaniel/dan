@@ -11,6 +11,7 @@
 // Coordinates are logical pixels on a 1280x720 canvas, y down. U(x, y) converts manim units
 // (frame 14.22 x 8, origin at centre, y up) into pixels, if you prefer manim coordinates.
 #pragma once
+#include "bidi.hpp"
 #include "raylib.h"
 #include <functional>
 #include <memory>
@@ -119,6 +120,8 @@ bool fontsReady();
 Vector2 measure(const std::string &s, float size);
 // anchor: (0,0) top-left, (0.5,0.5) centre, (1,1) bottom-right
 void text(const std::string &s, Vector2 pos, float size, Color c, float ax = 0, float ay = 0);
+// the same, drawn left to right as given: for whoever has put a line in its seen order (rm/bidi.hpp) piece by piece
+void textInOrder(const std::string &s, Vector2 pos, float size, Color c, float ax = 0, float ay = 0);
 void textBg(const std::string &s, Vector2 pos, float size, Color c, Color bg, float ax = 0.5f, float ay = 0.5f, float pad = 4);
 std::string fmtNum(double v);            // 70, 2.5, 0.01
 std::vector<std::string> wrap(const std::string &s, float size, float maxW); // greedy word wrap

@@ -286,12 +286,15 @@ static float spacingFor(float size);
 static std::vector<int> fontCodepoints() {
   static const std::pair<int, int> blocks[] = {
       {0x20, 0x7E},     {0xA0, 0x17F},    // ASCII, Latin-1, Latin Extended-A
-      {0x370, 0x3FF},                     // Greek
+      {0x300, 0x36F},                     // marks set on the letter before them (x̄, x̃, x̂)
+      {0x370, 0x3FF},   {0x400, 0x4FF},   // Greek, Cyrillic
+      {0x590, 0x5FF},   {0xFB1D, 0xFB4F}, // Hebrew, and its letters with a point built in
       {0x1D00, 0x1DBF},                   // small raised and lowered letters (xᵀ, aᵢ)
       {0x2000, 0x206F}, {0x2070, 0x209F}, // punctuation, super- and subscripts
       {0x20A0, 0x20BF}, {0x2100, 0x218F}, // currency, letterlike symbols, number forms
       {0x2190, 0x21FF}, {0x2200, 0x22FF}, // arrows, mathematical operators
       {0x2460, 0x24FF}, {0x25A0, 0x27BF}, // enclosed numbers; shapes, symbols, dingbats
+      {0x2C60, 0x2C7F},                   // the small j under a letter (aᵢⱼ) lives here, apart from the other small letters
       {0x27E8, 0x27EF}};                  // angle brackets
   std::vector<int> cps;
   for (auto [lo, hi] : blocks)
@@ -303,7 +306,8 @@ static const char *kMonoFonts[] = {"/System/Library/Fonts/Supplemental/Andale Mo
                                    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"};
 static std::vector<const char *> fontCandidates(const char *preferred) {
   return {preferred, "Plex.ttf", "font.ttf", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-          "/System/Library/Fonts/Supplemental/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"};
+          "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Geneva.ttf", // Geneva: the one plain file with ⱼ
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"};
 }
 
 // ---- metrics without a window: the same font file's glyph advances, loaded on the CPU, so headless
@@ -316,7 +320,7 @@ struct Metrics {
 static Metrics gMetrics, gMonoMetrics;
 
 // One set of glyphs (at 64 px) from several font files: each codepoint from the first file that has it. No
-// face covers everything an explanation writes (Arial Unicode has ℝ and ⇌ but no ᵀ; Arial has ᵀ), and what
+// face covers everything an explanation writes (Arial Unicode has ℝ and ⇌ but no ᵀ; Arial has ᵀ; neither has ⱼ), and what
 // none has is drawn as "?". A later file is scaled and shifted so its capital H matches the first one's:
 // mixed in one word, the letters keep one size and one line.
 static std::vector<GlyphInfo> loadGlyphs(const std::vector<const char *> &files, std::vector<int> want) {
@@ -350,6 +354,9 @@ static std::vector<GlyphInfo> loadGlyphs(const std::vector<const char *> &files,
     std::unordered_set<int> got;
     for (int i = 0; i < count; i++) {
       g[i].offsetY += shift;
+      // raylib reads an advance of 0 as "not given" and moves on by the picture's width: a bar over a letter would
+      // push the next letter away. The smallest advance there is says what the font means.
+      if (g[i].advanceX == 0 && takesNoRoom(g[i].value)) g[i].advanceX = 1;
       out.push_back(g[i]); // its image goes with it
       got.insert(g[i].value);
     }
@@ -453,11 +460,17 @@ Vector2 measure(const std::string &s, float size) {
   return {GetCodepointCount(s.c_str()) * size * 0.55f, size};
 }
 
-void text(const std::string &s, Vector2 pos, float size, Color c, float ax, float ay) {
+void textInOrder(const std::string &s, Vector2 pos, float size, Color c, float ax, float ay) {
   if (!gFontReady || s.empty() || c.a == 0) return;
   Vector2 m = measure(s, size);
   Vector2 p{std::round(pos.x - m.x * ax), std::round(pos.y - m.y * ay)};
   DrawTextEx(gFont, s.c_str(), p, size, spacingFor(size), legible(c));
+}
+
+// A line is measured as it is written and drawn as it is seen: the same letters, so the same room, and no
+// layout, score or readback knows which way a word runs. Only a line with Hebrew in it is put in order.
+void text(const std::string &s, Vector2 pos, float size, Color c, float ax, float ay) {
+  textInOrder(rightToLeft(s) ? seen(s) : s, pos, size, c, ax, ay);
 }
 
 Vector2 measureMono(const std::string &s, float size) {
@@ -469,7 +482,7 @@ Vector2 measureMono(const std::string &s, float size) {
 void textMono(const std::string &s, Vector2 pos, float size, Color c) {
   if (!gMonoReady) { text(s, pos, size, c, 0, 0); return; }
   if (s.empty() || c.a == 0) return;
-  DrawTextEx(gMono, s.c_str(), {std::round(pos.x), std::round(pos.y)}, size, 0, legible(c));
+  DrawTextEx(gMono, (rightToLeft(s) ? seen(s) : s).c_str(), {std::round(pos.x), std::round(pos.y)}, size, 0, legible(c));
 }
 
 std::vector<std::string> wrap(const std::string &s, float size, float maxW) {

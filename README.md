@@ -263,6 +263,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `markup/render.cpp` | drawing only, reads layout results |
 | `markup/tts.*`, `markup/stretch.*`, `markup/tex.*`, `tools/tex/` | Inworld streaming TTS (48 kHz, word timings, disk cache); a recording played faster or slower with its pitch kept (the speed button); LaTeX through MathJax to glyph outlines |
 | `rm/raymanim.*` | a small Manim-style animation library on raylib: mobjects, `Create`, `Transform`, rate functions, trackers and updaters |
+| `rm/bidi.*` | the order a line with Hebrew in it is seen in: the Unicode Bidirectional Algorithm for what the stage writes, tested against Core Text |
 | `chat/server.mjs`, `chat/index.html` | the chat: one persistent `claude -p` per chat, fences to beats, SSE transcript, interrupts, background `--check`; the interface (courses, chats, the stage's pane, a lesson's parts) |
 | `chat/player.mjs` | the lesson's bar under the stage: the parts and their spoken lines, where the stage is among them, what each press means |
 | `chat/courses.mjs`, `chat/course-prompt.md`, `chat/chats.mjs` | courses (files, the map, planning a course from its files); the chats as folders, and what a chat's menu does to one |
@@ -277,15 +278,15 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `chat/opening.mjs`, `chat/openings/` | a new chat's opening: a question and its picture, playing silently on the stage until the learner asks their own |
 | `chat/cards.mjs`, `chat/ahead.mjs`, `chat/usage.mjs` | a card and the side lesson it opens; the next part, written while this one plays, and the guard on it; what every call to Claude took (`tutor usage`) |
 | `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |
-| `tests/` | doctest units (place, viz, parser, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, the chat's pieces and MCP |
-| `scripts/*.dan` | 39 example explanations |
+| `tests/` | doctest units (place, viz, parser, right-to-left writing, engine), golden layout scores, streamed-equals-whole, and Node tests for the toolbox, the chat's pieces and MCP |
+| `scripts/*.dan` | 40 example explanations |
 | `docs/` | `guide.html`, a guide to the language with pictures; the pictures on this page |
 | `reports/`, `research_notes/` | research write-ups with sources: the axiom audit, overlap, pacing, spoken-but-not-shown, the learner's interface, the look, distribution |
 
 ## Testing
 
 ```sh
-make test        # unit tests: place, viz, parser, engine; then the Node tests of the chat's own pieces
+make test        # unit tests: place, viz, parser, right-to-left writing, engine; then the Node tests of the chat's own pieces
 make check       # --check over every script in scripts/
 make golden      # layout score per script against tests/golden/*.json
 make append      # streamed playback == whole playback
@@ -556,6 +557,7 @@ mark tag tex tex="E = v^2" x=4 y=30 size=30
 ```
 
 - Write the formula in a quoted `tex=`, with single backslashes. Double quotes can't appear inside it.
+- **A formula's letters are Latin and Greek.** A word in another script (Hebrew, Cyrillic, an accented letter) inside `\text{…}` is left out of the formula and linted `tex:`. Such a name goes in a label, a title or a block's text, which are written in Latin, Greek, Cyrillic and Hebrew letters: `label="closed system (מערכת סגורה)"`. Write it as it is read; the stage sets a right-to-left word the right way round.
 - **Placement:** formulas stack in a band at the top of the stage and the schema lays out the rest below them. On axes, `x= y=` puts its centre at a data point. `size=` is the font size in px (default 38).
 - **`\val{expr}`** shows a value now, with the same expressions as `{…}`: `\val{price}`, `\val{alice.balance - bob.balance}`. It updates live while the value morphs.
 - **`\textcolor{id}{…}`** paints a term in the color of the thing `id` and keeps that term lit while `focus id` dims the rest, so the formula and the picture point at the same thing. Plain color names work too (`\textcolor{orange}{x}`). Don't use `\color`: it is a switch that colors everything after it.

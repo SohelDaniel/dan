@@ -11,7 +11,8 @@ int main() {
   rm::initFonts();
   rm::initFontMetrics();
   const char *samples[] = {"Alice", "market price", "Heavy kid's turning push", "E(v)", "sorted, looking for 23",
-                           "θ = 45°", "1 kg", "x² + y² = r²", "Planet number 12", "W", "iii"};
+                           "θ = 45°", "1 kg", "x² + y² = r²", "Planet number 12", "W", "iii",
+                           "closed system (מערכת סגורה)", "לחץ 100 kPa", "Скорость, м/с", "x̄ = 3.5, aᵢⱼ"};
   int bad = 0;
   for (float size : {14.f, 17.f, 19.f, 20.f, 24.f}) {
     for (const char *s : samples) {

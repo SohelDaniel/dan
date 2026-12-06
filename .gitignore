@@ -52,3 +52,4 @@ chat/mcp/mcp.json
 /docs/plan-one-app.md
 /docs/plan-app-courses.md
 /.notes.git/
+tests/test_bidi

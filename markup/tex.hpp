@@ -29,6 +29,7 @@ struct TexGlyph {
 struct TexLayout {
   bool ok = false;
   std::string error;
+  std::string dropped;           // characters the typesetter has no outline for (Hebrew in \text{}): not in the formula
   float w = 0, h = 0, base = 0;  // units
   std::vector<TexGlyph> glyphs;
   std::vector<TexShape> shapes;

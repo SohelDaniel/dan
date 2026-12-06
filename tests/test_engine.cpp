@@ -1069,6 +1069,70 @@ TEST_CASE("a raised T is drawn, not a question mark: what the first font file la
   CHECK(rm::measureMetrics("xᵀKx", 64).x < rm::measureMetrics("x?Kx", 64).x + 12); // and it is a small letter
 }
 
+// ---- writing in another script (2026-12-06): a friend's lesson named things in Hebrew beside the English, and
+// every Hebrew letter stood on the stage as "?"
+TEST_CASE("Hebrew and Cyrillic letters are drawn, not question marks") {
+  initFonts();
+  for (int c : rm::codepoints("אבגדהוזחטיכךלמםנןסעפףצץקרשת")) CHECK_MESSAGE(rm::glyphKnown(c), "U+" << std::hex << c);
+  for (int c : rm::codepoints("АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя")) CHECK_MESSAGE(rm::glyphKnown(c), "U+" << std::hex << c);
+  // and a Hebrew word takes its own letters' room: a yod is narrow, a shin wide, a question mark neither
+  CHECK(rm::measureMetrics("ייייי", 64).x < rm::measureMetrics("ששששש", 64).x * 0.7f);
+}
+
+TEST_CASE("a bar or a tilde over a letter and the small j under one are drawn: x̄, x̃, aᵢⱼ stood in real lessons as x?, a??") {
+  initFonts();
+  for (int c : {0x302, 0x303, 0x304, 0x307, 0x2C7C}) CHECK_MESSAGE(rm::glyphKnown(c), "U+" << std::hex << c);
+  // a mark sits on its letter: the pair is as wide as the letter (a sixty-fourth of the size more)
+  for (const char *s : {"x̄", "x̃", "p̂"}) {
+    const std::string letter(s, 1);
+    CHECK(rm::measureMetrics(s, 64).x > rm::measureMetrics(letter, 64).x);
+    CHECK(rm::measureMetrics(s, 64).x < rm::measureMetrics(letter, 64).x + 4);
+  }
+  // and a small j is a small letter: no wider than the small i beside it would be twice
+  CHECK(rm::measureMetrics("aᵢⱼ", 64).x < rm::measureMetrics("aᵢᵢᵢ", 64).x);
+  CHECK(rm::takesNoRoom(0x304));
+  CHECK(rm::takesNoRoom(0x5B8));   // a Hebrew point
+  CHECK(rm::takesNoRoom(0x200F));  // the mark that says "right to left": said, not drawn
+  CHECK_FALSE(rm::takesNoRoom('x'));
+  CHECK_FALSE(rm::takesNoRoom(0x5D0));
+}
+
+TEST_CASE("a line is measured as it is written: putting it in the order it is seen takes the same room") {
+  initFonts();
+  for (const char *s : {"closed system (מערכת סגורה)", "לחץ 100 kPa", "מצב (state) חדש", "Q, heat (חום)"}) {
+    REQUIRE(rm::rightToLeft(s));
+    CHECK(rm::seen(std::string(s)) != s);
+    CHECK(rm::measureMetrics(rm::seen(std::string(s)), 20).x == doctest::Approx(rm::measureMetrics(s, 20).x).epsilon(0.001));
+  }
+}
+
+TEST_CASE("names in Hebrew are writing the stage has; a character it has no letter for is linted, wherever it is written") {
+  initFonts();
+  Engine heb(instant());
+  played(heb, "title \"What is a closed system (מערכת סגורה)?\"\nmark sys card text=\"mass stays, energy crosses\" label=\"closed system (מערכת סגורה)\"\n"
+              "mark a array items=[\"חום\",\"עבודה\"] label=\"what crosses\"\nSay: \"A closed system, מערכת סגורה, trades energy.\"\n");
+  CHECK_FALSE(hasLint(heb, "draw:"));
+  // the readback is the scene as it was written, not as it is seen (axiom 6)
+  CHECK(heb.readback().find("label=\"closed system (מערכת סגורה)\"") != std::string::npos);
+
+  Engine cjk(instant());
+  played(cjk, "title \"系统 is a system\"\nmark sys card text=\"closed\" label=\"closed (系统)\"\nmark a array items=[\"一\",\"b\"]\n"
+              "morph sys.label -> \"open (开)\"\nSay: \"A system, 系统, is what we look at.\"\n");
+  CHECK(hasLint(cjk, "draw: line 1: the title has \"系\" (U+7CFB), \"统\" (U+7EDF), which the stage cannot write"));
+  CHECK(hasLint(cjk, "draw: line 2: 'sys' label has \"系\" (U+7CFB), \"统\" (U+7EDF)"));
+  CHECK(hasLint(cjk, "draw: line 3: 'a' items has \"一\" (U+4E00)"));
+  CHECK(hasLint(cjk, "draw: line 4: 'sys' label has \"开\" (U+5F00)"));
+  CHECK(hasLint(cjk, "draw: line 5: the spoken line has \"系\" (U+7CFB), \"统\" (U+7EDF)"));
+}
+
+TEST_CASE("a formula has no Hebrew letters: what it leaves out is linted, and a formula without such letters is not") {
+  if (!tex::available()) return;
+  Engine e(instant());
+  played(e, "mark f tex tex=\"\\text{state (מצב)} = (P,\\ v)\"\nmark g tex tex=\"E = mc^2\"\n");
+  CHECK(hasLint(e, "tex: line 1: a formula has no letters for \"מצב\", so they are left out of it"));
+  CHECK_FALSE(hasLint(e, "tex: line 2"));
+}
+
 // ---- pointing inside a formula (2026-11-16): the voice names a term, the stage rings that term
 
 // the scene played with estimated voice until the sentence starting `said` is `into` seconds in and a ring is up

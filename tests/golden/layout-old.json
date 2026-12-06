@@ -161,6 +161,12 @@
   "final": 100,
   "maxOverlaps": 0
  },
+ "scripts/hebrew.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
  "scripts/hide.dan": {
   "mean": 100,
   "worst": 100,

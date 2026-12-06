@@ -6,6 +6,8 @@
 //         "glyphs": [{"k": "1D44E", "s": 0, "x": 12.5, "y": 650, "c": "red"}, ...],
 //         "shapes": [{"id": "9f..", "pts": [[x,y,x,y,...], ...]}]}
 //      or {"ok": false, "error": "Undefined control sequence \\fracc"}
+// A character MathJax's fonts have no outline for (a Hebrew letter in \text{}) cannot be given as a shape: the reply
+// names such characters in "dropped", and the formula is laid out without them.
 // Units are MathJax's: 1000 per em, y down, origin at the top-left of the formula box.
 // A glyph is shape `s` translated by (x, y); shapes are deduplicated so the engine can
 // rasterize each distinct outline once. `k` is the character code (MathJax's data-c), or
@@ -113,7 +115,7 @@ function convert(src, display) {
   const svg = adaptor.firstChild(node);
   const vb = (adaptor.getAttribute(svg, 'viewBox') || '0 0 0 0').split(/\s+/).map(Number);
   const [minX, minY, w, h] = vb;
-  const glyphs = [], shapes = [], shapeIx = new Map();
+  const glyphs = [], shapes = [], shapeIx = new Map(), dropped = [];
   const r1 = (v) => Math.round(v * 10) / 10;
 
   const addShape = (key, contours) => {
@@ -148,6 +150,10 @@ function convert(src, display) {
     if (kind === 'svg' && n !== svg) { // nested svg (mpadded and friends): x/y offset
       mm = mul(mm, [1, 0, 0, 1, Number(adaptor.getAttribute(n, 'x') || 0), Number(adaptor.getAttribute(n, 'y') || 0)]);
     }
+    if (kind === 'text') { // a character with no outline: MathJax leaves it to a browser's own fonts, and there is none here
+      dropped.push(adaptor.textContent(n));
+      return;
+    }
     if (kind === 'path') {
       const d = adaptor.getAttribute(n, 'd') || '';
       if (d) emit(adaptor.getAttribute(n, 'data-c') || 'path', d, flatten(d), mm, color);
@@ -171,7 +177,7 @@ function convert(src, display) {
     for (const c of adaptor.childNodes(n)) walk(c, mm, color);
   };
   walk(svg, ID, null);
-  return { ok: true, w: r1(w), h: r1(h), base: r1(-minY), glyphs, shapes };
+  return { ok: true, w: r1(w), h: r1(h), base: r1(-minY), glyphs, shapes, ...(dropped.length ? { dropped: dropped.join('') } : {}) };
 }
 
 process.stdout.on('error', () => process.exit(0)); // the engine went away: just stop

@@ -1,0 +1,12 @@
+# Names in another script beside the English ones: a learner who studies in Hebrew is given both.
+# The line is written as it is read; the stage turns a right-to-left word round where it stands,
+# brackets and numbers included.
+title "What can cross the edge of a closed system (מערכת סגורה)?"
+scene "closed system"
+mark sys card text="its mass stays inside" label="closed system (מערכת סגורה)"
+mark heat card text="crosses when the two sides differ in temperature" label="Q, heat (חום)"
+mark work card text="crosses when the edge moves" label="W, work (עבודה)"
+Say: "A closed system, מערכת סגורה, keeps its mass and trades only energy."
+mark crosses array items=["חום","עבודה"] label="what crosses (מה עובר)"
+mark p label label="לחץ 100 kPa"
+Say: "What crosses its edge is [heat]heat and [work]work, and nothing else."

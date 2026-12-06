@@ -122,6 +122,21 @@ bool Engine::appendText(const std::string &text) {
   return ok;
 }
 
+// The characters of a piece of writing that no font of the stage's has, each once: the stage would write "?" for
+// them. Empty while no font is read (an engine made for a test that draws nothing).
+static std::string unwritable(const std::string &s) {
+  std::string out;
+  if (!rm::glyphKnown('a')) return out;
+  std::set<int> told;
+  for (int c : rm::codepoints(s)) {
+    if (c <= ' ' || rm::glyphKnown(c) || !told.insert(c).second) continue;
+    char code[16];
+    std::snprintf(code, sizeof code, "U+%04X", c);
+    out += (out.empty() ? "\"" : ", \"") + rm::utf8({c}) + "\" (" + code + ")";
+  }
+  return out;
+}
+
 // does this sentence say |name|?
 static bool saysHook(const Line &say, const std::string &name) {
   if (say.verb != Verb::SAY) return false;
@@ -235,6 +250,24 @@ void Engine::analyze(bool fresh) {
         (isWorldKind(ln.kind) || isFieldKind(ln.kind) || isCurveKind(ln.kind) || ln.kind == "region" || ln.kind == "line" || ln.kind == "arrow"))
       undrawable.push_back("draw: line " + std::to_string(ln.lineNo) + ": " + ln.kind + " '" + ln.id + "' can't be drawn on schema " + schemaNow +
                            " (only on axes, plane or space), so it would be in the scene but not on stage");
+    // writing with a character the stage has no letter for would stand there as "?": ink that says nothing (axiom 3)
+    {
+      auto written = [&](const std::string &what, const std::string &s) {
+        if (std::string lacks = unwritable(s); !lacks.empty())
+          undrawable.push_back("draw: line " + std::to_string(ln.lineNo) + ": " + what + " has " + lacks +
+                               ", which the stage cannot write (it writes Latin, Greek, Cyrillic and Hebrew letters and the signs of mathematics)");
+      };
+      auto value = [&](const std::string &what, const Value &v) {
+        if (v.type == Value::STR) written(what, v.str);
+        if (v.type == Value::LIST) for (auto &item : v.list) written(what, item);
+      };
+      const bool marks = ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::GROUP;
+      if (marks && ln.kind != "code") // code is set in a face of its own
+        for (auto &p : ln.props) if (p.key != "tex") value("'" + ln.id + "' " + p.key, p.val);
+      if (ln.verb == Verb::MORPH && ln.prop != "tex") value("'" + ln.id + "' " + ln.prop, ln.to);
+      if (ln.verb == Verb::TITLE) written("the title", ln.id);
+      if (ln.verb == Verb::SAY) for (auto &w : ln.words) written("the spoken line", w.text);
+    }
     switch (ln.verb) {
     case Verb::MARK:
       defined.insert(ln.id);
@@ -383,6 +416,8 @@ void Engine::analyze(bool fresh) {
     TexPtr L = tex::typeset(src);
     std::string where = "tex: line " + std::to_string(ln.lineNo) + ": ";
     if (!L->ok) warn(where + L->error);
+    else if (!L->dropped.empty())
+      warn(where + "a formula has no letters for \"" + L->dropped + "\", so they are left out of it: write a name in another script as a label");
   });
   // \textcolor{name}: a thing, a part an annotation points at, or a colour. Read from the source, so it
   // is re-derived as the script streams (the annotation naming a part may come after its formula)
