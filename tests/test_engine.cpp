@@ -1959,3 +1959,144 @@ TEST_CASE("a theme sets every colour of the stage, and a thing's colour follows 
   CHECK(is(rm::col::band, 15, 18, 26));
   CHECK(is(e.colorFor("a"), 167, 176, 252));
 }
+
+// ---- the learner's hand on the picture (2026-12-06): a hover names a thing, a click asks about it (touch.cpp)
+
+// the hand held at a place in the frame for some seconds, the lesson playing on (or standing, when it is paused)
+static void hand(Engine &e, Vector2 p, float seconds, bool down = false) {
+  for (int i = 0; i < (int)std::lround(seconds * 60); i++) { e.touch(p, down, 1.f / 60); e.update(1.f / 60); }
+}
+static Vector2 spotOf(Engine &e, const std::string &ref) {
+  Vector2 p{0, 0};
+  REQUIRE(e.touchSpot(ref, p));
+  return p;
+}
+static void click(Engine &e, Vector2 p) {
+  hand(e, p, 0.1f, true);
+  hand(e, p, 0.05f);
+}
+static Engine &atHand(Engine &e, const std::string &text) { // a stage with someone at it, its things arrived
+  initFonts();
+  e.touchable(true);
+  REQUIRE(e.loadText(text));
+  run(e, 2);
+  hand(e, {3, 3}, 0.1f); // the pointer is seen once, in a corner
+  return e;
+}
+
+TEST_CASE("the pointer resting on a thing names it in the stage's own words; a pass over it names nothing") {
+  Engine e(live());
+  atHand(e, "schema plane x=[-4,4] y=[-3,3]\nmark u vector x=3 y=1 label=\"u\"\nmark w vector x=-2 y=2\n");
+  Vector2 onU = spotOf(e, "u"), nowhere{640, 640};
+  hand(e, onU, 0.1f);
+  CHECK(e.touching().empty()); // a pass over it: nothing yet
+  hand(e, onU, 0.5f);
+  CHECK(e.touching() == "u");
+  CHECK(e.touchName("u") == "u");
+  CHECK(e.touchWhat("u") == "a vector");
+  CHECK(e.touchName("w") == "W"); // no label: the name the stage draws on it
+  hand(e, nowhere, 0.5f);
+  CHECK(e.touching().empty()); // off it: the tag goes
+  CHECK(e.pinned().empty());   // and a hover pins nothing
+}
+
+TEST_CASE("of the things under the pointer the most particular is named: a dot on its curve, a cell of its array, a link over the box it crosses") {
+  Engine e(live());
+  atHand(e, "schema plane x=[-1,3] y=[-1,5]\nmark f path fn={x^2} label=\"f\"\nmark p dot x=1 y=1 label=\"P\"\n");
+  Rectangle pBox;
+  REQUIRE(e.refBox("p", pBox));
+  Vector2 onP = spotOf(e, "p");
+  CHECK(e.thingAt({pBox.x + pBox.width / 2, pBox.y + pBox.height / 2}, 12) == "p"); // not the curve it rides
+  hand(e, onP, 0.5f);
+  CHECK(e.touching() == "p");
+  CHECK(e.touchWhat("p") == "a point");
+  CHECK(e.touchWhat("f") == "a curve");
+
+  Engine a(live());
+  atHand(a, "mark nums array items=[4,8,15,16] label=\"numbers\"\nmark x box label=\"left\"\nmark y box label=\"right\"\nlink xy x -> y\n");
+  hand(a, spotOf(a, "nums[2]"), 0.5f);
+  CHECK(a.touching() == "nums[2]");
+  CHECK(a.touchName("nums[2]") == "numbers");
+  CHECK(a.touchWhat("nums[2]") == "cell 3");
+  hand(a, spotOf(a, "xy"), 0.5f);
+  CHECK(a.touching() == "xy");
+  CHECK(a.touchWhat("xy") == "an arrow from left to right");
+}
+
+TEST_CASE("a hover finds what the script ties to a thing, both ways, and nothing else") {
+  Engine e(live());
+  atHand(e, "mark a box label=\"alpha\"\nmark b box label=\"beta\"\nmark c box label=\"gamma\"\nlink ab a -> b\nmark note brace of=a label=\"the first\"\n");
+  auto has = [](const std::vector<std::string> &v, const std::string &s) { return std::find(v.begin(), v.end(), s) != v.end(); };
+  auto ofA = e.relatedTo("a");
+  CHECK(has(ofA, "ab"));   // the link at it
+  CHECK(has(ofA, "b"));    // and the thing at the link's other end
+  CHECK(has(ofA, "note")); // what is written of it
+  CHECK(!has(ofA, "c"));
+  CHECK(e.relatedTo("c").empty());
+  auto ofLink = e.relatedTo("ab");
+  CHECK(has(ofLink, "a"));
+  CHECK(has(ofLink, "b"));
+}
+
+TEST_CASE("a click asks about a thing only where a lesson is: it pins it, the voice ends its phrase, and a click on nothing lets go") {
+  Engine e(live());
+  atHand(e, "mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
+            "Say: \"Here we have two boxes standing side by side, and after that comma the sentence goes on for a good long while yet about nothing much.\"\n");
+  Vector2 onA = spotOf(e, "a"), nowhere{640, 640};
+  hand(e, onA, 0.4f);
+  click(e, onA);
+  CHECK(e.pinned().empty()); // no lesson to ask in (a stage played by hand): a click asks nothing
+  CHECK(!e.paused());
+
+  REQUIRE(e.touchLine("#!touch on"));
+  REQUIRE(until(e, "Here we have", 0.5f));
+  click(e, onA);
+  CHECK(e.pinned() == "a");
+  CHECK(!e.paused()); // mid-phrase: the voice is not cut off
+  float clickedAt = e.sayingFor();
+  for (int i = 0; i < 60 * 8 && !e.paused(); i++) hand(e, onA, 1.f / 60);
+  REQUIRE(e.paused());
+  CHECK(e.sayingFor() > clickedAt + 0.3f); // it went on to the comma
+  CHECK(e.sayingFor() < clickedAt + 2.6f); // and not past it
+  CHECK(e.sayingNow().find("Here we have") != std::string::npos);
+  CHECK(e.touching() == "a"); // the tag stays on what is pinned, wherever the pointer goes
+  hand(e, nowhere, 0.5f);
+  CHECK(e.touching() == "a");
+
+  click(e, nowhere); // let go: on with the lesson
+  CHECK(e.pinned().empty());
+  CHECK(!e.paused());
+
+  click(e, onA); // pinned again, then the player's Play: the hand has let go
+  hand(e, onA, 3);
+  REQUIRE(e.paused());
+  REQUIRE(e.playerLine("#!play"));
+  CHECK(e.pinned().empty());
+  CHECK(!e.paused());
+}
+
+TEST_CASE("the hand is not ink: nothing for the checker or the readback, none on an instant engine, gone with the stage") {
+  Engine e(live());
+  atHand(e, "mark a box label=\"alpha\"\nmark b box label=\"beta\"\n");
+  size_t ink = e.picture().ink.size();
+  std::string before = e.readback(false);
+  REQUIRE(e.touchLine("#!touch on"));
+  Vector2 onA = spotOf(e, "a");
+  hand(e, onA, 0.5f);
+  click(e, onA);
+  hand(e, onA, 0.5f);
+  REQUIRE(e.pinned() == "a");
+  CHECK(e.picture().ink.size() == ink);
+  CHECK(e.readback(false) == before);
+  REQUIRE(e.loadText("mark z box label=\"zeta\"\n")); // another scene: what was pinned is gone
+  CHECK(e.pinned().empty());
+  CHECK(e.touching().empty());
+
+  Engine still(instant());
+  still.touchable(true);
+  played(still, "mark a box label=\"alpha\"\n");
+  Vector2 p{0, 0};
+  REQUIRE(still.touchSpot("a", p));
+  for (int i = 0; i < 60; i++) still.touch(i ? p : Vector2{3, 3}, false, 1.f / 60);
+  CHECK(still.touching().empty());
+}

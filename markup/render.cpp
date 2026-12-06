@@ -984,11 +984,13 @@ void Engine::draw() {
   drawPulses();
   drawFlights();
   drawFinger();
+  drawTouch();
   drawInfo();
   rlPopMatrix();
   drawCaptionBand(); // over anything a zoomed stage drew past the frame's bottom edge
   drawSubtitle();
   drawControls();
+  drawTouchTag();
   drawHud();
 }
 

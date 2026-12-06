@@ -90,6 +90,30 @@ std::string Engine::pointRef(const std::string &ref) {
   return refBox(ref, is) && refBox(letter, name) && is.width < 3 * name.width && is.height < 1.8f * name.height ? letter : ref;
 }
 
+// A thing that is a stroke, as it is drawn now: a line, an arrow or a curve by its own line, a drawn shape by its
+// outline (a loop). False for anything that is its box. The pointer keeps to it, and a hover finds the thing by it.
+bool Engine::strokeOf(Mark &m, std::vector<Vector2> &path, bool &loop) {
+  path.clear();
+  loop = false;
+  if (!m.positioned) return false;
+  std::string k = effectiveKind(m), schema = schemaOf(m);
+  DataScope scope(*this, dataViewOf(m));
+  Vector2 a, b;
+  bool slope;
+  if (isSpace(schema) && (k == "vector" || k == "line" || k == "arrow" || k == "path")) path = spaceStroke(m);
+  else if (isAxes(schema) && isCurveKind(k)) path = curvePoints(m);
+  else if (isAxes(schema) && (k == "line" || k == "arrow") && lineEnds(m, a, b, slope)) path = {a, b};
+  else if (isAxes(schema) && k == "vector" && vectorEnds(m, a, b)) path = {a, b};
+  else if (isAxes(schema) && (k == "polygon" || k == "circle" || k == "rect")) {
+    path = shapeOutline(m);
+    loop = path.size() >= 3;
+  }
+  if (path.size() >= 2 && lengthOf(path) > 24) return true;
+  path.clear();
+  loop = false;
+  return false;
+}
+
 // The way the pointer keeps to on a thing, as the thing is drawn now. A stroke (a link, a curve, a line, an arrow)
 // is its own line and a drawn shape its own outline; anything else goes by its box. A box round a slanted arrow
 // covered whatever stood beside it.
@@ -109,22 +133,7 @@ bool Engine::fingerPath(const std::string &ref, std::vector<Vector2> &path, bool
   if (!m || !m->positioned) return false;
   std::string k = effectiveKind(*m), schema = schemaOf(*m);
   bool whole = ref.find('[') == std::string::npos;
-  if (whole) {
-    DataScope scope(*this, dataViewOf(*m));
-    Vector2 a, b;
-    bool slope;
-    if (isSpace(schema) && (k == "vector" || k == "line" || k == "arrow" || k == "path")) path = spaceStroke(*m);
-    else if (isAxes(schema) && isCurveKind(k)) path = curvePoints(*m);
-    else if (isAxes(schema) && (k == "line" || k == "arrow") && lineEnds(*m, a, b, slope)) path = {a, b};
-    else if (isAxes(schema) && k == "vector" && vectorEnds(*m, a, b)) path = {a, b};
-    else if (isAxes(schema) && (k == "polygon" || k == "circle" || k == "rect")) {
-      path = shapeOutline(*m);
-      loop = path.size() >= 3;
-    }
-    if (path.size() >= 2 && lengthOf(path) > 24) return true;
-    path.clear();
-    loop = false;
-  }
+  if (whole && strokeOf(*m, path, loop)) return true;
   Rectangle box;
   int rows = 1;
   if (const Value *items = findProp(m->props, "items"); whole && k == "array" && items && items->type == Value::LIST && !items->list.empty()) {

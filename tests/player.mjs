@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { sayCount, partName, partTools, partAnswers, lessonParts, lessonTitle, placeOf, lineOn, press, spokenText } from '../chat/player.mjs';
+import { sayCount, partName, partTools, partAnswers, lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace } from '../chat/player.mjs';
 import { SPEEDS } from '../chat/settings.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -107,6 +107,32 @@ check('a press that is none is nothing', same(press('rewind', at(3, 1)), {}));
     /'--stdin', \.\.\.stageArgs\(\), \.\.\.\(speed !== 1/.test(server) && !/const (voiceArgs|stageArgs)[^\n]*speed/.test(server));
   check('the keys are a video player\'s: Shift+. faster, Shift+, slower', /k === '>' \|\| k === '<'/.test(page));
   check('Settings no longer has a speed', !page.includes('id="speed"') && !/api\/voice', \{ speed/.test(page));
+}
+
+// ---- a thing clicked on the stage (2026-12-06): where it was introduced, and the page and the server have the click
+{
+  const one = 'title "q"\nmark a box label="A"\nSay: "one"\nmark b box\nSay: "two |x|cue"\n@x mark c dot game\nwith mark d dot game\nSay: "three"\nlink ab a -> b\n';
+  const is = (got, turn, say) => !!got && got.turn === turn && got.say === say;
+  check('a thing made before a sentence came with that sentence', is(bornPlace([one], 'a'), 1, 0) && is(bornPlace([one], 'b'), 1, 1));
+  check('one made on a cue came with the sentence that says the cue, and a `with` line goes with its line', is(bornPlace([one], 'c'), 1, 1) && is(bornPlace([one], 'd'), 1, 1));
+  check('one made after the last sentence belongs to that sentence', is(bornPlace([one], 'ab'), 1, 2));
+  check('a cell or a part is its thing\'s, a kind is its first thing\'s', is(bornPlace([one], 'a[2]'), 1, 0) && is(bornPlace([one], 'game'), 1, 1));
+  check('it is found in the part that made it, and a later `mark` of it is not its birth', is(bornPlace(['mark q box\nSay: "zero"\n', one + 'mark q box label="again"\n'], 'q'), 1, 0) && is(bornPlace(['mark q box\n', one], 'b'), 2, 1));
+  check('a thing no part makes has no such sentence', bornPlace([one], 'zz') === null && bornPlace([one], '') === null && bornPlace(['mark a box\n'], 'a') === null);
+  check('an id is taken as it is written, never as a pattern', bornPlace([one], 'a.') === null && bornPlace(['mark a.b box\nSay: "x"\n'], 'a.b')?.say === 0);
+
+  const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8'), server = fs.readFileSync(path.join(root, 'chat', 'server.mjs'), 'utf8');
+  const engine = fs.readFileSync(path.join(root, 'markup', 'touch.cpp'), 'utf8') + fs.readFileSync(path.join(root, 'main.cpp'), 'utf8');
+  check('the stage says which thing was clicked, and the server keeps it with the sentence that introduced it',
+    engine.includes('emit("touch {\\"ref\\":"') && server.includes("kind === 'touch'") && server.includes('bornPlace(partTexts(), thing.ref)') && server.includes("broadcast({ t: 'touch', thing: touched })"));
+  check('the page shows it in the question box, and lets go of it with its button or Escape',
+    page.includes('id="about"') && page.includes("e.t === 'touch'") && page.includes("post('/api/touch', { do: 'clear' })") && /e\.key === 'Escape' && info\.touch/.test(page));
+  check('"Where did this come from?" plays the sentence that brought it, only when that is known',
+    page.includes('id="origin"') && page.includes("$('#origin').hidden = !thing?.born") && page.includes("post('/api/touch', { do: 'origin' })") && /b\.do === 'origin' && touched\?\.born/.test(server));
+  check('the server has the route, tells the stage to let go, and a page that loads is told what is held',
+    server.includes("url.pathname === '/api/touch'") && server.includes("stageSend('#!touch clear')") && server.includes('touch: touched,'));
+  check('a click asks only where a lesson is: the stage is told with each load, and an opening turns it off',
+    /else spawnStage\(\);\n  stageSend\('#!touch on'\);/.test(server) && /lastOpening = o\.name; stageSend\('#!touch off'\);/.test(server) && engine.includes('eng.touchLine(l)'));
 }
 
 process.exit(failed ? 1 : 0);

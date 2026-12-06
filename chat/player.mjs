@@ -40,6 +40,26 @@ export function partAnswers(text) {
 // word) are the stage's business
 export const spokenText = (line) => line.trim().replace(/^say[: ]\s*/i, '').replace(/^"|"$/g, '').replace(/\|[^|\s]*\|/g, '')
   .replace(/\[(?:[^\[\]\s]|\[[^\[\]\s]*\])*\](?=[\w{(])/g, '');
+// Where a thing was introduced: the part and the spoken line that brought it onto the stage. A line with no cue
+// belongs to the sentence after it (the thing arrives as that sentence starts, or on its word); a cued line
+// (`@word mark …`) to the sentence before it, whose word it waits for; a `with` line goes with the line it
+// follows. `ref` is a thing as the stage names it: an id (a cell "a[2]" and a part "f[win]" by their thing), or
+// the kind several things share. null when no part makes it (a python block did, or it is not the lesson's).
+export function bornPlace(turns, ref) {
+  const id = String(ref).replace(/\[.*$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!id) return null;
+  const made = new RegExp(`^\\s*(?:@\\S+\\s+)?(?:with\\s+)?(?:(?:mark|link|group)\\s+${id}|mark\\s+\\S+\\s+\\S+\\s+${id})(?=\\s|$)`, 'i');
+  for (let t = 0; t < turns.length; t++) {
+    const says = sayCount(turns[t]);
+    let say = -1, cued = false;
+    for (const l of turns[t].split('\n')) {
+      if (/^\s*say[: ]/i.test(l)) { say++; cued = false; continue; }
+      if (!/^\s*with\s/i.test(l)) cued = /^\s*@\S/.test(l);
+      if (made.test(l)) return says ? { turn: t + 1, say: Math.min(says - 1, Math.max(0, cued ? say : say + 1)) } : null;
+    }
+  }
+  return null;
+}
 // every part made so far, from each answer's scene: turn counts from 1. lines: what each spoken line says
 export const lessonParts = (turns) => turns.map((t, i) => ({ turn: i + 1, name: partName(t), says: sayCount(t),
   lines: t.split('\n').filter((l) => /^\s*say[: ]/i.test(l)).map(spokenText), tools: partTools(t), answers: partAnswers(t) }));

@@ -26,15 +26,27 @@ export function cutAt({ parts, here, state }) {
   return { turn: p.turn, say: ended ? p.says - 1 : Math.min(Math.max(0, here.say), p.says - 1), ended };
 }
 
+// A thing the learner clicked on the stage, as the tutor is told of it: its id in the markup, and what the stage
+// calls it. { ref: 'u', name: 'u', what: 'a vector' } -> `u` (shown as "u", a vector)
+export const thingText = ({ ref, name = '', what = '' }) => `\`${ref}\`` + (name || what ? ` (${[name && `shown as "${name}"`, what].filter(Boolean).join(', ')})` : '');
+
+// ...and as the learner is told of it (the question box, the transcript): its name on the stage, with which cell;
+// a thing with no name by what it is ("this formula")
+export const aboutOf = ({ name = '', what = '' }) => !name ? what.replace(/^an? /, 'this ') : name + (/^(cell|row) /.test(what) ? ', ' + what : '');
+
 // What the fork is asked. line: the sentence the lesson was cut at; before: the one before it; tried: what earlier
-// side explanations of this same sentence said.
-export function askText({ line, before = '', ended = false, question = '', tried = [], stage }) {
+// side explanations of this same sentence said; thing: what the learner clicked on the stage to ask about.
+export function askText({ line, before = '', ended = false, question = '', tried = [], thing = null, stage }) {
+  const how = thing ? 'clicked a thing on the stage to ask about it' : 'pressed "Explain again"';
   const moment = ended
-    ? `The learner heard this part to its end and pressed "Explain again". Its last sentence was: "${line}"`
-    : `The learner stopped the lesson at this sentence and pressed "Explain again": "${line}"`;
-  const about = question ? `They ask: "${question}"`
-    : ended ? 'They did not say what was unclear: take it that the one hard step of this part did not land.'
-      : 'They did not say what was unclear: take it that the step this sentence makes did not land.';
+    ? `The learner heard this part to its end and ${how}. Its last sentence was: "${line}"`
+    : `The learner stopped the lesson at this sentence and ${how}: "${line}"`;
+  const about = thing
+    ? `The thing is ${thingText(thing)}. ` + (question ? `They ask about it: "${question}"`
+      : 'They did not say what was unclear about it: say what it is and what it is doing in this step.')
+    : question ? `They ask: "${question}"`
+      : ended ? 'They did not say what was unclear: take it that the one hard step of this part did not land.'
+        : 'They did not say what was unclear: take it that the step this sentence makes did not land.';
   return `<again>
 ${moment}
 ${!ended && before ? `The sentence before it was: "${before}"\n` : ''}${about}
@@ -44,7 +56,7 @@ ${tried.length ? `You have already explained it another way, and that was not en
 ${stage.trim()}
 </stage_now>
 
-Explain that one step another way. When you are done the lesson goes back to that sentence by itself. Reply in the usual format, a plan block and then one scene block; no memory, map or course block.
+${thing ? `Answer about that thing, on this picture, and point at it as you speak (\`[${thing.ref}]\` in a Say).` : 'Explain that one step another way.'} When you are done the lesson goes back to that sentence by itself. Reply in the usual format, a plan block and then one scene block; no memory, map or course block.
 - Another way, never the same words said slower: a smaller case with real numbers, the same thing from another side of this picture, or the tempting wrong idea shown going wrong.
 - The scene continues from this stage: use its things by their ids; no \`scene\` and no \`title\` line, nothing drawn again.
 - Its first line is \`part "…"\`: three or four words that name this way of seeing it.

@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
   const bool testRun = app && std::getenv("TUTOR_APP_SHOT");
   int appW = 1490, appH = 922; // room for the stage at full size beside a sidebar; the page lays it out
   if (const char *e = std::getenv("TUTOR_APP_SIZE"); testRun && e) std::sscanf(e, "%dx%d", &appW, &appH);
-  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (testRun ? FLAG_WINDOW_HIDDEN : 0) |
+  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (testRun || std::getenv("TUTOR_TOUCH") ? FLAG_WINDOW_HIDDEN : 0) |
                  (live || !record.empty() ? 0 : FLAG_VSYNC_HINT) | (app ? FLAG_WINDOW_RESIZABLE : 0));
   if (live) keepAwake();
   SetTraceLogLevel(LOG_WARNING);
@@ -479,6 +479,20 @@ int main(int argc, char **argv) {
     look.quit = true;
     if (const char *js = std::getenv("TUTOR_APP_JS")) look.js = js;
   }
+  // TUTOR_TOUCH=x,y,seconds[,click]: a test's hand on the picture (nobody can hover in a hidden window), at a
+  // place in the frame from that moment on, with a click 0.9 s later
+  // (TUTOR_TOUCH=@id,seconds[,click]: on the thing of that name, wherever it stands)
+  struct { bool on = false, click = false; Vector2 at{0, 0}; double from = 0; std::string ref; } fakeHand;
+  if (const char *e = std::getenv("TUTOR_TOUCH")) {
+    float x = 0, y = 0, from = 0;
+    char ref[128] = "";
+    if (std::sscanf(e, "@%127[^,],%f", ref, &from) == 2) fakeHand.ref = ref;
+    fakeHand.on = !fakeHand.ref.empty() || std::sscanf(e, "%f,%f,%f", &x, &y, &from) == 3;
+    fakeHand.at = {x, y};
+    fakeHand.from = from;
+    fakeHand.click = std::strstr(e, ",click") != nullptr;
+  }
+  eng.touchable(record.empty()); // someone is at this window (a recording has no one)
   if (const char *e = std::getenv("TUTOR_SHOT"); e && std::strchr(e, ':')) {
     shotFile.assign(e, std::strchr(e, ':'));
     shotAt = (float)std::atof(std::strchr(e, ':') + 1);
@@ -554,6 +568,7 @@ int main(int argc, char **argv) {
         } else if (l == "#!interrupt") {
           eng.interrupt();
         } else if (eng.playerLine(l)) { // play, pause, a sentence back or on, a sentence gone to: the player's bar
+        } else if (eng.touchLine(l)) {  // "#!touch on|off|clear|drop": whether a click on a thing asks about it, and letting go
         } else if (l.rfind("#!capture ", 0) == 0) {
           captureDir = l.substr(10);
         } else if (l.rfind("#!state ", 0) == 0) { // "#!state thinking <question>" | listening | idle
@@ -610,7 +625,17 @@ int main(int argc, char **argv) {
       }
     }
 
-    eng.pointer(rm::inFrame(GetMousePosition()), IsMouseButtonDown(MOUSE_BUTTON_LEFT));
+    { // the learner's hand: a slider dragged, a thing named under the pointer, a click that asks about it
+      Vector2 hand = rm::inFrame(GetMousePosition());
+      bool handDown = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+      if (fakeHand.on) { // a test's hand: at a place in the frame from a moment on, and a click there
+        double t = GetTime();
+        if (!fakeHand.ref.empty()) eng.touchSpot(fakeHand.ref, fakeHand.at);
+        hand = t >= fakeHand.from ? fakeHand.at : Vector2{2, 2};
+        handDown = fakeHand.click && t >= fakeHand.from + 0.9 && t < fakeHand.from + 1.0;
+      }
+      eng.touch(hand, handDown, GetFrameTime());
+    }
     if (!typing && IsKeyPressed(KEY_SPACE)) {
       if (eng.waiting()) eng.resume();
       else eng.togglePause();

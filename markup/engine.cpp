@@ -490,6 +490,8 @@ void Engine::reset() {
   say_ = SayRun{};
   focus_.clear();
   finger_ = Finger{};
+  if (!touch_.pin.empty()) emit("touch {}"); // what was pinned is gone with the stage: the hand lets go
+  { Touch t; t.on = touch_.on; t.askable = touch_.askable; t.seen = touch_.seen; t.moved = touch_.moved; t.at = touch_.at; touch_ = t; }
   pointNear_.clear();
   fresh_.clear();
   schema_ = "auto";
@@ -549,7 +551,7 @@ void Engine::reset() {
     it = (it->rfind("identity", 0) == 0 || it->rfind("zero", 0) == 0) ? lint_.erase(it) : std::next(it);
 }
 
-static std::string jsonStr(const std::string &s) {
+std::string jsonStr(const std::string &s) {
   std::string o = "\"";
   for (unsigned char c : s) {
     if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
@@ -1965,6 +1967,7 @@ void Engine::seekSay(int n) {
 }
 
 bool Engine::playerLine(const std::string &l) {
+  if (l == "#!play" || l == "#!back" || l == "#!forward" || l.rfind("#!say ", 0) == 0) unpin(false); // on with the lesson: the hand has let go
   if (l == "#!pause") { if (!paused_) togglePause(); }
   else if (l == "#!play") { if (waitingPause_) resume(); else if (paused_) togglePause(); }
   else if (l == "#!back") backSentence();

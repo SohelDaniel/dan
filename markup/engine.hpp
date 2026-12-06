@@ -92,6 +92,8 @@ struct Obj {
   std::map<std::string, std::pair<Value, float>> fnBlend; // a function morphing: the one it leaves, and how far
 };
 
+std::string jsonStr(const std::string &s);   // a string as JSON writes it, quotes and all (events: engine.cpp)
+
 // a number or a symbol standing in a formula, as a pointer names it ("#12", "~x1"), with its glyphs (annotate.cpp)
 struct TexToken { std::string key; std::vector<int> glyphs; };
 std::vector<TexToken> texTokens(const TexLayout &L);
@@ -204,6 +206,32 @@ struct Finger {
   int ledSay = -1;          // the word it last set off early for
   size_t ledWord = 0;
   std::deque<std::pair<Vector2, float>> tail; // where it has just been, and when
+};
+
+// The learner's hand on the picture (touch.cpp). A pointer resting on a thing names it; a click pins it, so that
+// the next question is about it. Like the pointer it is the stage's own and not ink: nothing for the checker,
+// nothing in the readback, none on an instant engine, none in a frame that is saved.
+struct Touch {
+  bool on = false;          // someone is at this stage (a live window)
+  bool askable = false;     // a click asks about the thing ("#!touch on": a lesson is on the stage)
+  bool seen = false, moved = false; // the pointer has moved since the window opened (a still one names nothing)
+  Vector2 at{0, 0};         // the pointer, in the frame
+  std::string over;         // what it is over ("": nothing)
+  float dwell = 0;          // ...and for how long
+  std::string shown;        // what the tag names (kept while it fades out)
+  float show = 0;           // 0 away .. 1 there
+  Vector2 anchor{0, 0};     // where on the thing the tag hangs (the stage's coordinates)
+  std::string pin;          // what a click pinned ("": nothing)
+  float gone = 0;           // seconds the pinned thing has had no place
+  bool down = false;        // the button, a frame ago
+  Vector2 downAt{0, 0};     // where it went down, on what, and for how long
+  std::string downOn;
+  float downFor = 0;
+  bool dragged = false, downInside = false;
+  bool pausedIt = false;    // the click paused the lesson, so letting go plays it again
+  bool pauseDue = false;    // ...or will, when the phrase being said ends
+  int pauseUid = 0;
+  float pauseAt = 0;
 };
 
 struct SayRun {
@@ -364,6 +392,17 @@ public:
 
   // the learner's hand: the mouse at screen size, each frame (drags a slider of a `set=learner` param)
   void pointer(Vector2 p, bool down);
+  // ...and on the picture itself (touch.cpp): a hover names a thing, a click asks about it
+  void touch(Vector2 p, bool down, float dt); // each frame, with real seconds: it goes on while the lesson is paused
+  void touchable(bool on) { touch_.on = on; } // someone is at this stage
+  bool touchLine(const std::string &l);      // "#!touch on|off|clear|drop": true when it was one
+  std::string thingAt(Vector2 p, float reach); // the thing at a place on the stage ("a", "a[2]", "f[part]", a link, a group), "" if none
+  bool touchSpot(const std::string &ref, Vector2 &p); // a place in the frame that is on a thing (tests put the hand there)
+  std::string touching() const { return touch_.show > 0.5f ? touch_.shown : ""; } // what the tag names
+  std::string pinned() const { return touch_.pin; }
+  std::vector<std::string> relatedTo(const std::string &ref); // what the script ties to a thing: of= at= on= in= over=, a link's ends, a formula's part
+  std::string touchName(const std::string &ref); // the name it has on the stage ("": none is drawn)
+  std::string touchWhat(const std::string &ref); // what it is, in a word or two
 
   // EvalCtx
   bool var(const std::string &name, double &out) override;
@@ -537,6 +576,13 @@ private:
   std::string cellsChanged(const std::string &id, const std::vector<std::string> &items, const std::vector<std::string> &colors);
   bool quietPoint_ = false;                 // the pointing being run is one said in passing
   void tickFinger(float dt);
+  bool strokeOf(Mark &m, std::vector<Vector2> &path, bool &loop); // a line, arrow, curve or drawn shape as its own stroke
+  Touch touch_;
+  bool touchOutline(const std::string &ref, std::vector<Vector2> &path, bool &loop, Rectangle &box); // its stroke, or its box
+  void pinThing(const std::string &ref);
+  void unpin(bool play);
+  void drawTouch();                         // the outline of what is named, and of what the script ties to it (in the stage)
+  void drawTouchTag();                      // the tag (over the stage, at the frame's own size)
   Vector2 blockSize(const Mark &m);
   Rectangle cellRect(const Mark &m, int k); // array cell k on screen
   bool anchorBox(const std::string &ref, Rectangle &out); // "id" or "id[k]" -> its box on screen

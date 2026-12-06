@@ -167,6 +167,13 @@
   .composer:focus-within { border-color: var(--muted); }
   #in { flex: 1; min-width: 0; resize: none; max-height: 140px; background: none; border: 0; outline: none; padding: 5px 6px; font-size: 14px; line-height: 1.45; }
   #in::placeholder { color: var(--muted); }
+  /* a thing clicked on the stage: the question is about it until it is asked or let go */
+  #about { display: inline-flex; align-items: center; gap: 2px; align-self: center; flex: 0 1 auto; min-width: 0; max-width: 45%; height: 26px; padding: 0 3px 0 10px; border-radius: 13px; border: 1px solid var(--accent); color: var(--fg); font-size: 12.5px; white-space: nowrap; }
+  #about[hidden] { display: none; }
+  #aboutName { overflow: hidden; text-overflow: ellipsis; }
+  #aboutX { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; border-radius: 50%; color: var(--soft); } #aboutX:hover { color: var(--fg); }
+  #aboutX svg { width: 13px; height: 13px; }
+  #origin { height: 28px; padding: 0 12px; flex: none; }
   .pick { position: relative; cursor: pointer; }
   .pick select { position: absolute; inset: 0; opacity: 0; cursor: pointer; } /* the system's own menu, opened by the icon */
   .send { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--line); color: var(--soft); flex: none; }
@@ -346,7 +353,8 @@
   </div>
   <div id="webLog"></div>
   <form id="f">
-    <div id="turnRow"><div class="hint" id="hint"></div><div id="answers"></div><div class="grow"></div>
+    <div id="turnRow"><div class="hint" id="hint"></div><div id="answers"></div>
+      <button type="button" id="origin" class="btn" hidden title="Play the sentence that brought this onto the stage">Where did this come from?</button><div class="grow"></div>
       <button type="button" id="continue" class="btn primary" hidden title="Play the next step of this lesson">Continue<i data-ic="arrow-right"></i></button></div>
     <div id="files"></div>
     <div id="cfiles"></div>
@@ -355,6 +363,7 @@
         <button type="button" class="ib" id="attach" title="Attach an image, a PDF or a text file"><i data-ic="paperclip"></i></button>
         <label class="ib pick" id="cwrap" hidden title="Bring one of the course's files into this question"><i data-ic="folder"></i><select id="cpick"></select></label>
         <input type="file" id="pick" multiple hidden>
+        <span id="about" hidden><span id="aboutName"></span><button type="button" id="aboutX" title="Let go of it (Esc)"><i data-ic="x"></i></button></span>
         <textarea id="in" rows="1" placeholder="Ask anything" autofocus></textarea>
         <button class="send" id="send" title="Ask"><i data-ic="arrow-up"></i></button>
       </div>
@@ -708,7 +717,14 @@ function header() {
   const eg = !info.busy && !made.length && info.opening ? [info.opening.ask] : [];
   $('#answers').innerHTML = [...asks, ...eg].map((a) => `<button type="button" class="answer">${esc(a)}</button>`).join('');
   $('#answers').classList.toggle('eg', eg.length > 0);
-  input.placeholder = made.length || info.busy ? 'Ask anything' : 'What do you want to understand?';
+  // a thing clicked on the stage: the box is about it (its name as the stage has it), until it is asked or let go
+  const thing = info.touch;
+  $('#about').hidden = !thing;
+  $('#aboutName').textContent = thing ? 'About ' + thing.about : '';
+  $('#origin').hidden = !thing?.born;
+  if (thing) $('#answers').innerHTML = '';
+  input.placeholder = thing ? 'Ask about it, or press Enter to hear what it is' : made.length || info.busy ? 'Ask anything' : 'What do you want to understand?';
+  ready();
   const files = c ? (info.courseFiles || []) : [];
   $('#cwrap').hidden = !files.length;
   $('#cpick').innerHTML = '<option value="">a file of this course…</option>' + files.map((f) => `<option>${esc(f.name)}</option>`).join('');
@@ -999,7 +1015,7 @@ async function coursePage(id) {
 
 // ---- explain again: a side explanation of the sentence the lesson was on, in the transcript
 const saidLine = (t) => `<p class="said">${t.split(' ').map((w) => `<span class="w">${esc(w)}</span>`).join(' ')}</p>`;
-const sideHead = (m) => `<div class="q">Explained again${m.q ? ': ' + esc(m.q) : ''}${m.name ? ' · ' + esc(m.name) : ''}</div>`;
+const sideHead = (m) => `<div class="q">${m.about ? 'About ' + esc(m.about) : 'Explained again'}${m.q ? ': ' + esc(m.q) : ''}${m.name ? ' · ' + esc(m.name) : ''}</div>`;
 function sideMsg(m) {
   const d = add('aside', sideHead(m) + `<div class="lines">${(m.spoken || []).map(saidLine).join('')}</div>`);
   d.querySelectorAll('p.said').forEach((p) => p.classList.add('done'));
@@ -1044,6 +1060,7 @@ es.onmessage = (msg) => {
   }
   if (e.t === 'place') { info.player = e; playerBar(); return; }
   if (e.t === 'aside') return asideEvent(e);
+  if (e.t === 'touch') { info.touch = e.thing; header(); if (e.thing) input.focus(); return; } // a thing clicked on the stage, or let go of
   if (e.t === 'say' && e.again) { saidAgain(e.text, e.uid); if (!info.speaking) { info.speaking = true; header(); } return; }
   if (!block) block = newBlock();
   if (e.t === 'say') { thinking(block, false); spokenLine(block, e.text, e.uid, false); if (!info.speaking) { info.speaking = true; header(); } }
@@ -1104,7 +1121,7 @@ async function addFiles(list) {
   }
   showFiles();
 }
-function ready() { $('#send').classList.toggle('ready', !!input.value.trim() || pending.length > 0 || cpicked.length > 0); }
+function ready() { $('#send').classList.toggle('ready', !!input.value.trim() || pending.length > 0 || cpicked.length > 0 || !!info.touch); }
 function showFiles() {
   const x = (attr) => `<button type="button" class="ib" ${attr} title="Remove">${ic('x')}</button>`;
   $('#files').innerHTML = pending.map((f, i) => `<span class="file">${f.url ? `<img src="${f.url}" alt="">` : ic('file-text')}<span>${esc(f.name)}</span>${x(`data-i="${i}"`)}</span>`).join('');
@@ -1134,14 +1151,19 @@ function send(text) {
 }
 form.onsubmit = (e) => {
   e.preventDefault();
-  const t = input.value.trim(); if (!t && !pending.length && !cpicked.length) return;
+  const t = input.value.trim(); if (!t && !pending.length && !cpicked.length && !info.touch) return;
   input.value = ''; input.style.height = ''; ready(); place();
+  // a thing clicked on the stage is held: the question is about it (no words: what it is, and what it is doing here)
+  if (info.touch && !pending.length) { post('/api/again', { text: t.replace(/^\?\s*/, ''), thing: true }); return; }
   if (t.startsWith('?') && !pending.length) { post('/api/again', { text: t.slice(1).trim() }); return; } // "?…": this moment explained again, with what is asked
   send(t);
 };
 $('#continue').onclick = () => send('Continue.');
+$('#aboutX').onclick = () => post('/api/touch', { do: 'clear' });
+$('#origin').onclick = () => post('/api/touch', { do: 'origin' });
 $('#answers').onclick = (e) => { const a = e.target.closest('.answer'); if (a) send(a.textContent); };
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && info.touch) { e.preventDefault(); post('/api/touch', { do: 'clear' }); } });
 input.addEventListener('input', () => { input.style.height = ''; input.style.height = input.scrollHeight + 'px'; ready(); place(); });
 
 // ---- buttons

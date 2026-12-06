@@ -16,7 +16,7 @@ process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
 process.env.TUTOR_USAGE = path.join(scratch, 'usage'); // not the learner's calls
 process.env.TUTOR_CLAUDE_HOME = path.join(scratch, 'home');
 process.env.FAKE_REPLY_AGAIN = path.join(scratch, 'again.txt'); // what the stand-in answers an "Explain again" with (the environment is read as claude.mjs loads)
-const { cutAt, askText, asideFile, asidePress, asideNote, writeAside, EFFORT } = await import('../chat/aside.mjs');
+const { cutAt, askText, thingText, aboutOf, asideFile, asidePress, asideNote, writeAside, EFFORT } = await import('../chat/aside.mjs');
 const { lessonParts } = await import('../chat/player.mjs');
 const usage = await import('../chat/usage.mjs');
 
@@ -44,6 +44,17 @@ t = askText({ line: 'And that is the rule.', before: 'x', ended: true, stage });
 check('after a whole part it is the part\'s hard step, and no "sentence before"', t.includes('heard this part to its end') && t.includes('the one hard step of this part') && !t.includes('The sentence before'), t);
 check('it is asked for another way, from this stage, with a name, and no question at the end',
   ['Another way', 'continues from this stage', 'part "…"', 'At most five Say lines', 'no question'].every((w) => t.includes(w)), t);
+// a thing the learner clicked on the stage (2026-12-06): the question is about that thing, named as the markup names it
+const u = { ref: 'u', name: 'u', what: 'a vector' };
+check('a thing is told by its id, and by what the stage calls it', thingText(u) === '`u` (shown as "u", a vector)' && thingText({ ref: 'eq', name: '', what: 'a formula' }) === '`eq` (a formula)' && thingText({ ref: 'x' }) === '`x`');
+check('the learner is told of it by its name on the stage, with which cell; a thing with no name by what it is',
+  aboutOf(u) === 'u' && aboutOf({ name: 'b', what: 'cell 2' }) === 'b, cell 2' && aboutOf({ name: '', what: 'a formula' }) === 'this formula' && aboutOf({ name: '', what: 'an arrow from A to B' }) === 'this arrow from A to B');
+t = askText({ line: 'So the two cancel.', before: 'Look.', thing: u, question: 'why is it this long?', stage });
+check('asked about a thing: the fork is told which, what was asked of it, and to point at it',
+  t.includes('clicked a thing on the stage') && t.includes('The thing is `u` (shown as "u", a vector).') && t.includes('They ask about it: "why is it this long?"') && t.includes('`[u]`') && !t.includes('pressed "Explain again"'), t);
+t = askText({ line: 'So the two cancel.', thing: u, stage });
+check('a thing clicked with nothing asked: what it is and what it is doing here', t.includes('say what it is and what it is doing in this step') && !t.includes('They ask'), t);
+check('and without a thing nothing of that is said', !askText({ line: 'x', stage }).includes('thing on the stage'));
 
 // ---- the script the stage plays
 const f = asideFile(stage, '\npart "Two apples"\nSay: "Take two apples."\n');
@@ -91,6 +102,9 @@ const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8'), ser
 check('the bar has the button, and it posts to a route the server has', page.includes('id="pAgain"') && page.includes("post('/api/again')") && /url\.pathname === '\/api\/again'/.test(server));
 check('its icon is a file of the icon set', fs.existsSync(path.join(root, 'chat', 'icons', 'circle-help.svg')));
 check('the way back is a press the server knows', page.includes("press('leave')") && server.includes('asidePress('));
+check('a thing clicked on the stage is asked about through the same call, and the stage is told to let go of it',
+  /explainAgain\(String\(b\.text \|\| ''\), b\.thing \? touched : null\)/.test(server) && server.includes("stageSend('#!touch drop')") && /askText\(\{[^}]*thing,/.test(server) &&
+  page.includes("post('/api/again', { text: t.replace(/^\\?\\s*/, ''), thing: true })"));
 check('the old second window is gone', !fs.existsSync(path.join(root, 'chat', 'explain.mjs')) && !server.includes('explain.mjs') && !page.includes('/api/explain'));
 
 fs.rmSync(scratch, { recursive: true, force: true });
