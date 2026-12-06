@@ -57,6 +57,8 @@ test: tests/test_place tests/test_viz tests/test_script tests/test_stretch tests
 	node tests/lessons.mjs
 	node tests/opening.mjs
 	node tests/hear.mjs
+	node tests/update.mjs
+	/bin/bash tests/install.sh
 	node tests/claude-session.mjs
 	node tests/usage.mjs
 	node tests/chats.mjs
