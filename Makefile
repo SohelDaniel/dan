@@ -12,7 +12,7 @@ all: tutor manim_demo
 
 # app/shell.mm is the app's window (a web view beside the stage) and the server it starts: `tutor --app`
 tutor: main.cpp app/shell.mm app/shell.h $(LIB_SRC) $(MK_SRC) rm/raymanim.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
-	$(CXX) $(CXXFLAGS) -fobjc-arc main.cpp app/shell.mm $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) -framework WebKit -lcurl
+	$(CXX) $(CXXFLAGS) -fobjc-arc main.cpp app/shell.mm $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) -framework WebKit -framework AVFoundation -lcurl
 
 manim_demo: examples/manim_demo.cpp $(LIB_SRC) rm/raymanim.hpp
 	$(CXX) $(CXXFLAGS) examples/manim_demo.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)
@@ -56,6 +56,7 @@ test: tests/test_place tests/test_viz tests/test_script tests/test_stretch tests
 	node tests/ahead.mjs
 	node tests/lessons.mjs
 	node tests/opening.mjs
+	node tests/hear.mjs
 	node tests/claude-session.mjs
 	node tests/usage.mjs
 	node tests/chats.mjs

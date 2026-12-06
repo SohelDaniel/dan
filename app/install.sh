@@ -1,7 +1,7 @@
 #!/bin/zsh
 # The tutor as an app in ~/Applications (an icon for the Dock; one window with the stage in it).
 #   app/install.sh install     build the engine, make Tutor.app around it, sign it for this Mac
-#   app/install.sh refresh     the app's engine brought up to date after a rebuild (nothing else changes)
+#   app/install.sh refresh     the app's engine brought up to date after a rebuild (and a line its Info.plist lacks)
 #   app/install.sh uninstall   take the app away (your chats, courses and settings stay in the repo)
 # Needs only what a Mac has (sips, iconutil, codesign) besides the compiler the engine is built with. Nothing is
 # downloaded.
@@ -31,6 +31,16 @@ icon() {
   iconutil -c icns "$dir" -o "$APP/Contents/Resources/AppIcon.icns" 2>/dev/null
 }
 
+# What the app must say of itself before macOS lets it do a thing, added to an app installed before the tutor
+# did that thing (the microphone). Only the missing line is written: where the tutor lives and the PATH it was
+# installed with stay as they are. True when something was added.
+permits() {
+  local plist="$APP/Contents/Info.plist" key=NSMicrophoneUsageDescription why
+  /usr/libexec/PlistBuddy -c "Print :$key" "$plist" >/dev/null 2>&1 && return 1
+  why=$(/usr/libexec/PlistBuddy -c "Print :$key" "$REPO/app/Info.plist" 2>/dev/null) || return 1
+  /usr/libexec/PlistBuddy -c "Add :$key string $why" "$plist" 2>/dev/null
+}
+
 case "$1" in
   install)
     make -C "$REPO" -s tutor
@@ -49,9 +59,11 @@ case "$1" in
     ;;
   refresh)
     [[ -d "$APP" ]] || exit 0
-    [[ "$(cat "$APP/Contents/Resources/engine.sha" 2>/dev/null)" == "$(stamp)" ]] && exit 0
-    engine
-    sign
+    changed=0
+    permits && changed=1
+    [[ "$(cat "$APP/Contents/Resources/engine.sha" 2>/dev/null)" == "$(stamp)" ]] || { engine; changed=1 }
+    (( changed )) && sign
+    true
     ;;
   uninstall)
     quit

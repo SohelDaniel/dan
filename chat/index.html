@@ -178,6 +178,10 @@
   .pick select { position: absolute; inset: 0; opacity: 0; cursor: pointer; } /* the system's own menu, opened by the icon */
   .send { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--line); color: var(--soft); flex: none; }
   .send.ready { background: var(--accent); color: var(--dark); }
+  /* the microphone: lit while it listens, faint while what was said is written down */
+  #mic.live { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); animation: listening 1.3s ease-in-out infinite; }
+  #mic.busy { opacity: .45; }
+  @keyframes listening { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 14%, transparent); } }
   /* the learner's turn: what the tutor asked can be answered with a tap, and Continue goes on; the row keeps its
      height whether or not it holds anything, so the stage above never moves when a part ends */
   #turnRow { display: flex; align-items: center; gap: 8px; height: 30px; margin-bottom: 8px; }
@@ -365,6 +369,7 @@
         <input type="file" id="pick" multiple hidden>
         <span id="about" hidden><span id="aboutName"></span><button type="button" id="aboutX" title="Let go of it (Esc)"><i data-ic="x"></i></button></span>
         <textarea id="in" rows="1" placeholder="Ask anything" autofocus></textarea>
+        <button type="button" class="ib" id="mic" title="Speak your question"><i data-ic="mic"></i></button>
         <button class="send" id="send" title="Ask"><i data-ic="arrow-up"></i></button>
       </div>
     </div>
@@ -434,6 +439,10 @@ window.addEventListener('unhandledrejection', (e) => tell(e.reason?.stack || e.r
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }).then((r) => r.json());
+// the microphone in the question box (its code is with the box's): what it is doing, and what the box says meanwhile
+let holder = '';
+const mic = { on: '', paused: false, rec: null, stream: null, timer: 0 }; // on: '' | 'asking' | 'listening' | 'hearing'
+const micSays = () => ({ asking: 'Waiting for the microphone…', listening: 'Listening. Press Enter when you are done, Esc to drop it', hearing: 'Writing down what you said…' })[mic.on] || '';
 const get = (u) => fetch(u).then((r) => r.json());
 function ago(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
@@ -723,7 +732,8 @@ function header() {
   $('#aboutName').textContent = thing ? 'About ' + thing.about : '';
   $('#origin').hidden = !thing?.born;
   if (thing) $('#answers').innerHTML = '';
-  input.placeholder = thing ? 'Ask about it, or press Enter to hear what it is' : made.length || info.busy ? 'Ask anything' : 'What do you want to understand?';
+  holder = thing ? 'Ask about it, or press Enter to hear what it is' : made.length || info.busy ? 'Ask anything' : 'What do you want to understand?';
+  input.placeholder = micSays() || holder;
   ready();
   const files = c ? (info.courseFiles || []) : [];
   $('#cwrap').hidden = !files.length;
@@ -1151,6 +1161,8 @@ function send(text) {
 }
 form.onsubmit = (e) => {
   e.preventDefault();
+  if (mic.on === 'listening') return micStop(); // Enter while speaking: done speaking (what was heard is read before it is sent)
+  if (mic.on) return;
   const t = input.value.trim(); if (!t && !pending.length && !cpicked.length && !info.touch) return;
   input.value = ''; input.style.height = ''; ready(); place();
   // a thing clicked on the stage is held: the question is about it (no words: what it is, and what it is doing here)
@@ -1163,7 +1175,85 @@ $('#aboutX').onclick = () => post('/api/touch', { do: 'clear' });
 $('#origin').onclick = () => post('/api/touch', { do: 'origin' });
 $('#answers').onclick = (e) => { const a = e.target.closest('.answer'); if (a) send(a.textContent); };
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
-input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && info.touch) { e.preventDefault(); post('/api/touch', { do: 'clear' }); } });
+input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && info.touch && !mic.on) { e.preventDefault(); post('/api/touch', { do: 'clear' }); } });
+
+// ---- a spoken question. The microphone in the box records one question; the server has Inworld write it down
+// with the lesson's own words as key terms, and it lands in the box to be read before it is sent. The lesson
+// stops while the learner speaks (its voice would be in the recording, and nobody talks over a teacher). In the
+// app the window records, since a web view is not given the microphone; in a browser the page does.
+const inApp = () => !!window.webkit?.messageHandlers?.mic;
+function micShow() {
+  $('#mic').classList.toggle('live', mic.on === 'listening');
+  $('#mic').classList.toggle('busy', mic.on === 'asking' || mic.on === 'hearing');
+  $('#mic').title = mic.on === 'listening' ? 'Done speaking (Enter)' : 'Speak your question';
+  input.placeholder = micSays() || holder;
+}
+function micEnd(note = '') { // back to rest; the lesson goes on if only the listening had stopped it
+  clearTimeout(mic.timer);
+  mic.stream?.getTracks().forEach((t) => t.stop());
+  Object.assign(mic, { on: '', rec: null, stream: null });
+  if (mic.paused) { mic.paused = false; post('/api/player', { do: 'play' }); }
+  if (note) toast(note);
+  micShow();
+}
+function micListening() {
+  mic.on = 'listening';
+  if (info.player?.state === 'playing') { mic.paused = true; post('/api/player', { do: 'pause' }); }
+  mic.timer = setTimeout(micStop, 110000);
+  input.focus();
+  micShow();
+}
+async function micSend(bytes) {
+  mic.on = 'hearing'; micShow();
+  let heard;
+  try { heard = await (await fetch('/api/hear', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: bytes })).json(); }
+  catch { heard = { error: 'The tutor could not be reached.' }; }
+  if (heard.error || !heard.text) return micEnd(heard.error || 'I did not catch anything. Try once more, a little closer.');
+  mic.paused = false; // a question is in the box: the lesson waits for it (Play goes on without asking)
+  input.value = (input.value.trim() ? input.value.trimEnd() + ' ' : '') + heard.text;
+  input.dispatchEvent(new Event('input'));
+  micEnd();
+  input.focus();
+}
+async function micStart() {
+  if (!info.setup?.voiceKey) { // no key to hear with: in the app the Mac's own dictation writes into the box
+    if (inApp()) { input.focus(); return window.webkit.messageHandlers.mic.postMessage({ do: 'dictate' }); }
+    return toast('Speaking needs the voice key: paste it in Settings.');
+  }
+  mic.on = 'asking'; micShow();
+  if (inApp()) return window.webkit.messageHandlers.mic.postMessage({ do: 'start' });
+  try {
+    mic.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    mic.rec = new MediaRecorder(mic.stream);
+    mic.rec.ondataavailable = (e) => chunks.push(e.data);
+    mic.rec.onstop = async () => { if (mic.on === 'listening') micSend(new Uint8Array(await new Blob(chunks).arrayBuffer())); };
+    mic.rec.start();
+    micListening();
+  } catch { micEnd('The browser did not give the microphone.'); }
+}
+function micStop() { // done speaking
+  if (mic.on !== 'listening') return;
+  clearTimeout(mic.timer);
+  if (inApp()) window.webkit.messageHandlers.mic.postMessage({ do: 'stop' });
+  else mic.rec?.stop();
+}
+function micDrop() { // not asked after all
+  if (!mic.on) return;
+  if (inApp()) window.webkit.messageHandlers.mic.postMessage({ do: 'cancel' });
+  micEnd();
+}
+// what the app's window says of its recording
+window.tutorMic = (m) => {
+  if (m.state === 'listening') return mic.on === 'asking' ? micListening() : micDrop();
+  if (!mic.on) return;
+  if (m.state === 'done') return m.wav ? micSend(Uint8Array.from(atob(m.wav), (c) => c.charCodeAt(0))) : micEnd('I did not catch anything. Try once more, a little closer.');
+  if (m.state === 'denied') return micEnd('The microphone is switched off for Tutor. Turn it on in System Settings, under Privacy & Security, Microphone.');
+  if (m.state === 'unavailable') return micEnd(m.why === 'install' ? 'The app has to be installed once more before it can listen: run "tutor app install" in Terminal.' : 'No microphone could be opened.');
+  micEnd();
+};
+$('#mic').onclick = () => (mic.on === 'listening' ? micStop() : mic.on ? micDrop() : micStart());
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mic.on) { e.preventDefault(); micDrop(); } });
 input.addEventListener('input', () => { input.style.height = ''; input.style.height = input.scrollHeight + 'px'; ready(); place(); });
 
 // ---- buttons

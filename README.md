@@ -122,6 +122,11 @@ ignores), and the tutor speaks from its next sentence. Settings is also where yo
 (each is kept as you choose it), and where it says so if Claude Code is missing. How fast a lesson plays is the
 speed button under the stage, as on a video: 0.75× to 2×, the voice's pitch kept.
 
+**Speaking a question.** The microphone in the question box records one question (press it, speak, press Enter)
+and the same Inworld key writes it down; the words land in the box for you to read before you send them. The
+lesson stops while you speak. macOS asks once whether Tutor may use the microphone. Without a voice key, the
+button starts the Mac's own dictation instead.
+
 **The look.** Settings has one more choice, **Look**: Folio, Instrument or Slate. A look is a whole theme for the
 window and the stage together, with a day and a night version that follow your Mac's appearance. Its colours are
 not yours to mix: each look's ten colours are checked to stay apart for colour-blind eyes too
@@ -158,7 +163,7 @@ tutor write           # the Dan playground: an editor beside the stage
 
 **Your chats stay on your Mac.** Chats, courses, the tutor's note on how you like to be taught and your settings live in
 the `chat/` folder, are ignored by git, and go nowhere except to Claude (your questions) and Inworld (the
-sentences to speak).
+sentences to speak, and a question you speak with the microphone button, which is not kept on your Mac).
 
 Built and used on Apple silicon with macOS 26. A friend runs it on macOS 14, where every test passes; Intel Macs
 are untried. The engine's build links macOS frameworks,

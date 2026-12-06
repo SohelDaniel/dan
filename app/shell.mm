@@ -1,3 +1,4 @@
+#import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #include <fcntl.h>
@@ -24,9 +25,50 @@ static pid_t gServer = -1;
 static bool gUnder;
 static std::vector<NSRect> gOver;
 
-@interface TutorShell : NSObject <WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate>
+@interface TutorShell : NSObject <WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, AVAudioRecorderDelegate>
 @end
 static TutorShell *gShell;
+
+// ---- the microphone. A web view is not given one, so the window records for the page: one spoken question, 16 kHz
+// mono (what speech-to-text wants), at most two minutes, handed to the page as it ends and kept nowhere. The page
+// asks with {do: start | stop | cancel | dictate} and hears back through window.tutorMic({state: …}).
+static AVAudioRecorder *gRec;
+static bool gRecDropped;
+static NSURL *micFile() { return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"tutor-question.wav"]]; }
+static void micTell(NSString *state, NSString *more = @"") {
+  [gWeb evaluateJavaScript:[NSString stringWithFormat:@"window.tutorMic && window.tutorMic({state: '%@'%@})", state, more] completionHandler:nil];
+}
+static void micRecord() {
+  NSDictionary *as = @{AVFormatIDKey: @(kAudioFormatLinearPCM), AVSampleRateKey: @16000, AVNumberOfChannelsKey: @1,
+                       AVLinearPCMBitDepthKey: @16, AVLinearPCMIsFloatKey: @NO, AVLinearPCMIsBigEndianKey: @NO};
+  NSError *err = nil;
+  gRec = [[AVAudioRecorder alloc] initWithURL:micFile() settings:as error:&err];
+  gRec.delegate = gShell;
+  gRecDropped = false;
+  if (!gRec || ![gRec recordForDuration:120]) { gRec = nil; micTell(@"unavailable"); return; }
+  micTell(@"listening");
+}
+static void micStart() {
+  if (gRec) return;
+  // macOS ends an app that reaches for the microphone without saying why in its Info.plist: an app installed
+  // before this was built is told to install again instead. (Run from a terminal, the terminal answers for it.)
+  NSBundle *b = NSBundle.mainBundle;
+  if ([b.bundlePath hasSuffix:@".app"] && ![b objectForInfoDictionaryKey:@"NSMicrophoneUsageDescription"]) { micTell(@"unavailable", @", why: 'install'"); return; }
+  switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
+    case AVAuthorizationStatusAuthorized: micRecord(); break;
+    case AVAuthorizationStatusNotDetermined: // macOS asks the learner, once
+      [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
+        dispatch_async(dispatch_get_main_queue(), ^{ if (granted) micRecord(); else micTell(@"denied"); });
+      }];
+      break;
+    default: micTell(@"denied");
+  }
+}
+static void micStop(bool drop) {
+  if (!gRec) { if (drop) micTell(@"idle"); return; }
+  gRecDropped = drop;
+  [gRec stop]; // the delegate hands the recording over
+}
 
 static std::string gPump;
 
@@ -45,6 +87,15 @@ static std::string gPump;
 @end
 
 @implementation TutorShell
+- (void)audioRecorderDidFinishRecording:(AVAudioRecorder *)rec successfully:(BOOL)ok {
+  dispatch_async(dispatch_get_main_queue(), ^{ // (the page is spoken to from the main thread only)
+    NSData *wav = ok && !gRecDropped ? [NSData dataWithContentsOfURL:micFile()] : nil;
+    [NSFileManager.defaultManager removeItemAtURL:micFile() error:nil];
+    gRec = nil;
+    if (gRecDropped) micTell(@"idle");
+    else micTell(@"done", [NSString stringWithFormat:@", wav: '%@'", wav.length > 16000 ? [wav base64EncodedStringWithOptions:0] : @""]); // under half a second: nothing was said
+  });
+}
 // the page says where its canvas element is ({x, y, w, h} in CSS pixels from the top-left; show: false = not on this page)
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
   if ([m.name isEqualToString:@"ping"]) { // the pump test: answer at once, or take its result
@@ -55,6 +106,17 @@ static std::string gPump;
   }
   if (![m.body isKindOfClass:[NSDictionary class]]) return;
   NSDictionary *r = m.body;
+  if ([m.name isEqualToString:@"mic"]) {
+    NSString *what = [r[@"do"] isKindOfClass:[NSString class]] ? r[@"do"] : @"";
+    if ([what isEqualToString:@"start"]) micStart();
+    else if ([what isEqualToString:@"stop"]) micStop(false);
+    else if ([what isEqualToString:@"cancel"]) micStop(true);
+    else if ([what isEqualToString:@"dictate"]) { // with no key to hear with: the Mac's own dictation, into the page's box
+      [gWin makeFirstResponder:gWeb];
+      [NSApp sendAction:NSSelectorFromString(@"startDictation:") to:nil from:gShell];
+    }
+    return;
+  }
   BOOL show = r[@"show"] ? [r[@"show"] boolValue] : YES;
   double w = [r[@"w"] doubleValue], h = [r[@"h"] doubleValue];
   if (!show || w < 8 || h < 8) { gStage.hidden = YES; return; }
@@ -153,6 +215,7 @@ void shellAttach(void *nsWindow) {
   WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
   [cfg.userContentController addScriptMessageHandler:gShell name:@"canvas"];
   [cfg.userContentController addScriptMessageHandler:gShell name:@"ping"];
+  [cfg.userContentController addScriptMessageHandler:gShell name:@"mic"];
   gUnder = getenv("TUTOR_APP_UNDER") != nullptr;
   // the page can tell it is inside the app (and so has a canvas to place), and whether the stage is under it
   [cfg.userContentController addUserScript:[[WKUserScript alloc] initWithSource:gUnder ? @"window.tutorApp = true; window.tutorUnder = true;" : @"window.tutorApp = true;"

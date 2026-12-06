@@ -38,6 +38,7 @@ import { openings, pick, named } from './opening.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
+import { hear, termsOf, MAX_BYTES } from './hear.mjs';
 import { readSettings, writeSettings, choices, modelOf, speedOf } from './settings.mjs';
 import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace } from './player.mjs';
 import * as usage from './usage.mjs';
@@ -893,6 +894,12 @@ async function voiceList() {
 const icons = () => Object.fromEntries(fs.readdirSync(path.join(HERE, 'icons')).filter((f) => f.endsWith('.svg')).map((f) =>
   [f.slice(0, -4), fs.readFileSync(path.join(HERE, 'icons', f), 'utf8').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/\s+/g, ' ').trim()]));
 const json = (res, obj, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+const bytes = (req, most) => new Promise((r) => { // a request's body as it is; null when it is over `most` bytes
+  const got = []; let n = 0;
+  req.on('data', (d) => { if ((n += d.length) <= most) got.push(d); });
+  req.on('end', () => r(n <= most ? Buffer.concat(got) : null));
+});
+const ownPage = (req) => !req.headers.origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin); // a key, or a recording, only from this page
 const body = (req) => new Promise((r) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const messages = () => read('messages.jsonl').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -1033,6 +1040,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/voices') return json(res, { voices: await voiceList() });
   if (req.method === 'GET' && url.pathname === '/api/memory') return json(res, { text: fs.readFileSync(MEMORY, 'utf8'), path: MEMORY });
   if (req.method !== 'POST') return json(res, { error: 'not found' }, 404);
+  if (url.pathname === '/api/hear') { // a spoken question: the recording is the request's body, the words heard the answer
+    if (!ownPage(req)) return json(res, { error: 'not from this page' }, 403);
+    const audio = await bytes(req, MAX_BYTES);
+    const heard = audio ? await hear(audio, { key: voiceKey(), terms: termsOf(partTexts(), [S.title]) }) : { error: 'That was too long to hear in one go. Say it in under a couple of minutes.' };
+    return json(res, heard, heard.error ? 400 : 200);
+  }
   const b = await body(req);
 
   if (url.pathname === '/api/page-error') { console.error('page:', String(b.error || '').slice(0, 500)); return json(res, { ok: true }); } // (tutor log shows it)
@@ -1107,8 +1120,7 @@ const server = http.createServer(async (req, res) => {
     return json(res, { mute, voice });
   }
   if (url.pathname === '/api/key') { // the voice key pasted in Settings; only this page may send one
-    const origin = req.headers.origin;
-    if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return json(res, { error: 'not from this page' }, 403);
+    if (!ownPage(req)) return json(res, { error: 'not from this page' }, 403);
     const saved = await saveVoiceKey(KEY_FILE, b.inworld);
     if (saved.error) return json(res, saved, 400);
     voices = null; // the list is asked for again, with the new key
