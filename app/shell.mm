@@ -175,7 +175,7 @@ static std::string gPump;
   }
   decide(WKNavigationActionPolicyAllow);
 }
-// another page is on its way (the lectures page, a reload): the stage steps aside until that page places it
+// another page is on its way (a reload): the stage steps aside until that page places it
 - (void)webView:(WKWebView *)v didStartProvisionalNavigation:(WKNavigation *)n { gStage.hidden = YES; }
 - (void)reload:(id)sender { [gWeb reload]; }
 @end

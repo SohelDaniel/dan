@@ -1,66 +1,73 @@
-# tutor chat
+# The chat
 
-The stage is the conversation. You ask; the tutor answers by speaking and drawing on the stage as it speaks. You can type straight onto the stage window, or into the browser console, which shows a live transcript lit word by word. This module is separate from the engine: it runs `./tutor --stdin`, pipes markup into it as Claude writes, and listens to its events.
+The part of Dan that talks to Claude and to the stage: one Node server with no dependencies (`server.mjs`) and one
+page with no build step (`index.html`). The app starts it; the engine is a separate program it writes Dan markup
+to. What Dan is, how to install it and the language itself are in the [README](../README.md).
+
+## By hand
 
 ```
-make && make tex             # once: builds ../tutor, installs MathJax for formulas
-node chat/server.mjs         # opens the console and the stage, resuming your last session
-node chat/server.mjs --new --mute --model opus --effort medium --port 4800
+make && make tex                 # once: builds ../tutor, installs MathJax for formulas
+node chat/server.mjs             # the page in a browser, the stage in a window of its own, on the last chat
+node chat/server.mjs --new --mute --port 4800
 ```
 
-It runs `claude -p` with your logged-in Claude subscription. If `ANTHROPIC_API_KEY` is set, Claude Code bills the API instead, and the server warns you.
+It answers through Claude Code (`claude -p`) with your own sign-in. If `ANTHROPIC_API_KEY` is set, Claude Code bills
+the API instead, and the server warns you. The model is Opus with long thinking and is not a setting: every habit in
+the prompt was measured on it.
 
-## How a turn works
+## How an answer is made
 
-1. You type on the stage (any key opens the prompt bar; Enter asks, Esc cancels) or in the console. The stage shows your question and a "thinking" pulse.
-2. Claude has one persistent `claude -p` process per session: stream-json, no tools, no MCP servers, `--effort low`, started when the session opens. It gets a fixed system prompt (`prompt.md`, the worked examples in `exemplars/`, and the language reference from `../README.md`) and, per message, `<stage>` (what's on screen), `<memory>` (when changed), the last scene's issues, and what you heard if you interrupted.
-3. It answers with a hidden ```` ```plan ```` (insight, picture, arc, formula, check question), a ```` ```scene ````, and optionally a ```` ```memory ```` block. Nothing else is shown.
-4. Scene lines stream to the stage while Claude writes: set-up at once, then one beat (a `Say` and its lines) at a time. The engine speaks and reports each word (`@ev`); the console lights the transcript in sync.
-5. A turn ends with a check question; the stage then shows "your turn". Typing while it talks interrupts: the stage fast-forwards and Claude is told exactly what you heard.
-6. The scene is checked (issues go to Claude next turn) and folded into `state.txt` with `--readback`.
+1. A question comes from the page: typed, tapped, or spoken and written down (`hear.mjs`).
+2. Each chat has one persistent Claude Code process: stream-json, no tools, no MCP servers, started in an empty
+   folder with none of your Claude Code customisations (`claude.mjs`). Its system prompt is fixed
+   (`system-prompt.mjs`: `prompt.md`, the worked examples in `examples/`, `toolbox.md`, and the language section of
+   `../README.md`). With each message it is given what is on the stage, the lesson's map, a course's map and files,
+   and the note on how to teach this learner.
+3. It answers in fenced blocks: a hidden ```` ```plan ````, a ```` ```scene ````, and when they are needed
+   ```` ```python ```` (data to compute), ```` ```map ```` and ```` ```course ```` (the parts of the lesson and of
+   the course), ```` ```memory ```` (the note). Nothing else is shown.
+4. Scene lines go to the stage while Claude is still writing, one beat (a sentence and the lines after it) at a
+   time (`beats.mjs`). The engine speaks, draws and reports each word; the page lights the transcript and moves the
+   bar under the stage.
+5. The finished scene is checked by the engine (`--check`), and what it finds goes to Claude with the next message.
 
-Measured (Sonnet, muted): visuals in about 2.5–5 s, voice right after.
+A word from you while it talks is an interruption: Claude is told what you had heard by then.
 
-## Teaching
+## What is yours
 
-`prompt.md` asks for the 3Blue1Brown way (a concrete case, the mechanism itself moving, the pattern before the formula, the formula built up by morphing and colored like the things it names), Mayer's multimedia principles (cue on the word, point, no on-screen sentences, short segments), a table for choosing the right picture per kind of idea, and explain-then-check. `exemplars/` holds the gold-standard scenes Claude learns from; each passes `--check`.
+None of this is in git. From a checkout it lies here; in the installed app it is in
+`~/Library/Application Support/Dan`, where an update never reaches (`paths.mjs`).
 
-`../tools/eval/` measures it: `run.mjs` generates first answers for 12 topics with a prompt variant, checks and renders frames; `judge.mjs` has Claude score each on representation, concreteness, the key idea on stage, sync, the check question, layout (from the frames), accuracy and teaching.
-
-## Memory
-
-| layer | where | what |
-| --- | --- | --- |
-| transcript | `sessions/<id>/messages.jsonl` | what you asked and what it said; the console reloads it |
-| conversation | `sessions/<id>/session.json` | Claude's session id, so reopening a session resumes with its context |
-| learner | `memory/learner.md` | Claude's notes on you (level, goals, what you've covered), across all sessions. **Memory** opens it to edit |
-
-## Buttons
-
-- **Replay**: plays the last answer again on the stage.
-- **Lesson**: every turn from the start, as one script (`lesson.txt`; `../tutor lesson.txt --record out.mp4` works on it).
-- **Save scene**: copies the current stage to `library/<name>.txt`; say "load the <name> scene" to reuse it.
-- **voice**: toggles Inworld narration (restarts the stage window).
+| where | what |
+| --- | --- |
+| `sessions/<id>/` | a chat: its transcript (`messages.jsonl`), Claude's session id (`session.json`), the scene of each answer (`turns/NNN.dan`), the stage as it stands (`state.dan`), files you attached |
+| `courses/<id>/` | a course: its files, its map, its chats |
+| `memory/learner.md` | the tutor's note on how to teach you (how to talk, which pictures work), read by every chat. Nothing about your life or what you know goes in it |
+| `usage/` | what each call to Claude took, one line a call (`tutor usage`) |
+| `settings.json` | the voice, the look, how fast a lesson plays |
+| `library/` | scenes you kept for the tutor to reuse |
 
 ## Files
 
 | file | what |
 | --- | --- |
-| `server.mjs` | Node, no dependencies: input from stage and console, persistent claude, block parser and beats, stage events → SSE, interrupts, state folding, memory |
-| `index.html` | the console: live transcript, sessions, memory |
-| `prompt.md` | the protocol and the teaching method (`{{EXAMPLES}}` is filled from `examples/` and `toolbox.md`) |
+| `server.mjs` | questions in, a persistent Claude per chat, the fences and the beats, the stage's events to the page, interruptions, the player, covers, cards |
+| `index.html` | the interface: courses and chats, the stage's pane with the bar under it, the Lessons page, Settings |
+| `prompt.md`, `toolbox.md`, `examples/` | how to teach; the moves, each a complete checked scene (`tests/toolbox.mjs`); five whole scenes, each beat annotated with why |
 | `system-prompt.mjs` | builds the system prompt the same way for the server and the eval |
-| `examples/` | four whole scenes, each beat annotated with why its tool was chosen |
-| `toolbox.md` | the moves, by what they show; each a complete, checked scene (`tests/toolbox.mjs`) |
-| `exemplars/` | the earlier nine examples, kept as regression scenes (golden, append), no longer in the prompt |
-| `idioms.md`, `idioms/` | moves mined from 3Blue1Brown (`tools/mine`), kept as data and checked scenes |
-| `compute.mjs`, `aside.mjs` | python blocks; "Explain again" |
-| `cards.mjs`, `ahead.mjs` | a tool's card and its side lesson; the next part, made ahead |
-| `lessons.mjs` | the Lessons page: every chat with an answer, as a cover on a shelf |
-| `covers.mjs` | a lesson's cover: drawn by the engine in the background, one at a time; nobody waits for one |
-| `usage.mjs`, `usage/` | what each call to Claude took, one line a call (yours; not in git) |
-| `sessions/<id>/` | `state.txt`, `turn.txt`, `live.txt`, `turns/NNN.txt`, `lesson.txt`, transcript |
-| `library/`, `memory/` | saved scenes, learner memory |
+| `claude.mjs` | how every Claude of the tutor's is started, one call outside a chat's own process, what went wrong in words |
+| `beats.mjs`, `player.mjs` | what goes to the stage and when; a lesson's parts and spoken lines, and what each press of the bar means |
+| `courses.mjs`, `course-prompt.md`, `chats.mjs` | courses and their maps; the chats as folders and what a chat's menu does |
+| `aside.mjs`, `cards.mjs`, `ahead.mjs` | "Explain again"; a tool's card and its side lesson; the next part, made ahead |
+| `lessons.mjs`, `covers.mjs`, `opening.mjs`, `openings/` | the Lessons page and its covers; what a new chat shows before anything is asked |
+| `compute.mjs`, `ingest.mjs`, `hear.mjs` | python blocks in a sandbox; the files you attach; a spoken question written down |
+| `settings.mjs`, `theme.mjs`, `voice-key.mjs` | what you chose; the look, for the page and the stage; the voice's key |
+| `usage.mjs`, `paths.mjs`, `update.mjs` | the usage log; where the tutor's files are and where yours are; "Check for updates" |
+| `icons/` | the interface's icons (Lucide, ISC) |
+| `mcp/` | the tutor as tools for other Claude chats |
+| `exemplars/` | nine earlier examples, kept as regression scenes (golden, append), not in the prompt |
+| `idioms.md`, `idioms/` | moves mined from 3Blue1Brown's code (`tools/mine`), kept as data and checked scenes |
 
 ## Explain again
 

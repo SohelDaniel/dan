@@ -292,6 +292,9 @@ make golden      # layout score per script against tests/golden/*.json
 make append      # streamed playback == whole playback
 make mcp         # once: the packages the next line's last test needs
 node tests/toolbox.mjs && node tests/mcp.mjs
+make test-fonts  # text measured without a window is as wide as text drawn in one (opens a hidden window)
+/bin/bash tests/app-hand.sh   # the app's window, hidden: a pointer's move reaches the stage, a click asks about the thing
+tutor release build --local && tutor release try   # the whole app as a package, tried from an empty home
 ```
 
 `make append` reports four differences on two 3D scripts (`space-saddle`, `space-downhill`): a known artefact of

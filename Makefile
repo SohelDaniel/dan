@@ -103,4 +103,4 @@ mcp: chat/mcp/node_modules
 clean:
 	rm -f tutor manim_demo tests/test_place tests/test_viz tests/test_script tests/test_stretch tests/test_bidi tests/test_engine tests/test_fonts tests/bench_place
 
-.PHONY: all check clean tex notes mcp test test-fonts golden bench append
+.PHONY: all check clean tex mcp test test-fonts golden bench append
