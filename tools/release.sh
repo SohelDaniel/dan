@@ -288,6 +288,7 @@ publish() {
   try
   gh release create v$v $OUT/out/Dan-$v-macos-$ARCH.tar.gz $OUT/out/latest.txt $OUT/out/install.sh \
     --repo $GITHUB --target $head --title "Dan $v" --notes "$notes" --latest
+  (cd $REPO && git fetch -q --tags origin) || true # the tag was made on GitHub: `status` counts the commits since it
   print "published Dan $v. Whoever pastes the install line now gets it; an installed Dan says so under Settings, Check for updates."
 }
 status() {
