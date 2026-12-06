@@ -55,6 +55,9 @@ start, the voice key, what leaves your Mac, how to remove it.
 
 To work on Dan, or to run it on a Mac the app is not built for, [build it from source](#build-from-source).
 
+On Windows, or with another AI than Claude? [Say what you would use Dan on](https://danielsohel.com/dan#poll):
+three questions, no account.
+
 ## What it does
 
 | | |
