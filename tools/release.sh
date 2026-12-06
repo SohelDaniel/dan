@@ -122,12 +122,14 @@ pack() { # pack VERSION local|full
   else
     cp $DEPS/node/bin/node $res/bin/node
     cp $DEPS/node/LICENSE $res/NODE-LICENSE
-    # Python: the interpreter and its standard library, without what a computed scene never loads
+    # Python: the interpreter and its standard library, without what a computed scene never loads (Tcl and Tk,
+    # pip, the tests, and the library for programs that embed Python: the interpreter here links none of it).
+    # (N): a pattern that matches nothing is nothing, since another build of Python may not have each of these
     cp -R $DEPS/python $res/python
     local lib=$res/python/lib/python$PY_V
-    rm -rf $res/python/include $res/python/share $res/python/lib/pkgconfig $res/python/lib/tcl* $res/python/lib/tk* $res/python/lib/libtcl* $res/python/lib/libtk* \
-      $res/python/lib/itcl* $res/python/lib/thread* \
-      $lib/test $lib/idlelib $lib/tkinter $lib/turtledemo $lib/ensurepip $lib/site-packages/* $lib/lib-dynload/_tkinter* $lib/config-*
+    rm -rf $res/python/include $res/python/share $res/python/lib/pkgconfig $res/python/lib/*tcl*(N) $res/python/lib/tk*(N) \
+      $res/python/lib/thread*(N) $res/python/lib/libpython*.dylib(N) \
+      $lib/test $lib/idlelib $lib/tkinter $lib/turtledemo $lib/ensurepip $lib/site-packages/*(N) $lib/lib-dynload/_tkinter*(N) $lib/config-*(N)
     find $res/python/bin -mindepth 1 ! -name "python$PY_V" -delete
     find $res/python -name __pycache__ -type d -prune -exec rm -rf {} +
     # compiled once here, so the app never writes into itself (a computed scene runs in a sandbox that could not)
