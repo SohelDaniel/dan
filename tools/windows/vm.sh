@@ -58,10 +58,16 @@ sync() {
   msys "" 'if [ -f .synced ]; then LC_ALL=C comm -23 <(LC_ALL=C sort .synced) <(LC_ALL=C sort .synced.new) | while IFS= read -r f; do [ -f "$f" ] && rm -f -- "$f" && echo "sync: no longer in the checkout, removed from the copy: $f"; done; fi; mv -f .synced.new .synced'
 }
 
-get() { # get DIR FILE…
-  local dir=$1; shift; mkdir -p "$dir"
+get() { # get DIR FILE…  (asked again when Parallels refuses, as fed does; what went wrong is said, not dropped)
+  local dir=$1 try rc; shift; mkdir -p "$dir"
   printf '%s\n' 'cd /c/dan/src' "tar -cf - $*" > "$TMP/line.sh"
-  prlctl exec "$VM" "$BASH" -s < "$TMP/line.sh" 2>/dev/null | tar -xf - -C "$dir"
+  for try in 1 2 3 4; do
+    rc=0; prlctl exec "$VM" "$BASH" -s < "$TMP/line.sh" > "$TMP/get.tar" 2> "$TMP/get.err" || rc=$?
+    if [ "$rc" -ne 0 ] && { grep -q "$REFUSED" "$TMP/get.err" || { [ "$(wc -c < "$TMP/get.tar")" -lt 512 ] && grep -aq "$REFUSED" "$TMP/get.tar"; }; }; then sleep 1; continue; fi
+    break
+  done
+  if [ "$rc" -ne 0 ]; then echo "vm.sh get: Windows did not hand the files over ($rc): $(head -c 300 "$TMP/get.err" | tr -d '\r')" >&2; return "$rc"; fi
+  tar -xf "$TMP/get.tar" -C "$dir"
 }
 
 case "${1:-}" in
