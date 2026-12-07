@@ -1,4 +1,5 @@
 #include "tex.hpp"
+#include "../rm/os.hpp"
 #include "../rm/raymanim.hpp"
 #include "../third_party/json.hpp"
 #include <algorithm>
@@ -11,15 +12,9 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include <spawn.h>
+#include <filesystem>
 #include <sys/stat.h>
 #include <thread>
-#include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-
-extern char **environ;
 
 namespace mk::tex {
 
@@ -28,15 +23,7 @@ static const char *kCacheDir = ".tutor_cache/tex";
 
 // ================================================================ helper process
 static std::string exeDir() {
-  char buf[4096] = {0};
-#ifdef __APPLE__
-  uint32_t n = sizeof buf;
-  if (_NSGetExecutablePath(buf, &n) != 0) return ".";
-#else
-  ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
-  if (n <= 0) return ".";
-#endif
-  std::string p = buf;
+  std::string p = rm::exePath();
   size_t s = p.rfind('/');
   return s == std::string::npos ? "." : p.substr(0, s);
 }
@@ -166,25 +153,9 @@ private:
     started_ = true;
     std::string helper = helperPath();
     if (helper.empty()) { dead_ = true; return false; }
-    int in[2], out[2];
-    if (pipe(in) != 0 || pipe(out) != 0) { dead_ = true; return false; }
-    posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_adddup2(&fa, in[0], 0);
-    posix_spawn_file_actions_adddup2(&fa, out[1], 1);
-    posix_spawn_file_actions_addclose(&fa, in[1]);
-    posix_spawn_file_actions_addclose(&fa, out[0]);
-    const char *argv[] = {"node", helper.c_str(), nullptr};
-    pid_t pid;
-    int rc = posix_spawnp(&pid, "node", &fa, nullptr, const_cast<char **>(argv), environ);
-    posix_spawn_file_actions_destroy(&fa);
-    close(in[0]);
-    close(out[1]);
-    if (rc != 0) { close(in[1]); close(out[0]); dead_ = true; return false; }
-    toHelper_ = fdopen(in[1], "w");
-    fromHelper_ = fdopen(out[0], "r");
-    mkdir(".tutor_cache", 0755);
-    mkdir(kCacheDir, 0755);
+    if (!rm::os::helper({"node", helper}, toHelper_, fromHelper_)) { dead_ = true; return false; }
+    std::error_code failed; // a cache that cannot be made is only a slower next run
+    std::filesystem::create_directories(kCacheDir, failed);
     std::thread([this] { loop(); }).detach();
     return true;
   }

@@ -1,6 +1,5 @@
 // The speed button's sound (markup/stretch): a recording played faster or slower with its pitch kept.
 //   make test
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 #include "../markup/stretch.hpp"
 #include <algorithm>

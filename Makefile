@@ -1,51 +1,96 @@
 CXX      ?= clang++
 CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+
+# What is one system's alone. OS_SRC is rm/os.hpp for this system, BIDI_SRC the Unicode data rm/bidi.cpp reads,
+# WINDOW the app's window, X what a program's name ends in.
+ifeq ($(OS),Windows_NT)
+# Windows, in MSYS2's CLANG64 environment (clang and libc++, the Mac's compiler family). raylib 6.0 and Node are
+# where tools/windows/setup.ps1 put them. -static: the program carries its C++ library, so it needs no MSYS2 DLL.
+X        := .exe
+# M_PI and its kin: Windows' <cmath> gives them only when asked
+DEFS     := -D_USE_MATH_DEFINES
+ifeq ($(origin CXX),default)
+CXX      := clang++
+endif
+DEPS     ?= /c/dan/deps
+RAYLIB   := -I$(DEPS)/raylib/include $(DEPS)/raylib/lib/libraylib.a -lopengl32 -lgdi32 -lwinmm
+FRAMEWORKS := -lole32 -lshell32 -luuid -static
+OS_SRC   := rm/os_win.cpp
+BIDI_SRC := rm/bidi.cpp rm/icu_win.cpp
+BIDI_LIBS :=
+WINDOW   := app/shell_none.cpp app/dan.res
+WINDOW_LIBS :=
+CURL     := $(shell pkg-config --static --cflags --libs libcurl)
+else
 RAYLIB   := $(shell pkg-config --cflags --libs raylib)
 # -licucore: the system's Unicode data, for the order a line with Hebrew in it is seen in (rm/bidi.cpp)
 FRAMEWORKS := -framework CoreVideo -framework IOKit -framework Cocoa -framework GLUT -framework OpenGL -licucore
+OS_SRC   := rm/os_posix.cpp
+BIDI_SRC := rm/bidi.cpp
+BIDI_LIBS := -licucore -framework CoreText -framework CoreFoundation
+WINDOW   := -fobjc-arc app/shell.mm
+WINDOW_LIBS := -framework WebKit -framework AVFoundation
+CURL     := -lcurl
+endif
 
-LIB_SRC := rm/raymanim.cpp rm/bidi.cpp markup/viz/viz.cpp markup/viz/space.cpp
+LIB_SRC := rm/raymanim.cpp $(OS_SRC) $(BIDI_SRC) markup/viz/viz.cpp markup/viz/space.cpp
 PLACE_SRC := $(wildcard markup/place/*.cpp)
 VIZ_SRC := $(wildcard markup/viz/*.cpp)
 MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/touch.cpp markup/hand.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/stretch.cpp markup/tex.cpp
 
-all: tutor manim_demo
+all: tutor$X manim_demo$X
 
 # app/shell.mm is the app's window (a web view beside the stage) and the server it starts: `tutor --app`
-tutor: main.cpp app/shell.mm app/shell.h $(LIB_SRC) $(MK_SRC) rm/*.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
-	$(CXX) $(CXXFLAGS) -fobjc-arc main.cpp app/shell.mm $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) -framework WebKit -framework AVFoundation -lcurl
+tutor$X: main.cpp $(filter-out -%,$(WINDOW)) app/shell.h $(LIB_SRC) $(MK_SRC) rm/*.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
+	$(CXX) $(DEFS) $(CXXFLAGS) main.cpp $(WINDOW) $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) $(WINDOW_LIBS) $(CURL)
 
-manim_demo: examples/manim_demo.cpp $(LIB_SRC) rm/*.hpp
-	$(CXX) $(CXXFLAGS) examples/manim_demo.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)
+manim_demo$X: examples/manim_demo.cpp $(LIB_SRC) rm/*.hpp
+	$(CXX) $(DEFS) $(CXXFLAGS) examples/manim_demo.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)
 
-check: tutor
+# Windows: what the program says of itself to the system (UTF-8 for its paths), as a resource linked into it
+app/dan.res: app/dan.rc app/dan.manifest
+	windres $< -O coff -o $@
+
+check: tutor$X
 	@for f in scripts/*.dan chat/examples/*.dan chat/idioms/*.dan; do printf "%-36s " $$f; ./tutor $$f --check > /dev/null 2>&1 && echo ok || echo FAIL; done
 	@node tests/toolbox.mjs
 
 # the placement module on its own: no raylib on the include path, so it can't depend on the engine
 TEST_FLAGS := -std=c++20 -O1 -g -Wall -Wextra -Wno-unused-parameter -Ithird_party
-tests/test_place: tests/test_place.cpp $(PLACE_SRC) markup/place/*.hpp
-	$(CXX) $(TEST_FLAGS) tests/test_place.cpp $(PLACE_SRC) -o $@
+# doctest's own code, a file by itself: on Windows it brings windows.h, which must not meet raylib or the engine
+DOCTEST := tests/doctest_main.cpp
+tests/test_place$X: tests/test_place.cpp $(DOCTEST) $(PLACE_SRC) markup/place/*.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_place.cpp $(DOCTEST) $(PLACE_SRC) -o $@
 
 # the camera / field / trail maths, likewise without raylib
-tests/test_viz: tests/test_viz.cpp $(VIZ_SRC) markup/viz/*.hpp markup/expr.cpp markup/expr.hpp
-	$(CXX) $(TEST_FLAGS) tests/test_viz.cpp $(VIZ_SRC) markup/expr.cpp -o $@
+tests/test_viz$X: tests/test_viz.cpp $(DOCTEST) $(VIZ_SRC) markup/viz/*.hpp markup/expr.cpp markup/expr.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_viz.cpp $(DOCTEST) $(VIZ_SRC) markup/expr.cpp -o $@
 
-tests/test_script: tests/test_script.cpp markup/script.cpp markup/script.hpp markup/expr.cpp markup/expr.hpp
-	$(CXX) $(TEST_FLAGS) tests/test_script.cpp markup/script.cpp markup/expr.cpp -o $@
+tests/test_script$X: tests/test_script.cpp $(DOCTEST) markup/script.cpp markup/script.hpp markup/expr.cpp markup/expr.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_script.cpp $(DOCTEST) markup/script.cpp markup/expr.cpp -o $@
 
 # the speed button's sound, without raylib
-tests/test_stretch: tests/test_stretch.cpp markup/stretch.cpp markup/stretch.hpp
-	$(CXX) $(TEST_FLAGS) tests/test_stretch.cpp markup/stretch.cpp -o $@
+tests/test_stretch$X: tests/test_stretch.cpp $(DOCTEST) markup/stretch.cpp markup/stretch.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_stretch.cpp $(DOCTEST) markup/stretch.cpp -o $@
 
 # the order a line with Hebrew in it is seen in, held against the Mac's own text engine (Core Text): no raylib
-tests/test_bidi: tests/test_bidi.cpp rm/bidi.cpp rm/bidi.hpp
-	$(CXX) $(TEST_FLAGS) tests/test_bidi.cpp rm/bidi.cpp -o $@ -licucore -framework CoreText -framework CoreFoundation
+tests/test_bidi$X: tests/test_bidi.cpp $(DOCTEST) $(BIDI_SRC) rm/bidi.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_bidi.cpp $(DOCTEST) $(BIDI_SRC) -o $@ $(BIDI_LIBS)
 
-tests/test_engine: tests/test_engine.cpp $(LIB_SRC) $(MK_SRC) rm/*.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
-	$(CXX) $(TEST_FLAGS) tests/test_engine.cpp $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) -lcurl
+tests/test_engine$X: tests/test_engine.cpp $(DOCTEST) $(LIB_SRC) $(MK_SRC) rm/*.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_engine.cpp $(DOCTEST) $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) $(CURL)
 
-test: tests/test_place tests/test_viz tests/test_script tests/test_stretch tests/test_bidi tests/test_engine
+UNIT := tests/test_place$X tests/test_viz$X tests/test_script$X tests/test_stretch$X tests/test_bidi$X tests/test_engine$X
+# the engine's own tests, with nothing of the server's: what a new system has to pass first
+unit: $(UNIT)
+	./tests/test_place
+	./tests/test_viz
+	./tests/test_script
+	./tests/test_stretch
+	./tests/test_bidi
+	./tests/test_engine
+
+test: $(UNIT)
 	./tests/test_place
 	./tests/test_viz
 	./tests/test_script
@@ -71,25 +116,25 @@ test: tests/test_place tests/test_viz tests/test_script tests/test_stretch tests
 	node tests/look.mjs
 	python3 tools/palette/check.py themes/*.theme
 
-tests/bench_place: tests/bench_place.cpp $(PLACE_SRC) markup/place/*.hpp
-	$(CXX) -std=c++20 -O2 -Ithird_party tests/bench_place.cpp $(PLACE_SRC) -o $@
+tests/bench_place$X: tests/bench_place.cpp $(PLACE_SRC) markup/place/*.hpp
+	$(CXX) $(DEFS) -std=c++20 -O2 -Ithird_party tests/bench_place.cpp $(PLACE_SRC) -o $@
 
-bench: tests/bench_place
+bench: tests/bench_place$X
 	./tests/bench_place
 
-tests/test_fonts: tests/test_fonts.cpp $(LIB_SRC) rm/*.hpp
-	$(CXX) $(CXXFLAGS) tests/test_fonts.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)
+tests/test_fonts$X: tests/test_fonts.cpp $(LIB_SRC) rm/*.hpp
+	$(CXX) $(DEFS) $(CXXFLAGS) tests/test_fonts.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)
 
-test-fonts: tests/test_fonts
+test-fonts: tests/test_fonts$X
 	./tests/test_fonts
 
 # layout regression over every script and exemplar (node tests/golden.mjs --save re-baselines)
-golden: tutor
+golden: tutor$X
 	node tests/golden.mjs
 	node tests/golden.mjs --placer old
 
 # streamed (chunked --stdin) playback ends exactly like whole-script playback
-append: tutor
+append: tutor$X
 	./tests/append.sh
 
 # packages from npm, each fetched once: MathJax for formulas (needed); the tools for other Claude chats (an
@@ -103,4 +148,4 @@ mcp: chat/mcp/node_modules
 clean:
 	rm -f tutor manim_demo tests/test_place tests/test_viz tests/test_script tests/test_stretch tests/test_bidi tests/test_engine tests/test_fonts tests/bench_place
 
-.PHONY: all check clean tex mcp test test-fonts golden bench append
+.PHONY: all check clean tex mcp test unit test-fonts golden bench append

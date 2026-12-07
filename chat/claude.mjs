@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { listener, promptId } from './usage.mjs';
 import { INSTALLED, kept } from './paths.mjs';
+import { WINDOWS, appSupport } from './system.mjs';
 
 export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
   .filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^CLAUDE_PID$|^CLAUDE_EFFORT$/.test(k)));
@@ -17,7 +18,7 @@ export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
 // was until 2026-12-05), the tutor was handed the repository's CLAUDE.md and the index of a developer's notes with
 // every question, and since the folder's path stands in the system prompt ahead of the tutor's own, no two chats
 // shared a cached prompt: each new chat wrote the whole of it afresh.
-const HOME = process.env.TUTOR_CLAUDE_HOME || (INSTALLED ? kept('claude') : path.join(os.homedir(), 'Library', 'Application Support', 'Tutor', 'claude'));
+const HOME = process.env.TUTOR_CLAUDE_HOME || (INSTALLED ? kept('claude') : path.join(appSupport(), 'Tutor', 'claude'));
 export function claudeHome() { fs.mkdirSync(HOME, { recursive: true }); return HOME; }
 // Claude Code keeps a conversation under the folder it was started in. A chat begun before the shared folder
 // (no `home` in its session.json) goes on in its own, where its conversation is.
@@ -52,7 +53,7 @@ const LIMIT = /hit your (session|usage) limit|usage limit reached/i;
 // Claude Code is not installed, or the developer's app was installed before it was: said in words a new user can
 // act on. A spawn that fails raises 'error'; unhandled, it ended the server, which the app then started again,
 // for ever.
-export const CLAUDE_INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash'; // Anthropic's own installer: no Node needed, ~/.local/bin/claude
+export const CLAUDE_INSTALL = WINDOWS ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'; // Anthropic's own installer: no Node needed, ~/.local/bin/claude
 export const NO_CLAUDE = INSTALLED
   ? 'Claude Code was not found on this Mac. Open Settings: the set-up there has the two lines to paste in Terminal.'
   : 'Claude Code was not found on this Mac. Install it (https://claude.com/claude-code), run `claude` once in a terminal and sign in, then run `tutor app install` again so the app knows where it is.';

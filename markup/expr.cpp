@@ -1,6 +1,7 @@
 #include "expr.hpp"
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 namespace mk {

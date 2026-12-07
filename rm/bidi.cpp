@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <numeric>
+#ifdef _WIN32
+#include "icu_win.hpp" // the same library as Windows carries it (icu.dll), found at run time
+#else
 #include <unicode/uchar.h> // the system's Unicode data (libicucore on a Mac): what each character is, its mirror image
+#endif
 
 namespace rm {
 

@@ -44,6 +44,7 @@ import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
 import { WORK, ENGINE, INSTALLED, VERSION, kept, work } from './paths.mjs';
+import { WINDOWS, whereIs, open as openInSystem, reveal, portHolders, videosHome } from './system.mjs';
 import * as update from './update.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)); // the server's own files: the page, the icons, the openings
@@ -845,7 +846,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
 // The engine plays the whole lesson in a hidden window and pipes the frames to ffmpeg (--record), then lays the
 // narration under it (the voice clips come from the disk cache when the lesson was spoken before). Saved in
 // ~/Movies/Tutor, named after the chat. It renders faster than real time; the learner can keep using the stage.
-const VIDEOS = path.join(os.homedir(), 'Movies', INSTALLED ? 'Dan' : 'Tutor');
+const VIDEOS = path.join(videosHome(), INSTALLED ? 'Dan' : 'Tutor');
 let recording = null;
 function saveVideo(text) {
   if (recording) return { error: 'already recording one' };
@@ -870,7 +871,6 @@ function saveVideo(text) {
 // ------------------------------------------------------------ what this Mac still lacks (the voice key: voice-key.mjs)
 const KEY_FILE = work('.inworld_key');
 const voiceKey = () => readVoiceKey(KEY_FILE);
-const whereIs = (name) => (process.env.PATH || '').split(':').filter(Boolean).map((dir) => path.join(dir, name)).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } }) || '';
 const onPath = (name) => !!whereIs(name);
 // What a new user has to see to: the page opens the set-up by itself while Claude Code is missing or signed out,
 // and Settings shows a line for each thing that is missing. Whether Claude Code is signed in is its own to say
@@ -886,7 +886,7 @@ signedNow(); // asked as the server starts, so the first page already knows
 const setup = () => ({ claude: onPath('claude'), signedIn: onPath('claude') ? signed.is : null, voiceKey: !!voiceKey(), ffmpeg: onPath('ffmpeg') });
 // The set-up's own lines to paste in Terminal. Claude Code is named by where it is, or where its installer puts
 // it: a Terminal opened before the install does not have it on its PATH yet.
-const setupSteps = () => ({ install: CLAUDE_INSTALL, signIn: `${(whereIs('claude') || '~/.local/bin/claude').replace(os.homedir(), '~')} auth login` });
+const setupSteps = () => ({ install: CLAUDE_INSTALL, signIn: `${WINDOWS ? whereIs('claude') || 'claude' : (whereIs('claude') || '~/.local/bin/claude').replace(os.homedir(), '~')} auth login` });
 // which Dan this is: a release's version in an installed app, "dev" in a checkout of the repository
 const about = () => ({ version: update.numbers(VERSION) ? VERSION : 'dev', installed: INSTALLED, page: update.PAGE });
 
@@ -1095,7 +1095,7 @@ const server = http.createServer(async (req, res) => {
     if (cm[2] === 'remove') return json(res, { ok: courses.removeFile(id, b.name), course: courseView(id) });
     if (cm[2] === 'map') { courses.writeMap(id, String(b.text ?? '')); broadcast({ t: 'map', ...mapInfo() }); return json(res, courseView(id)); }
     if (cm[2] === 'rename') { courses.saveCourse(Object.assign(courses.course(id), { name: String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 80) || courses.course(id).name })); return json(res, courseView(id)); }
-    if (cm[2] === 'reveal') { spawn('open', [path.join(courses.courseDir(id), 'files')], { stdio: 'ignore' }); return json(res, { ok: true }); }
+    if (cm[2] === 'reveal') { openInSystem(path.join(courses.courseDir(id), 'files')); return json(res, { ok: true }); }
     if (cm[2] === 'plan') { // one call reads the files and writes the map; the page hears when it is done
       if (planning.has(id)) return json(res, { error: 'already planning' }, 409);
       planning.add(id);
@@ -1122,7 +1122,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/reveal') { // show a saved video in Finder
     const p = String(b.path || '');
-    if (p.startsWith(VIDEOS) && fs.existsSync(p)) spawn('open', ['-R', p], { stdio: 'ignore' });
+    if (p.startsWith(VIDEOS) && fs.existsSync(p)) reveal(p);
     return json(res, { ok: true });
   }
   if (url.pathname === '/api/card') return json(res, b.back ? await leaveCard() : openCard(b)); // a card under the stage, and the way back from its lesson
@@ -1164,8 +1164,7 @@ server.on('error', (e) => {
   if (e.code !== 'EADDRINUSE' || !APP) throw e;
   let holders = [];
   try {
-    holders = execFileSync('lsof', ['-ti', `tcp:${PORT}`, '-sTCP:LISTEN']).toString().split('\n').filter(Boolean)
-      .map((pid) => ({ pid: +pid, command: execFileSync('ps', ['-o', 'command=', '-p', pid]).toString().trim() }));
+    holders = portHolders(PORT);
   } catch {}
   const ours = holders.filter((h) => h.command.includes('chat/server.mjs'));
   console.error(`port ${PORT} is in use by: ${holders.map((h) => `${h.command.slice(0, 120)} (pid ${h.pid})`).join('; ') || 'something that has just gone'}`);
@@ -1183,7 +1182,7 @@ if (argv.includes('--new') || !recent || !openSession(recent.id)) newSession();
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`tutor: http://localhost:${PORT}   (session ${S.id}${S.title ? ': ' + S.title : ''})`);
   console.log('type on the stage window, or in the browser console');
-  if (!argv.includes('--no-open')) spawn('open', [`http://localhost:${PORT}`], { stdio: 'ignore' });
+  if (!argv.includes('--no-open')) openInSystem(`http://localhost:${PORT}`);
   if (APP) stageSend('#!ready'); // the app shows the page now
 });
 function quit() { stopClaude(); for (const id of [...aheads.keys()]) dropAhead(id); if (stageAlive()) stage.kill(); process.exit(0); }

@@ -18,6 +18,7 @@
 //                                            the chat server itself (in $TUTOR_HOME, or here) and stops it on quit
 #include "markup/engine.hpp"
 #include "rm/raymanim.hpp"
+#include "rm/os.hpp"
 #include "app/shell.h"
 #include <csignal>
 #include <unistd.h>
@@ -91,11 +92,8 @@ static void openWindow(int w, int h, const char *title) {
 }
 
 static std::string installedHome() {
-  const std::string exe = rm::exePath();
-  const size_t at = exe.rfind("/Contents/MacOS/");
-  if (at == std::string::npos) return "";
-  const std::string home = exe.substr(0, at) + "/Contents/Resources/home";
-  return FileExists((home + "/chat/server.mjs").c_str()) ? home : "";
+  const std::string home = rm::os::carried(rm::exePath()); // where an installed app would carry them, on this system
+  return !home.empty() && FileExists((home + "/chat/server.mjs").c_str()) ? home : "";
 }
 
 // Which version this is: the line in VERSION, which a release writes into the app. From the repository: "dev".
@@ -106,6 +104,7 @@ static std::string version() {
 }
 
 int main(int argc, char **argv) {
+  rm::os::init();
   std::string path, record, font, key, snapshot, at = "end", layoutReport, themeSpec;
   bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
@@ -150,20 +149,19 @@ int main(int argc, char **argv) {
   // Opened from the Dock or Spotlight the app gets macOS's bare PATH (/usr/bin:/bin:…), where there is no node and
   // no claude; the PATH of the terminal it was installed from comes along as TUTOR_PATH (seen on 2026-11-28: a PATH
   // written in the app's Info.plist reaches it only when it is opened with `open`)
-  if (const char *p = std::getenv("TUTOR_PATH"); app && p && *p) setenv("PATH", p, 1);
+  if (const char *p = std::getenv("TUTOR_PATH"); app && p && *p) rm::os::setEnv("PATH", p);
   // An installed app is told nothing: it finds its own files, and keeps what the learner makes (chats, settings,
   // the voice key, the caches) in a folder of theirs, where an update does not reach. It brings node and python;
   // Claude Code is the learner's own, looked for where its installer puts it and where Homebrew puts things.
   const std::string installed = installedHome();
   if (!installed.empty()) {
-    const std::string user = std::getenv("HOME") ? std::getenv("HOME") : "", resources = installed.substr(0, installed.rfind('/'));
+    const std::string resources = installed.substr(0, installed.rfind('/'));
     const char *told = std::getenv("TUTOR_DATA");
-    const std::string data = told && *told ? told : user + "/Library/Application Support/Dan";
-    const char *was = std::getenv("PATH");
-    setenv("TUTOR_HOME", installed.c_str(), 1);
-    setenv("TUTOR_ENGINE", rm::exePath().c_str(), 1);
-    setenv("TUTOR_DATA", data.c_str(), 1);
-    setenv("PATH", (resources + "/bin:" + user + "/.local/bin:/opt/homebrew/bin:/usr/local/bin:" + (was && *was ? was : "/usr/bin:/bin:/usr/sbin:/sbin")).c_str(), 1);
+    const std::string data = told && *told ? told : rm::os::userData();
+    rm::os::setEnv("TUTOR_HOME", installed);
+    rm::os::setEnv("TUTOR_ENGINE", rm::exePath());
+    rm::os::setEnv("TUTOR_DATA", data);
+    rm::os::setEnv("PATH", rm::os::installedPath(resources + "/bin"));
     if (argc == 1) app = live = true; // opened as the app
     if (app) {
       std::error_code failed;
@@ -447,7 +445,9 @@ int main(int argc, char **argv) {
   };
   double frameGap = 1.0 / 60, frameDue = 0; // the app: seconds between frames of the stage, and when the next is due
   if (app) {
+#ifdef SIGPIPE
     std::signal(SIGPIPE, SIG_IGN); // a server that went away must not take the window with it
+#endif
     std::signal(SIGTERM, [](int) { gAskedToQuit = 1; }); // asked to quit from outside (an update replacing the app): leave as from the menu, the server stopped and the chat saved
     shellAttach(GetWindowHandle());
     MakeDirectory(".tutor_cache");
@@ -466,7 +466,7 @@ int main(int argc, char **argv) {
   if (!record.empty()) rec.start(record.c_str(), 60);
   int shot = 0;
 
-  if (live) setvbuf(stdout, nullptr, _IOLBF, 0); // events reach the server line by line
+  if (live) rm::os::byLine(stdout); // events reach the server line by line
   // live: a reader thread hands stdin lines to the frame loop
   std::mutex inMu;
   std::deque<std::string> inLines;

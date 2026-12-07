@@ -1,6 +1,5 @@
 // Unit and property tests for markup/viz (camera path, ticks, contours, streamlines, colour, trails, 3D space).
 //   make test
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 #include "../markup/viz/viz.hpp"
 #include "../markup/viz/space.hpp"

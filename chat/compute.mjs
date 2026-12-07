@@ -18,10 +18,12 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { pythonBlocks, SANDBOX } from './system.mjs';
 
 const LIMITS = { cpuSeconds: 4, wallMs: 5000, outputBytes: 256 * 1024, eachMax: 200 };
-const PYTHON = fs.realpathSync(spawnSync('/usr/bin/which', ['python3'], { encoding: 'utf8' }).stdout.trim() || '/usr/bin/python3');
-const [PY_VERSION, PY_HOME] = spawnSync(PYTHON, ['-I', '-c', 'import sys; print(sys.version.split()[0]); print(sys.base_prefix)'],
+const CAN_RUN = pythonBlocks(); // false where there is no sandbox to run a block in: the module still loads
+const PYTHON = CAN_RUN ? fs.realpathSync(spawnSync('/usr/bin/which', ['python3'], { encoding: 'utf8' }).stdout.trim() || '/usr/bin/python3') : '';
+const [PY_VERSION, PY_HOME] = !CAN_RUN ? ['', ''] : spawnSync(PYTHON, ['-I', '-c', 'import sys; print(sys.version.split()[0]); print(sys.base_prefix)'],
   { encoding: 'utf8' }).stdout.trim().split('\n'); // Homebrew's python3 re-launches itself from its framework
 
 // what the block's code runs inside: limits, the seed, and out() as the only way to hand data back
@@ -61,6 +63,7 @@ function plain(v, depth = 0) {
 
 // run one block: { data } or { error }
 export function runPython(code, { seed = 0, cacheDir = path.join(process.cwd(), '.tutor_cache', 'compute') } = {}) {
+  if (!CAN_RUN) return Promise.resolve({ error: 'python blocks cannot run on this system: compute it yourself and write the numbers into the scene' });
   const key = crypto.createHash('sha256').update(`${PY_VERSION}\n${seed}\n${code}`).digest('hex').slice(0, 32);
   const cached = path.join(cacheDir, key + '.json');
   if (fs.existsSync(cached)) return Promise.resolve(JSON.parse(fs.readFileSync(cached, 'utf8')));
@@ -68,7 +71,7 @@ export function runPython(code, { seed = 0, cacheDir = path.join(process.cwd(), 
   fs.writeFileSync(path.join(dir, 'block.py'), code);
   fs.writeFileSync(path.join(dir, 'runner.py'), RUNNER.replaceAll('__CPU__', String(LIMITS.cpuSeconds)).replace('__SEED__', String(Number(seed) || 0)));
   return new Promise((resolve) => {
-    const p = spawn('/usr/bin/sandbox-exec', ['-p', sandboxProfile(dir), PYTHON, '-I', 'runner.py'],
+    const p = spawn(SANDBOX, ['-p', sandboxProfile(dir), PYTHON, '-I', 'runner.py'],
       { cwd: dir, env: { PATH: '/usr/bin:/bin', HOME: dir, LANG: 'C.UTF-8' } });
     let out = '', err = '', done = false;
     const finish = (result) => {

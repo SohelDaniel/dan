@@ -2,10 +2,11 @@
 // writes. Held three ways: against lines whose right order can be said by hand, against the Mac's own text
 // engine (Core Text) on lines made at random, whole and broken in two, and against the words of a subtitle.
 //   make test
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 #include "../rm/bidi.hpp"
+#ifdef __APPLE__
 #include <CoreText/CoreText.h>
+#endif
 #include <algorithm>
 #include <random>
 
@@ -108,6 +109,7 @@ TEST_CASE("a subtitle broken into two lines: each line in its own order, by what
   CHECK(shown({"5", "סגורה"}, {2}, Base::Ltr) == "[0:5] [1:" + rev("סגורה") + "]");
 }
 
+#ifdef __APPLE__
 // ---- the Mac's own text engine: the order Core Text lays a line's characters out in, left to right
 // A paragraph's lines, each the characters [first, second) of it: Core Text settles the directions over the
 // whole paragraph and puts each line in order by itself.
@@ -152,7 +154,11 @@ TEST_CASE("Core Text itself is read right: it puts a line whose order is known b
   CHECK(coreTextOrder(rm::codepoints("אב!"), Base::Ltr) == std::vector<int>{1, 0, 2});
   CHECK(coreTextOrder(rm::codepoints("אב!"), Base::Rtl) == std::vector<int>{2, 1, 0});
 }
+#endif
 
+// On a Mac every line is held against Core Text. On every system what came out is folded into one number, read
+// on a Mac while Core Text agreed with all of it: another system's Unicode data, or its compiler, that puts one
+// character of these 120,000 lines elsewhere gives another number.
 TEST_CASE("on lines made at random it puts every character where the Mac's own text engine puts it") {
   // what the stage writes: Hebrew and Latin letters, digits, blanks, the punctuation of sentences and of numbers,
   // brackets of three kinds, and some of the symbols of mathematics
@@ -168,6 +174,12 @@ TEST_CASE("on lines made at random it puts every character where the Mac's own t
   std::mt19937 rng(20261206);
   int lines = 0, wrong = 0, broken = 0, wrongBroken = 0;
   std::string first, firstBroken;
+  uint64_t sum = 1469598103934665603ull; // FNV-1a over where each seen character came from and what it is drawn as
+  auto fold = [&sum](const rm::Seen &line) {
+    for (const std::vector<int> *part : {&line.from, &line.cps})
+      for (int v : *part) { sum ^= (uint64_t)(uint32_t)v; sum *= 1099511628211ull; }
+    sum ^= 0xFF; sum *= 1099511628211ull; // a line ends here
+  };
   for (int i = 0; i < 40000; i++) {
     std::vector<int> line(1 + rng() % 24);
     // most lines are mostly one script, as real ones are; some are an even mix
@@ -188,15 +200,27 @@ TEST_CASE("on lines made at random it puts every character where the Mac's own t
     for (Base base : {Base::First, Base::Ltr, Base::Rtl}) {
       const char *told = base == Base::First ? "nothing" : base == Base::Ltr ? "left to right" : "right to left";
       lines++;
-      if (rm::seen(line, base).from != coreTextOrder(line, base) && !wrong++) first = "\"" + rm::utf8(line) + "\" told " + told;
+      const rm::Seen whole = rm::seen(line, base);
+      fold(whole);
+#ifdef __APPLE__
+      if (whole.from != coreTextOrder(line, base) && !wrong++) first = "\"" + rm::utf8(line) + "\" told " + told;
+#endif
       if (two.empty()) continue;
       broken++;
       const std::vector<rm::Seen> ours = rm::seenLines(line, two, base);
+      fold(ours[0]);
+      fold(ours[1]);
+#ifdef __APPLE__
       const std::vector<std::vector<int>> theirs = coreTextLines(line, two, base);
       if ((ours[0].from != theirs[0] || ours[1].from != theirs[1]) && !wrongBroken++)
         firstBroken = "\"" + rm::utf8(line) + "\" broken at " + std::to_string(two[0].second) + ", told " + told;
+#else
+      (void)told;
+#endif
     }
   }
+  INFO("every line's order and letters, folded: " << sum);
+  CHECK(sum == 13064005284629700676ull);
   INFO("the first line that differs: " << first);
   CHECK(wrong == 0);
   CHECK(lines == 120000);

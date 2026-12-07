@@ -20,6 +20,7 @@
 #include "place/spring.hpp"
 #include "viz/viz.hpp"
 #include "viz/space.hpp"
+#include <cstdlib>
 #include <functional>
 #include "tts.hpp"
 #include <memory>

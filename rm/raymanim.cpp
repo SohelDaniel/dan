@@ -1,8 +1,8 @@
 #include "raymanim.hpp"
+#include "os.hpp"
 #include "rlgl.h"
 #include "../markup/viz/viz.hpp"
 #include <algorithm>
-#include <fcntl.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -13,10 +13,6 @@
 #include <climits>
 #include <cstdlib>
 #include <sys/stat.h>
-#include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
 
 namespace rm {
 
@@ -137,16 +133,7 @@ bool readTheme(const std::string &text, bool night, Theme &out, std::string &err
   out = t;
   return true;
 }
-std::string exePath() {
-  char buf[PATH_MAX] = {0}, real[PATH_MAX] = {0};
-#ifdef __APPLE__
-  uint32_t n = sizeof buf;
-  if (_NSGetExecutablePath(buf, &n) != 0) return "";
-#else
-  if (readlink("/proc/self/exe", buf, sizeof buf - 1) <= 0) return "";
-#endif
-  return realpath(buf, real) ? real : buf;
-}
+std::string exePath() { return os::exePath(); }
 
 std::string ownHome() {
   static const std::string home = [] {
@@ -158,9 +145,9 @@ std::string ownHome() {
     const char *told = std::getenv("TUTOR_HOME");
     // an installed app's files are its own, wherever it is asked from: started in a checkout of the repository, Dan
     // 1.0.1 took that checkout's files for its own and said it was "dev", and the installer refused the update
-    for (const std::string &dir : {beside + "/../Resources/home", std::string(told ? told : ""), std::string("."), beside}) {
-      char real[PATH_MAX];
-      if (holds(dir) && realpath(dir.c_str(), real)) return std::string(real); // absolute: the working folder may change
+    for (const std::string &dir : {os::carried(exe), std::string(told ? told : ""), std::string("."), beside}) {
+      if (!holds(dir)) continue;
+      if (const std::string real = os::real(dir); !real.empty()) return real; // absolute: the working folder may change
     }
     return std::string(".");
   }();
@@ -301,13 +288,11 @@ static std::vector<int> fontCodepoints() {
     for (int c = lo; c <= hi; c++) cps.push_back(c);
   return cps;
 }
-static const char *kMonoFonts[] = {"/System/Library/Fonts/Supplemental/Andale Mono.ttf",
-                                   "/System/Library/Fonts/Supplemental/Courier New.ttf",
-                                   "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"};
+// a file asked for, a file beside the script, then the system's own (rm/os.hpp: which files, for which system)
 static std::vector<const char *> fontCandidates(const char *preferred) {
-  return {preferred, "Plex.ttf", "font.ttf", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-          "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Geneva.ttf", // Geneva: the one plain file with ⱼ
-          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"};
+  std::vector<const char *> files = {preferred, "Plex.ttf", "font.ttf"};
+  for (const std::string &f : os::fonts()) files.push_back(f.c_str());
+  return files;
 }
 
 // ---- metrics without a window: the same font file's glyph advances, loaded on the CPU, so headless
@@ -381,7 +366,7 @@ static bool loadMetrics(const std::vector<const char *> &files, const std::vecto
 void initFontMetrics(const char *preferred) {
   auto cps = fontCodepoints();
   loadMetrics(fontCandidates(preferred), cps, gMetrics);
-  for (const char *c : kMonoFonts) if (loadMetrics({c}, cps, gMonoMetrics)) break;
+  for (const std::string &c : os::monoFonts()) if (loadMetrics({c.c_str()}, cps, gMonoMetrics)) break;
 }
 
 bool glyphKnown(int codepoint) { return gMetrics.adv.count(codepoint) > 0; }
@@ -439,7 +424,8 @@ void initFonts(const char *preferred) {
 
 // a monospace face for code; falls back to the main font
 static void initMono(const std::vector<int> &cps) {
-  for (const char *c : kMonoFonts) {
+  for (const std::string &file : os::monoFonts()) {
+    const char *c = file.c_str();
     if (!FileExists(c)) continue;
     gMono = LoadFontEx(c, 64, const_cast<int *>(cps.data()), (int)cps.size());
     if (gMono.texture.id != 0 && gMono.glyphCount > 0) {
@@ -1453,17 +1439,14 @@ void Recorder::frame() {
                   "ffmpeg -y -loglevel error -f rawvideo -pixel_format rgba -video_size %dx%d -framerate %d -i - "
                   "-vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -pix_fmt yuv420p -crf 18 \"%s\"",
                   w_, h_, fps_, path_.c_str());
-    pipe_ = popen(cmd, "w");
+    pipe_ = os::feed(cmd); // ours alone: the formula typesetter, started later, must not inherit it (rm/os.hpp)
     if (!pipe_) { path_.clear(); UnloadImage(img); return; }
-    // ours alone: a helper started later (the formula typesetter, on a lesson's first formula) would inherit the
-    // pipe's writing end, ffmpeg would never see it close, and stop() would wait for ffmpeg forever
-    fcntl(fileno(pipe_), F_SETFD, FD_CLOEXEC);
   }
   if (img.width == w_ && img.height == h_) fwrite(img.data, 4, (size_t)w_ * h_, pipe_);
   UnloadImage(img);
 }
 void Recorder::stop() {
-  if (pipe_) { pclose(pipe_); pipe_ = nullptr; std::printf("recorded %s\n", path_.c_str()); }
+  if (pipe_) { os::feedDone(pipe_); pipe_ = nullptr; std::printf("recorded %s\n", path_.c_str()); }
   path_.clear();
 }
 

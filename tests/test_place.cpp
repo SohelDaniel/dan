@@ -1,6 +1,5 @@
 // Unit and property tests for the placement module (markup/place). No window, no raylib:
 //   make test
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 #include "../markup/place/check.hpp"
 #include "../markup/place/grid.hpp"

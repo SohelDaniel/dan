@@ -1,0 +1,65 @@
+#!/bin/bash
+# Dan for Windows, built and tried from the Mac in a Parallels machine. Claude Code and the checkout stay on the
+# Mac; `prlctl exec` runs a command in Windows as the machine's own account, and files go in and out as a tar
+# stream through that same command (byte for byte: checked). Such a command has no desktop: a window needs
+# someone signed in to Windows.
+#
+#   tools/windows/vm.sh setup            once: MSYS2 (clang), raylib 6.0 and Node into C:\dan and C:\msys64
+#   tools/windows/vm.sh sync             this checkout (what git tracks, and what is new and not ignored) into C:\dan\src
+#   tools/windows/vm.sh sh 'make'        a bash line in C:\dan\src, in MSYS2's CLANG64 environment
+#   tools/windows/vm.sh desk 'make …'    the same on the desktop of whoever is signed in to Windows: what opens a window
+#   tools/windows/vm.sh ps 'Get-Date'    a PowerShell line
+#   tools/windows/vm.sh get DIR FILE…    files of C:\dan\src (as bash names them there) into DIR on the Mac
+#
+# DAN_WIN_VM names the machine (default "Windows 11"). Nothing is built on the Mac's side of a shared folder: a
+# Mac build and a Windows build would write over each other.
+set -euo pipefail
+VM=${DAN_WIN_VM:-Windows 11}
+HERE=$(cd "$(dirname "$0")/../.." && pwd -P)
+BASH='C:\msys64\usr\bin\bash.exe'
+WTAR='C:\Windows\System32\tar.exe'
+
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+REFUSED='PrlJob_GetResult: Invalid argument'
+
+# A command in Windows, fed the file $1 ("" for nothing). Parallels now and then refuses one with "PrlJob_GetResult:
+# Invalid argument" in place of running it: it is then asked again (seen about once in twenty, with nothing in
+# common between the commands).
+fed() {
+  local input=${1:-/dev/null} try rc; shift
+  for try in 1 2 3 4; do
+    rc=0; prlctl exec "$VM" "$@" < "$input" > "$TMP/out" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] && grep -q "$REFUSED" "$TMP/out" && [ "$(wc -l < "$TMP/out")" -le 2 ]; then sleep 1; continue; fi
+    break
+  done
+  tr -d '\r' < "$TMP/out"; return "$rc"
+}
+run() { fed "" "$@"; }
+msys() { # msys "" 'line' as the machine; msys --current-user 'line' as whoever is signed in
+  local who=$1; shift
+  printf '%s\n' 'export MSYSTEM=CLANG64 CHERE_INVOKING=1; source /etc/profile' 'export PATH="/c/dan/deps/node:$PATH"' 'cd /c/dan/src' "$@" > "$TMP/line.sh"
+  fed "$TMP/line.sh" $who "$BASH" -s
+}
+sync() {
+  run cmd /c 'if not exist C:\dan\src mkdir C:\dan\src' >/dev/null
+  (cd "$HERE" && git ls-files -co --exclude-standard -z | COPYFILE_DISABLE=1 tar --null --no-xattrs -cf "$TMP/sync.tar" -T -)
+  fed "$TMP/sync.tar" "$WTAR" -xf - -C 'C:\dan\src'
+}
+
+case "${1:-}" in
+  setup) sync; run powershell -NoProfile -ExecutionPolicy Bypass -File 'C:\dan\src\tools\windows\setup.ps1' ;;
+  sync) sync ;;
+  sh) shift; msys "" "$*" ;;
+  desk) shift; msys --current-user "$*" ;;
+  ps)
+    shift
+    printf '%s\n' "$*" > "$TMP/cmd.ps1"; tar -cf "$TMP/cmd.tar" -C "$TMP" cmd.ps1
+    run cmd /c 'if not exist C:\dan\tmp mkdir C:\dan\tmp' >/dev/null
+    fed "$TMP/cmd.tar" "$WTAR" -xf - -C 'C:\dan\tmp'
+    run powershell -NoProfile -ExecutionPolicy Bypass -File 'C:\dan\tmp\cmd.ps1' ;;
+  get)
+    dir=$2; shift 2; mkdir -p "$dir"
+    printf '%s\n' 'cd /c/dan/src' "tar -cf - $*" > "$TMP/line.sh"
+    prlctl exec "$VM" "$BASH" -s < "$TMP/line.sh" 2>/dev/null | tar -xf - -C "$dir" ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

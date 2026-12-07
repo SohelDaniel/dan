@@ -4,10 +4,17 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#ifdef _WIN32
+// curl's header brings windows.h, which names its own things Rectangle, CloseWindow and ShowCursor as raylib
+// does: its drawing and window halves are left out, and nothing here wants them
+#define WIN32_LEAN_AND_MEAN
+#define NOGDI
+#define NOUSER
+#endif
 #include <curl/curl.h>
 #include <fstream>
 #include <sstream>
-#include <sys/stat.h>
+#include <filesystem>
 
 namespace mk {
 
@@ -74,7 +81,8 @@ std::string Tts::loadKey(const std::string &cli) {
 Tts::Tts(TtsConfig cfg) : cfg_(std::move(cfg)) {
   instance_ = this;
   curl_global_init(CURL_GLOBAL_DEFAULT);
-  mkdir(cfg_.cacheDir.c_str(), 0755);
+  std::error_code failed; // a cache that cannot be made is only a voice asked for again
+  std::filesystem::create_directory(cfg_.cacheDir, failed);
   if (!cfg_.silent && !IsAudioDeviceReady()) InitAudioDevice();
   if (cfg_.silent) {
     // a video being saved: no device is opened and nothing is played

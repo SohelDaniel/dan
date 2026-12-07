@@ -1,6 +1,5 @@
 // Unit tests for the markup parser (markup/script.cpp).
 //   make test
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 #include "../markup/script.hpp"
 #include <algorithm>

@@ -10,7 +10,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const save = process.argv.includes('--save');
 const placer = process.argv.includes('--placer') ? process.argv[process.argv.indexOf('--placer') + 1] : 'new';
-const GOLDEN = path.join(ROOT, 'tests', 'golden', placer === 'old' ? 'layout-old.json' : 'layout-new.json'); // one baseline per placer
+// One baseline per placer, and per system: text is measured in the system's own fonts (Arial Unicode on a Mac,
+// Arial on Windows), so the same engine gives slightly different scores. With one font file both give the same.
+const SYSTEM = process.platform === 'win32' ? 'windows' : '';
+const GOLDEN = path.join(ROOT, 'tests', 'golden', SYSTEM, placer === 'old' ? 'layout-old.json' : 'layout-new.json');
 const TOL = 2; // score points of slack (sampling is time-based)
 
 const files = [...fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => f.endsWith('.dan')).map((f) => 'scripts/' + f),

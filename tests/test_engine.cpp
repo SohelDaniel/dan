@@ -1,10 +1,10 @@
 // Unit tests for the engine, headless (font metrics only, no window): identity, colour, views, layout,
 // annotations, the learner's sliders. Each case is a bug that once shipped, or a rule the dictionary makes.
 //   make test
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 #include "../markup/engine.hpp"
 #include "../rm/raymanim.hpp"
+#include <sstream>
 
 using namespace mk;
 

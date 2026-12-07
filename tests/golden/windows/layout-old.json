@@ -1,0 +1,326 @@
+{
+ "chat/examples/bsearch.dan": {
+  "mean": 99.7,
+  "worst": 83,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "chat/examples/compare.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "chat/examples/derivative.dan": {
+  "mean": 97.6,
+  "worst": 85.8,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "chat/examples/heart.dan": {
+  "mean": 99.4,
+  "worst": 94,
+  "final": 100,
+  "maxOverlaps": 2
+ },
+ "chat/examples/lesson.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "chat/exemplars/bsearch.dan": {
+  "mean": 99.7,
+  "worst": 83,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "chat/exemplars/compare.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "chat/exemplars/derivative.dan": {
+  "mean": 98,
+  "worst": 85.8,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "chat/exemplars/descent.dan": {
+  "mean": 88.1,
+  "worst": 72.7,
+  "final": 72.8,
+  "maxOverlaps": 1
+ },
+ "chat/exemplars/heart.dan": {
+  "mean": 99.4,
+  "worst": 94,
+  "final": 100,
+  "maxOverlaps": 2
+ },
+ "chat/exemplars/median.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "chat/exemplars/newton.dan": {
+  "mean": 100,
+  "worst": 97.9,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "chat/exemplars/photosynthesis.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "chat/exemplars/vectors.dan": {
+  "mean": 86.6,
+  "worst": 72.2,
+  "final": 72.2,
+  "maxOverlaps": 2
+ },
+ "scripts/annotate-graph.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/annotate.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/area.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/attach.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/backprop.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/bank.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/compound.dan": {
+  "mean": 94.3,
+  "worst": 68.6,
+  "final": 100,
+  "maxOverlaps": 5
+ },
+ "scripts/contract.dan": {
+  "mean": 98,
+  "worst": 98,
+  "final": 98,
+  "maxOverlaps": 0
+ },
+ "scripts/derivative.dan": {
+  "mean": 57,
+  "worst": 2.2,
+  "final": 2.2,
+  "maxOverlaps": 7
+ },
+ "scripts/descent.dan": {
+  "mean": 94.9,
+  "worst": 70,
+  "final": 91.1,
+  "maxOverlaps": 1
+ },
+ "scripts/energy.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/fields.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/grid.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/hebrew.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/hide.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/histogram.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/integral.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/lanes.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/law.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/learner.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/loop.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/mean.dan": {
+  "mean": 99,
+  "worst": 65.5,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "scripts/pointers.dan": {
+  "mean": 99.3,
+  "worst": 83.3,
+  "final": 100,
+  "maxOverlaps": 2
+ },
+ "scripts/recursion.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/send.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/sequence.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/showcase.dan": {
+  "mean": 96.2,
+  "worst": 74.7,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "scripts/space-cross.dan": {
+  "mean": 92.9,
+  "worst": 69.8,
+  "final": 100,
+  "maxOverlaps": 2
+ },
+ "scripts/space-determinant.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/space-downhill.dan": {
+  "mean": 95.6,
+  "worst": 91.2,
+  "final": 100,
+  "maxOverlaps": 3
+ },
+ "scripts/space-field.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/space-kinds.dan": {
+  "mean": 96.6,
+  "worst": 94.5,
+  "final": 94.5,
+  "maxOverlaps": 1
+ },
+ "scripts/space-saddle.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/steps.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/timeline.dan": {
+  "mean": 96,
+  "worst": 96,
+  "final": 96,
+  "maxOverlaps": 0
+ },
+ "scripts/views-compare.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/views-mixed.dan": {
+  "mean": 99.8,
+  "worst": 97,
+  "final": 100,
+  "maxOverlaps": 1
+ },
+ "scripts/views-plots.dan": {
+  "mean": 97,
+  "worst": 97,
+  "final": 97,
+  "maxOverlaps": 1
+ },
+ "scripts/views.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/zoom.dan": {
+  "mean": 94.8,
+  "worst": 80.7,
+  "final": 97,
+  "maxOverlaps": 4
+ }
+}
