@@ -48,14 +48,24 @@ the app (the engine, Node, Python, MathJax), except Claude: Dan asks Claude thro
 shows the two lines that install Claude Code and sign you in. A voice is optional (an [Inworld](https://inworld.ai)
 key, pasted in Settings).
 
+On Windows 10 or 11, open PowerShell, paste this line and press Enter:
+
+```powershell
+irm https://danielsohel.com/dan/install.ps1 | iex
+```
+
+It puts Dan in your own programs folder with a Start menu entry and asks for no administrator. This is Dan's
+first version for Windows, for people who want to try it: saving a lesson as a video and python blocks are not
+in it yet, and it is not signed, so a PC where Smart App Control is switched on will refuse it.
+
 **To update, paste the same line again.** It replaces the app only when there is something newer, and your
-lessons, courses and settings (in `~/Library/Application Support/Dan`) stay as they were. In Dan, Settings has
-"Check for updates". [danielsohel.com/dan](https://danielsohel.com/dan) has all of it step by step: the first
-start, the voice key, what leaves your Mac, how to remove it.
+lessons, courses and settings (in `~/Library/Application Support/Dan`, on Windows `%LOCALAPPDATA%\Dan`) stay as
+they were. In Dan, Settings has "Check for updates". [danielsohel.com/dan](https://danielsohel.com/dan) has all
+of it step by step: the first start, the voice key, what leaves your computer, how to remove it.
 
 To work on Dan, or to run it on a Mac the app is not built for, [build it from source](#build-from-source).
 
-On Windows, or with another AI than Claude? [Say what you would use Dan on](https://danielsohel.com/dan#poll):
+With another AI than Claude, or on Linux? [Say what you would use Dan on](https://danielsohel.com/dan#poll):
 three questions, no account.
 
 ## What it does
@@ -209,8 +219,8 @@ the `chat/` folder, are ignored by git, and go nowhere except to Claude (your qu
 sentences to speak, and a question you speak with the microphone button, which is not kept on your Mac).
 
 Built and used on Apple silicon with macOS 26. A friend runs it on macOS 14, where every test passes; Intel Macs
-are untried. The engine's build links macOS frameworks,
-so Linux does not work at the moment. Without the app, `tutor` opens the same interface in a browser with the
+are untried. The Windows app is built and tested in a Windows 11 virtual machine, and no PC of its own has run it
+yet. Linux does not work at the moment. Without the app, `tutor` opens the same interface in a browser with the
 stage in a window of its own.
 
 ### The app, courses and the map (macOS)
@@ -273,7 +283,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `themes/`, `chat/theme.mjs`, `tools/palette/` | the looks: one theme file for the stage and the page, the page's colours made from the engine's reading of it, and the check that a look's colours stay apart |
 | `app/` | the app: the window that holds the interface and the stage (`shell.mm` on a Mac, `shell_win.cpp` on Windows, one `shell.h` for both), the bundle and its installer |
 | `install.sh`, `tools/release.sh`, `tools/release/` | Dan as an app anyone installs: the script behind the install line (it installs, updates and repairs), and the command that builds the package, tries it in an empty home and publishes a release |
-| `rm/os.*`, `chat/system.mjs`, `install.ps1`, `tools/windows/` | Dan on Windows, not released yet: one codebase, and these are the pieces a system has to itself. What the engine asks of the system (`os_posix.cpp`, `os_win.cpp`) and what the server does (how a program is started and stopped, what the page calls things); the script behind Windows' install line, with its test (`tests/install.ps1`); the tools that build and try it from a Mac in a Windows virtual machine (`vm.sh`), set that machine up (`setup.ps1`), and build the package and try it from an empty profile (`release.sh`) |
+| `rm/os.*`, `chat/system.mjs`, `install.ps1`, `tools/windows/` | Dan on Windows: one codebase, and these are the pieces a system has to itself. What the engine asks of the system (`os_posix.cpp`, `os_win.cpp`) and what the server does (how a program is started and stopped, what the page calls things); the script behind Windows' install line, with its test (`tests/install.ps1`); the tools that build and try it from a Mac in a Windows virtual machine (`vm.sh`), set that machine up (`setup.ps1`), and build the package and try it from an empty profile (`release.sh`) |
 | `chat/paths.mjs`, `chat/update.mjs` | where the tutor's own files are and where the learner's are (one place from a checkout, two in an installed app); "Check for updates" |
 | `chat/prompt.md`, `chat/toolbox.md`, `chat/examples/`, `chat/system-prompt.mjs` | the teaching protocol, 35 checked moves, annotated examples, and the prompt builder (the language section of this README is part of it) |
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
