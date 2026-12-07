@@ -22,7 +22,7 @@ BIDI_LIBS :=
 # setup.ps1 put them), the stage's window inside. The loader is a DLL that lies beside the program.
 WEBVIEW  := $(DEPS)/webview2/build/native
 WINDOW   := -isystem $(WEBVIEW)/include app/shell_win.cpp app/dan.res
-WINDOW_LIBS := -lshlwapi -ldwmapi
+WINDOW_LIBS := -lshlwapi -ldwmapi -lshcore
 LOADER   := WebView2Loader.dll
 # libcurl as setup.ps1 built it (HTTPS over Windows' own TLS, nothing else), named by its file so that no other
 # can be taken for it: MSYS2's own would link in libraries under the LGPL. The Windows libraries are the ones its

@@ -9,6 +9,7 @@
 // windows.h is included here and never beside raylib: the two name things alike (Rectangle, CloseWindow).
 #include <windows.h>
 #include <dwmapi.h>
+#include <shellscalingapi.h>
 #include <fcntl.h>
 #include <io.h>
 #include <shellapi.h>
@@ -103,7 +104,15 @@ static const wchar_t *kAtPageStart =
     L"addEventListener('DOMContentLoaded', () => { const s = document.createElement('style');"
     L"  s.textContent = 'body.app { --strip: 0px !important; }'; document.head.appendChild(s); });";
 
-static double scale() { return gHost ? GetDpiForWindow(gHost) / 96.0 : 1.0; } // the page's pixels to the screen's
+// The display's scale where a window lies, asked of the screen itself: the page (WebView2) and the stage (GLFW) both
+// go by the screen, and a window's own idea of its scale is not kept up for one that is hidden, or for the stage's
+// once the scale changes while the app is open (tried: the stage was then placed half as large again).
+static double screenScale(HWND w) {
+  UINT x = 96, y = 96;
+  if (FAILED(GetDpiForMonitor(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &x, &y)) || !x) return GetDpiForWindow(w) / 96.0;
+  return x / 96.0;
+}
+static double scale() { return gHost ? screenScale(gHost) : 1.0; } // the page's pixels to the screen's
 static void run(const wchar_t *js) { if (gWeb) gWeb->ExecuteScript(js, nullptr); }
 static bool stageShown() { return gStage && (GetWindowLongPtrW(gStage, GWL_STYLE) & WS_VISIBLE); }
 static void hideStage() { if (gStage) ShowWindow(gStage, SW_HIDE); }
@@ -520,7 +529,12 @@ const char *shellKeyboard(void) { return gStage && GetFocus() == gStage ? "stage
 void shellStageClicked(void) { if (gStage) SetFocus(gStage); }
 
 // a mouse-moved message in the stage's own queue, as the system puts one there
-void shellPointerAt(void *window, double x, double y) { PostMessageW((HWND)window, WM_MOUSEMOVE, 0, MAKELPARAM((int)x, (int)y)); }
+// The place is given in the stage's own units, which at a display scale of 125% are not the screen's pixels: a real
+// move carries the screen's pixels, so that is what the window is told.
+void shellPointerAt(void *window, double x, double y) {
+  const double k = screenScale((HWND)window);
+  PostMessageW((HWND)window, WM_MOUSEMOVE, 0, MAKELPARAM((int)std::lround(x * k), (int)std::lround(y * k)));
+}
 
 void shellWait(double seconds) {
   if (gController && gStage && GetFocus() == gStage) gController->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); // the keyboard is the page's
