@@ -17,8 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
-import { pythonBlocks, SANDBOX } from './system.mjs';
+import { pythonBlocks, SANDBOX, spawn, spawnSync } from './system.mjs';
 
 const LIMITS = { cpuSeconds: 4, wallMs: 5000, outputBytes: 256 * 1024, eachMax: 200 };
 const CAN_RUN = pythonBlocks(); // false where there is no sandbox to run a block in: the module still loads

@@ -395,6 +395,7 @@ int main(int argc, char **argv) {
   // recording: a hidden window (the video is the output; nothing to watch while it renders), and no vsync, so
   // frames come as fast as they render (video time is fixed at 1/60 s a frame)
   if (!record.empty()) wakeDisplay();
+  if (app && shellAlreadyOpen(port)) return 0; // opened a second time: the first has come forward
   // a test run of the app (TUTOR_APP_SHOT) keeps its window hidden: it must not land on the desktop of someone at
   // work, or be tiled, focused or closed by them. TUTOR_APP_SIZE=WxH gives it the size to be tested at
   const bool testRun = app && std::getenv("TUTOR_APP_SHOT");
@@ -408,7 +409,9 @@ int main(int argc, char **argv) {
   if (app && !testRun) shellScreenRoom(&roomX, &roomY, &roomW, &roomH);
   const bool fitted = roomW > 0 && (appW > roomW || appH > roomH - kTitleBar);
   if (fitted) { appW = std::min(appW, roomW); appH = std::min(appH, roomH - kTitleBar); }
-  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (testRun || std::getenv("TUTOR_TOUCH") ? FLAG_WINDOW_HIDDEN : 0) |
+  // (where the app's window is the shell's own, the stage's window opens hidden and is first seen inside it)
+  const bool unseen = testRun || std::getenv("TUTOR_TOUCH") || (app && shellOwnWindow());
+  SetConfigFlags(FLAG_MSAA_4X_HINT | (record.empty() ? FLAG_WINDOW_HIGHDPI : FLAG_WINDOW_HIDDEN) | (unseen ? FLAG_WINDOW_HIDDEN : 0) |
                  (live || !record.empty() ? 0 : FLAG_VSYNC_HINT) | (app ? FLAG_WINDOW_RESIZABLE : 0));
   if (live) keepAwake();
   SetTraceLogLevel(LOG_WARNING);
@@ -489,7 +492,7 @@ int main(int argc, char **argv) {
       std::string buf;
       char chunk[4096];
       while (app) {
-        ssize_t n = read(STDIN_FILENO, chunk, sizeof chunk);
+        ssize_t n = read(fileno(stdin), chunk, sizeof chunk); // (not descriptor 0 by number: a Windows program with no console has its streams elsewhere)
         if (n <= 0) { buf.clear(); std::this_thread::sleep_for(std::chrono::milliseconds(100)); continue; }
         buf.append(chunk, (size_t)n);
         for (size_t nl; (nl = buf.find('\n')) != std::string::npos; buf.erase(0, nl + 1)) {

@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './system.mjs';
 import { HOME as ROOT, WORK, work } from './paths.mjs'; // ROOT: the tutor's own files (themes/); WORK: where an engine is run
 
 const RICE = path.join(os.homedir(), '.config', 'desktop-rice');

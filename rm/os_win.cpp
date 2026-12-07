@@ -37,7 +37,14 @@ static std::string slashed(std::string p) {
 
 void init() {
   _set_fmode(_O_BINARY);
-  for (int fd : {0, 1, 2}) _setmode(fd, _O_BINARY);
+  // A program with no console (the app as it is opened from the Start menu) has no standard streams at all, and
+  // a write to one fails. Each is given nowhere to go: a printf is then harmless, and the app's window can make
+  // them its talk with the server (app/shell_win.cpp), as on the Mac.
+  if (_fileno(stdin) < 0) (void)std::freopen("NUL", "rb", stdin);
+  if (_fileno(stdout) < 0) (void)std::freopen("NUL", "wb", stdout);
+  if (_fileno(stderr) < 0 && std::freopen("NUL", "wb", stderr)) setvbuf(stderr, nullptr, _IONBF, 0); // (as stderr always is)
+  for (FILE *f : {stdin, stdout, stderr})
+    if (_fileno(f) >= 0) _setmode(_fileno(f), _O_BINARY);
   // a fault in a run nobody watches (a cover, a check) ends the run instead of waiting behind a panel
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 }

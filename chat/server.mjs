@@ -21,7 +21,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { systemFromArgs } from './system-prompt.mjs';
 import { runPython, substitute, blockHeader } from './compute.mjs';
@@ -43,7 +42,7 @@ import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
 import { WORK, ENGINE, INSTALLED, VERSION, kept, work } from './paths.mjs';
-import { whereIs, open as openInSystem, reveal, portHolders, videosHome, pageFor } from './system.mjs';
+import { whereIs, open as openInSystem, reveal, portHolders, videosHome, pageFor, spawn, spawnSeen } from './system.mjs';
 import * as update from './update.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)); // the server's own files: the page, the icons, the openings
@@ -253,7 +252,7 @@ function spawnStage() {
     return;
   }
   const args = [file('live.dan'), '--stdin', ...stageArgs(), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
-  stage = spawn(TUTOR, args, { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'] }); // where the voice key and the caches are
+  stage = spawnSeen(TUTOR, args, { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'] }); // where the voice key and the caches are
   wireStage();
 }
 function wireStage() {

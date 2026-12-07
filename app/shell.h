@@ -19,6 +19,15 @@ void shellRoomAsItIs(void);
 // left: all 0 when there is no screen.
 void shellScreenRoom(int *x, int *y, int *w, int *h);
 
+// Whether the app's window is one this file makes itself, with the stage's window put inside it (Windows): the
+// stage's window is then opened hidden, and is first seen in its place. On the Mac the stage's window is the
+// app's window, and the page is put into it.
+int shellOwnWindow(void);
+// Whether this app is already open on this port. If so its window has been brought forward, and this process
+// has nothing to do. (macOS does this itself for an app opened twice; Windows starts a second, whose server
+// would take the port from the first.) Asked before any window is opened.
+int shellAlreadyOpen(int port);
+
 // Take over the stage's window: the interface underneath, the stage on top (hidden until the page says where).
 void shellAttach(void *nsWindow);
 void shellLoad(const char *url);

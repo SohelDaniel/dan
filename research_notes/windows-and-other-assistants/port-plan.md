@@ -11,7 +11,7 @@ of it that asks the system for something.
 
 | where | what it asks | on Windows |
 |---|---|---|
-| `app/shell.mm` behind `app/shell.h` (C interface, 25 functions) | the app's window: web view, the stage's view over the page, menus, the microphone, the server as a child | `app/shell_win.cpp`: the same interface over Win32 and WebView2 (stage 5). Until then `app/shell_none.cpp`: no app window, the stage and a browser are two windows |
+| `app/shell.mm` behind `app/shell.h` (C interface, 25 functions) | the app's window: web view, the stage's view over the page, menus, the microphone, the server as a child | `app/shell_win.cpp`: the same interface over Win32 and WebView2 |
 | `main.cpp` | `setenv`, `chdir`, `signal(SIGPIPE/SIGTERM)`, `read(0)`, the installed app's layout (`Contents/MacOS`, `Contents/Resources/home`), `~/Library/Application Support/Dan`, a `:`-separated `PATH`, App Nap, waking the display | `rm/os.hpp`: `setEnv`, `enter`, the installed layout, the data folder, the path separator; signals only where they exist |
 | `markup/tex.cpp` | the typesetter (`node tools/tex/tex2paths.mjs`) as a child with two pipes: `pipe`, `posix_spawnp`, `fdopen` | `os::helper(argv, to, from)`: `CreateProcessW` with inherited pipe handles, as `FILE*` through `_open_osfhandle` |
 | `rm/raymanim.cpp` | `exePath` (`_NSGetExecutablePath`, `realpath`), `ownHome` (`stat`, `realpath`), the recorder (`popen` to ffmpeg, close-on-exec), four font paths | `os::exePath` (`GetModuleFileNameW`), `std::filesystem`, `_popen(…, "wb")`, Windows' font files |
@@ -85,8 +85,8 @@ as the machine's own account has no desktop: a window needs someone signed in to
 
 Each ends with its own check, and with the Mac's regressions run again whenever a shared file changed.
 
-1. **The engine compiles and runs without a window.** `rm/os.*`, `app/shell_none.cpp`, the Makefile's Windows
-   half, the manifest. Done when: the unit tests pass on Windows (`test_place`, `test_viz`, `test_script`,
+1. **The engine compiles and runs without a window.** `rm/os.*`, a stand-in for the app's window (gone since
+   stage 5), the Makefile's Windows half, the manifest. Done when: the unit tests pass on Windows (`test_place`, `test_viz`, `test_script`,
    `test_stretch`, `test_bidi`, `test_engine`), `make check` is clean over every script, `make append` shows
    only the Mac's four known differences, and the golden scores are compared with the Mac's row by row.
 2. **A window.** The stage opens, draws and writes frames (`--snapshot`); a frame is laid beside the Mac's.
@@ -133,3 +133,46 @@ What the plan did not know, each met by a test or a first run.
   left out there (`buildSystem`, chat/system-prompt.mjs). The Mac's prompt is the same text as before.
 - **In PowerShell a program named in quotes runs only after `&`**: the set-up's sign-in line is written so
   (`signInLine`, chat/claude.mjs), also for a user folder with a space in its name.
+- **The voice, as far as a machine with no ears can say** (stage 4; a probe that plays one sentence through the
+  real device at volume zero and holds the recording's clock against the wall's). Inworld answers over libcurl
+  and Windows' own TLS (the first request 2.8 s cold, then 1.05 s and 0.73 s; the Mac 0.69 s); miniaudio opens
+  WASAPI with the same format and period (1440 frames) as the Mac's Core Audio; at speeds 1, 1.5 and 2 a
+  sentence plays out within a quarter of a second of its length; the disk cache reads back whole. One oddity:
+  the first sentence after the device opens runs 66 to 80 ms ahead of the wall over its first three seconds,
+  later sentences do not, and the Mac never does: taken to be the test machine's virtual sound device, not
+  shown. `kOutputLatency` is left at the Mac's 64 ms: what a real PC's speakers add is not known, and nobody
+  has heard it.
+- **WebView2 with this compiler** (stage 5). Microsoft's SDK is a NuGet package (a zip; `setup.ps1` fetches
+  1.0.4370.26, pinned by SHA-256): one header and a loader, `WebView2Loader.dll`, which lies beside the
+  program. The header compiles with clang; what is missing is Microsoft's own glue: the callback templates
+  (WRL) and `__uuidof` for these interfaces. So each callback is a small class of ours, told its interface's
+  id as text (`Answer` in app/shell_win.cpp; the ids are read from the header and were checked against it).
+- **The window is three windows.** A window of ours holds the page (WebView2) and, as a child over the page's
+  canvas, the window raylib opened (opened hidden, re-parented: `shellOwnWindow`). The page is the Mac's page,
+  untouched: a few lines run before it give it `window.webkit.messageHandlers` over WebView2's own channel.
+  There is no `mic` handler among them, so the page records a spoken question itself, as in a browser.
+  Windows cuts a top-level window to the screen, so a test's size (`TUTOR_APP_SIZE`) is read by the shell.
+- **A hidden web view does not lay itself out** (Chromium stops for a window nobody can see): a test run asks
+  it to all the same (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set only then). For a picture of the window
+  as Windows composes it, stage over page, a run can be shown to the system and to nobody else
+  (`TUTOR_APP_CLOAK`: `window.bmp` beside the usual files).
+- **The server's descriptors 3, 4 and 5 are handed over the way Node's own C library reads them**
+  (`lpReserved2` of `CreateProcess`: a count, a byte of flags each, a handle each), with only those handles
+  inherited, and the server in a Job Object that ends with the app. A server with no window cannot be asked
+  to stop (above): the app stops talking instead, the server leaves when the stage's events end (it always
+  did: `stage.stdout.on('end')`), and what is left after three seconds ends with the job.
+- **Who opens console windows** (measured in the test machine by listing visible windows). A server started
+  with a console that has no window (`CREATE_NO_WINDOW`, as the app starts it) passes that console on: no
+  window opens for Claude Code or anything else it starts. A server with no console at all (started
+  detached) gets a Windows Terminal window for each program it starts, unless told `windowsHide`. Every
+  start goes through chat/system.mjs, which says so (one program is started to be seen: the stage beside a
+  browser, whose window would otherwise stay hidden, since GLFW shows a window as its program was started).
+- **A program with no console has no standard streams** (`Dan.exe`, linked as a Windows app proper so that no
+  black window opens with it): `_fileno(stdout)` is -2 and a write fails. `rm::os::init` gives each stream
+  nowhere to go, and the engine reads its lines from `fileno(stdin)`, never from descriptor 0 by number.
+- **Opened twice, Windows starts a second app**, whose server would take the port from the first
+  (`shellAlreadyOpen`: a named mutex for the port; the first one's window comes forward).
+- **Not seen** (stage 5): a display scale other than 100% (most laptops are 125 or 150%; the test machine is
+  at 100%); the window dragged or resized by a hand (Windows runs its own loop meanwhile, and the stage
+  stands still for it, as in any GLFW program); a wheel or a pinch over the stage; the microphone.
+

@@ -4,7 +4,7 @@
 //   anything that reads as text (markdown, JSON, CSV, code, ...) -> a text block named after the file.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './system.mjs';
 
 const IMAGE = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 const TEXT_LIMIT = 400_000; // characters of one text file sent to Claude; more is cut, with a note

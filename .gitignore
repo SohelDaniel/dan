@@ -52,3 +52,7 @@ chat/mcp/mcp.json
 /docs/plan-one-app.md
 /docs/plan-app-courses.md
 /.notes.git/
+# Windows build output
+*.exe
+app/dan.res
+/WebView2Loader.dll

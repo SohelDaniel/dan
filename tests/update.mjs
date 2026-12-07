@@ -93,5 +93,17 @@ check_("the sign-in line names Claude Code by where it is, in the Mac's way", si
 check_("and in PowerShell's: quoted after &, also in a folder with a space or a quote in its name", signInLine('C:\\Users\\Dana Lev\\.local\\bin\\claude.exe', true) === "& 'C:\\Users\\Dana Lev\\.local\\bin\\claude.exe' auth login"
   && signInLine("C:\\Users\\O'Neil\\claude.exe", true) === "& 'C:\\Users\\O''Neil\\claude.exe' auth login" && signInLine('', true) === '& "$HOME\\.local\\bin\\claude.exe" auth login', signInLine('', true));
 
+// ---- a program the server starts opens no console window on Windows: each is started through chat/system.mjs
+const reaches = fs.readdirSync(path.join(root, 'chat')).filter((f) => f.endsWith('.mjs') && f !== 'system.mjs')
+  .filter((f) => /node:child_process|require\(['"]child_process/.test(fs.readFileSync(path.join(root, 'chat', f), 'utf8')));
+check_('no module of the server but chat/system.mjs starts a program by itself', reaches.length === 0, reaches);
+const system = await import('../chat/system.mjs');
+const said = system.spawnSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.argv.length))'], { encoding: 'utf8' });
+check_('a program started through it runs as it would, its options kept', said.status === 0 && said.stdout === '1', said.stderr);
+const src = fs.readFileSync(path.join(root, 'chat', 'system.mjs'), 'utf8');
+check_('and each of its four ways of starting one says windowsHide', ['spawn', 'spawnSync', 'execFile', 'execFileSync']
+  .every((n) => new RegExp(`export const ${n} = \\(program, args, options(, done)?\\) => child\\.${n}\\(program, args, unseen\\(options\\)`).test(src)) && /const unseen = \(options\) => \(\{ windowsHide: true, \.\.\.options \}\);/.test(src));
+check_("the stage beside a browser is the one program started to be seen", /stage = spawnSeen\(TUTOR/.test(server));
+
 console.log(failed ? `\n${failed} FAILED` : '\nupdate: all ok');
 process.exit(failed ? 1 : 0);

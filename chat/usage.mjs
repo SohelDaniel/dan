@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './system.mjs';
 import { fileURLToPath } from 'node:url';
 import { kept, VERSION } from './paths.mjs';
 

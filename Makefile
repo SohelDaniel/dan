@@ -18,8 +18,12 @@ FRAMEWORKS := -lole32 -lshell32 -luuid -static
 OS_SRC   := rm/os_win.cpp
 BIDI_SRC := rm/bidi.cpp rm/icu_win.cpp
 BIDI_LIBS :=
-WINDOW   := app/shell_none.cpp app/dan.res
-WINDOW_LIBS :=
+# The app's window: the page in WebView2 (Windows' own web view; its header and loader are Microsoft's SDK, where
+# setup.ps1 put them), the stage's window inside. The loader is a DLL that lies beside the program.
+WEBVIEW  := $(DEPS)/webview2/build/native
+WINDOW   := -isystem $(WEBVIEW)/include app/shell_win.cpp app/dan.res
+WINDOW_LIBS := -lshlwapi -ldwmapi
+LOADER   := WebView2Loader.dll
 CURL     := $(shell pkg-config --static --cflags --libs libcurl)
 INSTALL_TEST := @echo "skip  tests/install.sh: the install line is the Mac's"
 PALETTE_TEST := @echo "skip  tools/palette/check.py: the themes are one set of files, checked on the Mac"
@@ -42,11 +46,22 @@ PLACE_SRC := $(wildcard markup/place/*.cpp)
 VIZ_SRC := $(wildcard markup/viz/*.cpp)
 MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/touch.cpp markup/hand.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/stretch.cpp markup/tex.cpp
 
-all: tutor$X manim_demo$X
+all: tutor$X manim_demo$X $(LOADER)
 
-# app/shell.mm is the app's window (a web view beside the stage) and the server it starts: `tutor --app`
-tutor$X: main.cpp $(filter-out -%,$(WINDOW)) app/shell.h $(LIB_SRC) $(MK_SRC) rm/*.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
+WebView2Loader.dll: $(WEBVIEW)/x64/WebView2Loader.dll
+	cp $< $@
+
+# app/shell.mm (the Mac) and app/shell_win.cpp (Windows) are the app's window, a web view with the stage in it,
+# and the server it starts: `tutor --app`
+tutor$X: main.cpp $(filter app/%,$(WINDOW)) app/shell.h $(LIB_SRC) $(MK_SRC) rm/*.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
 	$(CXX) $(DEFS) $(CXXFLAGS) main.cpp $(WINDOW) $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) $(WINDOW_LIBS) $(CURL)
+
+ifeq ($(OS),Windows_NT)
+# The app as a release packs it: the same program, as a Windows app proper. Opened from the Start menu, a console
+# program brings a black window with it; this one has no console (and so no standard streams: rm/os_win.cpp).
+Dan.exe: tutor.exe
+	$(CXX) $(DEFS) $(CXXFLAGS) main.cpp $(WINDOW) $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) $(WINDOW_LIBS) $(CURL) -mwindows
+endif
 
 manim_demo$X: examples/manim_demo.cpp $(LIB_SRC) rm/*.hpp
 	$(CXX) $(DEFS) $(CXXFLAGS) examples/manim_demo.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)
@@ -151,6 +166,6 @@ mcp: chat/mcp/node_modules
 	cd $* && npm install --no-audit --no-fund
 
 clean:
-	rm -f tutor$X manim_demo$X $(UNIT) tests/test_fonts$X tests/bench_place$X app/dan.res
+	rm -f tutor$X manim_demo$X $(UNIT) tests/test_fonts$X tests/bench_place$X app/dan.res $(LOADER)
 
 .PHONY: all check clean tex mcp test unit test-fonts golden bench append

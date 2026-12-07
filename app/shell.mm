@@ -251,6 +251,9 @@ void shellScreenRoom(int *x, int *y, int *w, int *h) {
   *h = (int)room.size.height;
 }
 
+int shellOwnWindow(void) { return 0; }      // the stage's window is the app's window: the page is put into it
+int shellAlreadyOpen(int) { return 0; }     // macOS brings an app that is opened twice forward by itself
+
 void shellAttach(void *nsWindow) {
   gWin = (__bridge NSWindow *)nsWindow;
   gShell = [TutorShell new];

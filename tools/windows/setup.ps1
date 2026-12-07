@@ -1,4 +1,5 @@
-# Prepare a Windows machine to build Dan: MSYS2 with clang (its CLANG64 environment), raylib 6.0 and Node.
+# Prepare a Windows machine to build Dan: MSYS2 with clang (its CLANG64 environment), raylib 6.0, Node and the
+# WebView2 SDK.
 # Run once, as an administrator; run again and it only fetches what is missing. Everything goes under C:\dan
 # and C:\msys64. Each download is checked against the SHA-256 its publisher gives.
 $ErrorActionPreference = 'Stop'
@@ -53,6 +54,16 @@ if (-not (Test-Path "$deps\node\node.exe")) {
   Expand-Archive -Force $zip $deps
   if (Test-Path "$deps\node") { Remove-Item -Recurse -Force "$deps\node" }
   Rename-Item "$deps\node-v24.23.0-win-x64" 'node'
+}
+
+# The WebView2 SDK 1.0.4370.26, Microsoft's own (a NuGet package, which is a zip): the header and the loader the
+# app's window is built with (app/shell_win.cpp). The web view itself is part of Windows 11.
+if (-not (Test-Path "$deps\webview2\build\native\include\WebView2.h")) {
+  $zip = "$deps\microsoft.web.webview2.1.0.4370.26.zip"
+  Fetch 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg' $zip `
+        '1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4'
+  if (Test-Path "$deps\webview2") { Remove-Item -Recurse -Force "$deps\webview2" }
+  Expand-Archive -Force $zip "$deps\webview2"
 }
 
 Msys 'clang++ --version | head -1; make --version | head -1; /c/dan/deps/node/node.exe --version'

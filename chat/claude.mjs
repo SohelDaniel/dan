@@ -5,11 +5,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFile, execFileSync } from 'node:child_process';
 import { listener, promptId } from './usage.mjs';
 import crypto from 'node:crypto';
 import { INSTALLED, kept, work } from './paths.mjs';
-import { WINDOWS, COMPUTER, TERMINAL, appSupport, whereIs } from './system.mjs';
+import { WINDOWS, COMPUTER, TERMINAL, appSupport, whereIs, spawn, execFile, execFileSync } from './system.mjs';
 
 export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
   .filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^CLAUDE_PID$|^CLAUDE_EFFORT$/.test(k)));

@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn } from './system.mjs';
 
 // dir: where pictures are kept. tutor: the engine (a test's stand-in may be a program and the arguments it begins
 // with). cwd: where it is run (it reads themes/ from there).
