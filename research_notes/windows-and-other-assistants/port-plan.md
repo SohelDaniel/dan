@@ -275,3 +275,29 @@ What the plan did not know, each met by a test or a first run.
   where it is on, Windows will refuse it, and nothing here can say with which words); "Dan is opening" at
   the installer's end (every run was told not to open it); a download from GitHub (every run read a folder
   laid out as GitHub's); the publish path.
+
+### After the stages: the display's scale, and the first release (2026-12-07)
+
+- **Most laptops run Windows at 125 or 150%, and the stage was only right at 100.** At 125% the app's own test
+  failed first for a reason of its own: its pointer was posted in the stage's units, where a real move
+  carries the screen's pixels (`shellPointerAt` now multiplies). The real fault showed when the scale was
+  changed while Dan was open: the page (WebView2) and the stage (GLFW) both follow the screen's scale, while
+  a window's own idea of it (`GetDpiForWindow`) is not kept up for a hidden window, nor for the stage's child
+  window after a change. The stage was placed half as large again, or two thirds the size. The window now
+  asks the screen (`screenScale`: `GetDpiForMonitor`, hence `-lshcore`). Checked at 125% and 150% from the
+  start (the app's test 6 of 6 at each; a lesson's picture composed and read by eye at 125%) and with the
+  scale changed while open in both directions, hidden and cloaked. Never under a real hand.
+- **The scale can be set for a test without the Settings app**: `SystemParametersInfo` with
+  `SPI_SETLOGICALDPIOVERRIDE` (0x009F; the value is a step relative to the scale Windows recommends;
+  0x009E reads it). It is a setting of whoever is signed in: ask first and put it back.
+- **A timing check fails when the Mac is busy.** `try`'s "main thread is not held up" (worst wait under
+  60 ms) read 68.8 ms while the Mac built and tried its own package at the same moment, and 6.5 ms alone.
+  The two packages are built one after the other.
+- **The website serves `install.ps1` as `application/octet-stream`** (GitHub Pages goes by the file's
+  ending), and `irm … | iex` takes it as text: tried in Windows PowerShell 5.1. Claude Code's own install
+  line, Deno's and Oh My Posh's are served the same way.
+- **Release 1.1.0 was the first with both systems**: six files, the publish path run for the first time.
+  The real line from the real website into a scratch profile: 16 s to install, "already the newest" when
+  pasted again. In a scratch profile no Start menu entry can be made, and the installer says so.
+- **Still not seen**: any PC but the test machine; Smart App Control switched on; a hand on the window; a
+  real answer from Claude on Windows (Claude Code there was signed out).
