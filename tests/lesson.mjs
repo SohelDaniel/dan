@@ -45,6 +45,9 @@ Say: "Here are two lists."
 Say: "We multiply them pair by pair, and add up what we got."
 mark s tex tex="1\\cdot 4 + 2\\cdot 5 + 3\\cdot 6 = 32"
 Say: "Here it comes to 32."
+mark w param value=6
+Say: "Make the |last|last one twice as heavy, and the sum is {1*4 + 2*5 + 3*w}."
+@last morph w.value -> 12 1s
 \`\`\`
 `);
 const env = { ...process.env, ...claudeStandIn(path.join(box, 'bin')), TUTOR_DATA: path.join(box, 'data'), TUTOR_USAGE: path.join(box, 'usage'),
@@ -65,6 +68,16 @@ try {
   if (!up) throw new Error('no server');
   check('a new chat opens on a question and its picture', !!up.opening?.ask, up.opening);
 
+  // what the stage says, as a page hears it: the sentences with their numbers in, not as they were written
+  const heard = [], listening = new AbortController();
+  fetch(AT + '/api/events', { signal: listening.signal }).then(async (r) => {
+    let kept = '';
+    for await (const chunk of r.body.pipeThrough(new TextDecoderStream())) {
+      const lines = (kept + chunk).split('\n');
+      kept = lines.pop();
+      for (const l of lines) if (l.startsWith('data: ')) { try { const e = JSON.parse(l.slice(6)); if (e.t === 'say') heard.push(e.text); } catch {} }
+    }
+  }).catch(() => {});
   const sent = await fetch(AT + '/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'how do two lists become one number' }) });
   check('a question is taken', sent.ok, sent.status);
   // written, then played: the stage says where it is among the spoken lines, and "ended" after the last
@@ -72,13 +85,21 @@ try {
   const last = done || await info();
   check('the answer is written and the stage plays it to its last sentence', !!done, last && { busy: last.busy, speaking: last.speaking, player: last.player, log: said() });
   const part = last?.player?.parts?.[0];
-  check('the lesson has its part, named, with its three sentences', part && JSON.stringify(part).includes('Pair by pair') && JSON.stringify(part).includes('Here it comes to 32'), part);
+  check('the lesson has its part, named, with its sentences', part && JSON.stringify(part).includes('Pair by pair') && JSON.stringify(part).includes('Here it comes to 32'), part);
   check('the chat is named after the question on its stage', last?.title === 'How do two lists become one number?', last?.title);
   check('what was said is in the transcript', JSON.stringify(last?.messages || []).includes('We multiply them pair by pair'), last?.messages?.length);
+  // The question was asked the moment the server answered, while its stage was still starting: the stage is given the
+  // lesson's lines once, however late it gets round to loading. And it has shown another script first (the opening):
+  // a sentence still says the number its own lines make, here after the change its cue brings.
+  listening.abort();
+  const lesson = ['Here are two lists.', 'We multiply them pair by pair, and add up what we got.', 'Here it comes to 32.'];
+  check('the stage says each sentence once, though it was still starting when the answer came', JSON.stringify(heard.slice(0, -1)) === JSON.stringify(lesson), heard);
+  check('and a sentence says the number its own lines make, on a stage that showed an opening first', heard.at(-1) === 'Make the last one twice as heavy, and the sum is 50.', heard.at(-1));
   check('the stage holds the lesson: both lists and the formula', ['mark a array', 'mark b array', 'mark s tex'].every((l) => (last?.state || '').includes(l)), last?.state);
   const chat = path.join(env.TUTOR_DATA, 'sessions', last?.session || '');
   const stageLog = fs.existsSync(path.join(chat, 'stage.log')) ? fs.readFileSync(path.join(chat, 'stage.log'), 'utf8') : '';
   check('the stage refused no line and the formula was typeset', !/parse:|TeX renderer unavailable|tex:/.test(stageLog), stageLog.slice(-400));
+  check('and nothing spoken is said to have no value', !/has no value/.test(stageLog + JSON.stringify(last?.issues || '')), (stageLog.match(/.*has no value.*/) || [])[0]);
   check('the answer is kept as the lesson\'s first part', fs.existsSync(path.join(chat, 'turns', '001.dan')), fs.existsSync(chat) ? fs.readdirSync(chat) : chat);
 
   // a cover: answered at once, drawn behind the answer by a second engine, then there

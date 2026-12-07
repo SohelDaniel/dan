@@ -245,13 +245,22 @@ function wear(b) {
   const spec = stageSpec(look, scheme()), now = path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : spec; // a file: the desktop's look, by what it says
   if (now !== worn && stageAlive()) { worn = now; stageSend('#!theme ' + spec); }
 }
+// What the stage is given to load is a copy that nothing is added to afterwards. live.dan grows while an answer is
+// written, and each line added to it is sent to the stage as well: a stage that got round to its load late (it was
+// still starting, or held up) found those lines in the file, was then sent them too, and said the part twice.
+const SHOWN = work('.tutor_cache', 'shown.dan');
+function shown() {
+  fs.mkdirSync(path.dirname(SHOWN), { recursive: true });
+  fs.writeFileSync(SHOWN, read('live.dan')); // a chat nothing has been shown in has no such file: an empty stage
+  return SHOWN;
+}
 function spawnStage() {
   if (APP) { // one stage, already running: show the chat's text on it
     if (!stage) attachStage();
-    stageSend(`#!load ${file('live.dan')}`);
+    stageSend(`#!load ${shown()}`);
     return;
   }
-  const args = [file('live.dan'), '--stdin', ...stageArgs(), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
+  const args = [shown(), '--stdin', ...stageArgs(), ...(speed !== 1 ? ['--speed', String(speed)] : [])];
   stage = spawnSeen(TUTOR, args, { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'] }); // where the voice key and the caches are
   wireStage();
 }
@@ -340,7 +349,7 @@ function loadStage(text, turns = []) {
   firstTime.left = 0; firstTime.seen.clear();
   stagePlace = { at: -1, state: 'ended' };
   fs.writeFileSync(file('live.dan'), text);
-  if (stageAlive()) stageSend(`#!load ${file('live.dan')}`);
+  if (stageAlive()) stageSend(`#!load ${shown()}`);
   else spawnStage();
   stageSend('#!touch on'); // a click on a thing asks about it (an opening is no lesson: showOpening turns it off)
 }
@@ -352,7 +361,7 @@ function appendStage(text) {
   else spawnStage(); // the window was closed: reopen it with everything so far
 }
 function restartStage() {
-  if (APP) { stageSend(voiceLine()); stageSend(`#!load ${file('live.dan')}`); return; }
+  if (APP) { stageSend(voiceLine()); stageSend(`#!load ${shown()}`); return; }
   if (stageAlive()) stage.kill();
   stage = null;
   spawnStage();

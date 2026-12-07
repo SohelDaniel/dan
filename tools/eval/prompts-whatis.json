@@ -1,0 +1,7 @@
+[
+  {"id": "pd", "type": "what", "q": "explain what positive definite matrices are and why I would care"},
+  {"id": "eigen", "type": "what", "q": "what is an eigenvector?"},
+  {"id": "det", "type": "what", "q": "what does the determinant of a matrix actually measure?"},
+  {"id": "fourier", "type": "what", "q": "what is a Fourier transform?"},
+  {"id": "bsearch", "type": "how", "q": "how does binary search work?"}
+]
