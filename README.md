@@ -498,8 +498,9 @@ Only for ideas that live in three dimensions: a surface z = f(x, y), a gradient 
 a determinant as a volume, a 3x3 matrix moving space, rotations, solids, molecules, lattices, a loss over two
 weights. Anything a flat picture shows stays flat: depth costs the learner (things hide, sizes deceive).
 
-`schema space x=[a,b] y=[c,d] z=[e,f]` is a 3D world, z up. Give ranges that hold everything (a thing that leaves the
-box is linted). Units are equal (spheres round, right angles right) unless one range is far from the others (then
+`schema space x=[a,b] y=[c,d] z=[e,f]` is a 3D world, z up. Give ranges that hold everything. Where a point or a
+line of the script still goes past one (a dot riding a surface that a number slides down), the box grows to hold it; a
+surface is cut at the box. Units are equal (spheres round, right angles right) unless one range is far from the others (then
 each axis is scaled to the same length; `units=equal|box` decides). Options: `grid=false`, `axes=false`,
 `xlabel= ylabel= zlabel=`.
 

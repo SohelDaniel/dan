@@ -20,6 +20,7 @@
 #include "place/spring.hpp"
 #include "viz/viz.hpp"
 #include "viz/space.hpp"
+#include <array>
 #include <cstdlib>
 #include <functional>
 #include "tts.hpp"
@@ -370,6 +371,9 @@ public:
   float arrived(const std::string &id) { Obj *o = find(id); return o ? o->appear : 0; }   // how far in a thing is, 0..1 (tests)
 
   std::string readback(bool withComments = true);
+  std::array<double, 6> spaceBoxNow() const { // a space's box as it is drawn now: its low x y z, its high x y z
+    return {spc_.proj.lo[0], spc_.proj.lo[1], spc_.proj.lo[2], spc_.proj.hi[0], spc_.proj.hi[1], spc_.proj.hi[2]};
+  }
   Color colorFor(const std::string &id) { Mark *m = mark(id); return m ? colorOf(*m) : BLANK; } // for tests
   std::string markerNameOf(const std::string &id) { Mark *m = mark(id); return m ? markerName(*m) : ""; } // for tests
   // a scene's question on the empty stage (render.cpp): its lines and their size; and how far the views' own
@@ -765,6 +769,7 @@ private:
   std::vector<Prescan> scenePrescan_; // every literal the script writes, per scene
   std::vector<Prescan> evalScan_;     // every value an instant run of it reached ({expr} included), per scene: this
                                       // engine's own run when it is instant, else its shadow's
+  static constexpr const char *kSpaceReach[3] = {"space.x", "space.y", "space.z"}; // in a Prescan: what a space's points and lines reach
   bool sampleValues();                // instant: read the values on stage into evalScan_ (true if an extent grew)
   void usePrescan();                  // make the current scene's extents (literal and run) the active ones
   void applyPending();                // live: a later part's extents join at a sentence start, with a lint if a scale moved
@@ -822,7 +827,7 @@ private:
   // a morph at its end value). Worked out by an instant run: this engine's own, or the shadow's when live
   std::map<int, std::vector<std::string>> spoken_; // by Line::uid
   std::unique_ptr<Engine> shadow_;
-  void startShadow(const std::string &text);
+  void startShadow(const std::string &text, int numbered);
   std::string cellText(const std::string &inner);
   std::string spokenProp(const std::string &inner);
   std::string spokenWord(const std::string &w);

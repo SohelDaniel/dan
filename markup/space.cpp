@@ -387,6 +387,20 @@ void Engine::spaceRanges() {
     for (const char *key : {"x", "x1", "x2"}) if (minVal_.count(key)) { add({minVal_[key], NAN, NAN}); add({maxVal_[key], NAN, NAN}); }
     for (const char *key : {"y", "y1", "y2"}) if (minVal_.count(key)) { add({NAN, minVal_[key], NAN}); add({NAN, maxVal_[key], NAN}); }
     for (const char *key : {"z", "z1", "z2"}) if (minVal_.count(key)) { add({NAN, NAN, minVal_[key]}); add({NAN, NAN, maxVal_[key]}); }
+    // What the script's own points and lines reach as it runs (sampleValues): the box holds it. A range the author
+    // gave is the least the box shows: where the script itself goes past it (a bowl a number slides, with the dot
+    // that rides it), that end moves out, to a round number. It used to cut the surface there and draw the dot
+    // outside, with a lint asking the author for what the engine can read off the script.
+    bool moved[3][2] = {};
+    for (int i = 0; i < 3; i++) {
+      auto r = minVal_.find(kSpaceReach[i]);
+      if (r == minVal_.end()) continue;
+      const double a = r->second, b = maxVal_[kSpaceReach[i]];
+      if (!given[i]) { lo[i] = std::min(lo[i], a); hi[i] = std::max(hi[i], b); continue; }
+      const double pad = (hi[i] - lo[i]) * 0.02; // as near the edge as a thing may be before it counts as outside
+      if (a < lo[i] - pad) { lo[i] = a; moved[i][0] = true; }
+      if (b > hi[i] + pad) { hi[i] = b; moved[i][1] = true; }
+    }
     for (int pass = 0; pass < 2; pass++) { // surfaces over x and y need those first
       for (int i = 0; i < 2; i++)
         if (pass == 1 && lo[i] > hi[i]) { lo[i] = -3; hi[i] = 3; }
@@ -412,6 +426,10 @@ void Engine::spaceRanges() {
         double step = viz::niceStepFloor((b - a) / 3);
         lo[i] = std::floor(a / step) * step;
         hi[i] = std::ceil(b / step) * step;
+      } else if (moved[i][0] || moved[i][1]) {
+        double step = viz::niceStepFloor((hi[i] - lo[i]) / 3);
+        if (moved[i][0]) lo[i] = std::floor(lo[i] / step) * step;
+        if (moved[i][1]) hi[i] = std::ceil(hi[i] / step) * step;
       }
       v.lo[i] = lo[i];
       v.hi[i] = hi[i];

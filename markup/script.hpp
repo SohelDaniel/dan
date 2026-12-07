@@ -100,6 +100,10 @@ struct Script {
   // continues the script (live/streamed use): line numbers carry on, a leading `with`
   // joins the last existing step. Returns false if this chunk had errors.
   bool append(const std::string &text);
+  // Lines are numbered on across scripts (a stage that loads another keeps counting), so a second reader of the
+  // same text has to be told where the count stood to give each line the number the first gave it.
+  int numbered() const { return nextUid_; }
+  void numberFrom(int uid) { nextUid_ = uid; }
 private:
   int lines_ = 0, nextUid_ = 0;
 };

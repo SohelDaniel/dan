@@ -2715,3 +2715,72 @@ TEST_CASE("letters are one size on every system: a system's own font files are b
   CHECK(rm::measureMetrics("Hamx0Wi", 64).x - 6 * spacing == doctest::Approx(34 + 26 + 39 + 23 + 26 + 45 + 10).epsilon(0.02));
   CHECK(rm::measureMono("Hamx0Wi", 64).x == doctest::Approx(7 * 34).epsilon(0.02)); // code: Andale Mono's width
 }
+
+// ---- a stage that has played another script (in the app: a new chat's opening, then the lesson; a part played again)
+static const char *kOpening = "title \"Why does a circle unroll into a wave?\"\nmark c dot x=1 y=1 label=\"\"\n"
+                              "mark d dot x=2 y=1 label=\"\"\n";
+static const char *kPivot = "mark p param value=2\nmark q param value=1\nmark r param value=2\n"
+                            "Say: \"Put |edge|ones everywhere: the second pivot hits {r - q^2/p}, and stays.\"\n"
+                            "@edge morph p.value -> 1 2s\nwith morph q.value -> 1 2s\nwith morph r.value -> 1 2s\n"
+                            "Say: \"It is {r - q^2/p} still.\"\n";
+
+TEST_CASE("a second script on one stage speaks its own values: the shadow numbers its lines as the stage does") {
+  std::vector<std::string> want = {"Put ones everywhere: the second pivot hits 0, and stays.", "It is 0 still."};
+  Engine whole(live()), streamed(live());
+  REQUIRE(whole.loadText(kOpening));
+  REQUIRE(whole.loadText(kPivot)); // nothing of it has played: the values are the ones its own lines will make
+  CHECK(whole.spokenLines() == want);
+  std::string text = kPivot; // and as the chat sends it: a sentence with the lines after it
+  size_t first = text.find("Say:"), second = text.find("Say: \"It is");
+  REQUIRE(streamed.loadText(kOpening));
+  REQUIRE(streamed.loadText(text.substr(0, first)));
+  REQUIRE(streamed.appendText(text.substr(first, second - first)));
+  REQUIRE(streamed.appendText(text.substr(second)));
+  CHECK(streamed.spokenLines() == want);
+}
+
+TEST_CASE("a second script on one stage is pointed at by its own sentences' guesses") {
+  Engine e(live());
+  REQUIRE(e.loadText(kOpening));
+  REQUIRE(e.loadText("mark a array items=[2,5,8,12,16,23] label=\"sorted, looking for 23\"\n"
+                     "Say: \"We want twenty-three, and the middle is sixteen.\"\nSay: \"Both are here.\"\n"));
+  CHECK(untilPointerOn(e, "a[5]")); // "twenty-three": the cell that shows it
+}
+
+TEST_CASE("a beat whose sentence was announced is not said to speak a value that is not there") {
+  Engine e(live()); // the chat announces a sentence as it is written and sends it, with its lines, a moment later
+  REQUIRE(e.loadText("title \"t\"\n"));
+  std::string say = "Say: \"Its height is {h}, twice the |w|width.\"";
+  e.prefetchVoice(say);
+  e.prefetchVoice("Say: \"That is all of it.\""); // the next sentence is written, so the first one's beat is sent
+  REQUIRE(e.appendText("mark h param value=4\n" + say + "\n@w morph h.value -> 6 1s\n"));
+  CHECK(e.spokenLines() == std::vector<std::string>{"Its height is 4, twice the width."});
+  CHECK(!hasLint(e, "has no value"));
+}
+
+// ---- a space's box holds what the script's own points reach, also past a range the author gave
+static const char *kBowl = "schema space x=[-0.5,2.5] y=[-0.5,2.5] z=[-3.5,4]\nmark b1 param value=3\n"
+                           "mark S surface fn={x^2 + x*y + y^2 - b1*x - 3*y} label=\"the bowl\"\n"
+                           "mark sol dot on=S x={(2*b1 - 3)/3} y={(6 - b1)/3} drop=true label=\"the answer\"\n";
+static const char *kSlide = "Say: \"Now |slide|slide it.\"\n@slide morph b1.value -> 4.5 2s\n"; // the bowl's bottom: -3 to -5.25
+
+TEST_CASE("space: a box given too small for where a number takes a dot moves that end out; nothing is cut or left outside") {
+  Engine still(instant()), slid(instant());
+  played(still, kBowl);
+  auto box = still.spaceBoxNow();
+  CHECK(box[2] == doctest::Approx(-3.5)); // nothing leaves it: the author's range is the box
+  CHECK(box[5] == doctest::Approx(4));
+  played(slid, std::string(kBowl) + kSlide);
+  box = slid.spaceBoxNow();
+  CHECK(box[2] <= -5.25); // the answer rode the bowl down to -5.25
+  CHECK(box[2] == doctest::Approx(std::round(box[2]))); // to a round number
+  CHECK(box[5] == doctest::Approx(4)); // the end nothing passed is the author's
+  CHECK(box[0] == doctest::Approx(-0.5));
+  CHECK(!hasLint(slid, "outside the box"));
+  CHECK(slid.readback(false).find("z=[-3.5, 4]") != std::string::npos); // the scene is still what was written
+  Engine again(live()); // a part played again, a cover: the whole script is known, so the box is right from its first frame
+  initFonts();
+  REQUIRE(again.loadText(std::string(kBowl) + kSlide));
+  again.update(1.f / 60);
+  CHECK(again.spaceBoxNow()[2] <= -5.25);
+}

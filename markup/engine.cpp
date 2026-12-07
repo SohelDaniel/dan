@@ -58,12 +58,13 @@ static void eachLine(const Script &s, const std::function<void(const Line &)> &f
 }
 
 bool Engine::loadText(const std::string &text) {
+  const int numbered = script_.numbered(); // where the count of lines stood: the shadow starts from there too
   script_.parse(text);
   for (auto &e : script_.errors) std::fprintf(stderr, "parse: %s\n", e.c_str());
   evalScan_.clear();
   analyze(true);
   prefetched_.clear();
-  startShadow(text);
+  startShadow(text, numbered);
   applyPointers();
   prepareVoice();
   reset();
@@ -87,15 +88,17 @@ bool Engine::appendText(const std::string &text) {
   if (!opt_.shadow)
     for (size_t i = errs; i < script_.errors.size(); i++) std::fprintf(stderr, "parse: %s\n", script_.errors[i].c_str());
   analyze(false);
+  // read this part's spoken values (and what to point at) before anything asks what a sentence of it says: asked
+  // first, a sentence was read off the stage as it stands, where a thing its own beat brings is not there yet
+  if (shadow_) {
+    shadow_->appendText(text);
+    shadow_->runToEnd();
+    applyPointers();
+  }
   for (size_t i = from; i < script_.steps.size(); i++) { // its Says have arrived: no longer only prefetched
     if (script_.steps[i].main.verb == Verb::SAY && sayAhead_ > 0) sayAhead_--;
     if (script_.steps[i].main.verb == Verb::SAY && !prefetched_.empty() && prefetched_.front() == spokenText(script_.steps[i].main))
       prefetched_.pop_front();
-  }
-  if (shadow_) { // read this part's spoken values (and what to point at) before its voice is asked for
-    shadow_->appendText(text);
-    shadow_->runToEnd();
-    applyPointers();
   }
   // its values join the scales at the next sentence start, not now (mid-sentence, for no spoken reason); a stage
   // nothing has been said on yet is still being set up: at once
@@ -465,6 +468,27 @@ bool Engine::sampleValues() {
       s.extent(p.key, v);
       grew = true;
     }
+  // In a space, also where its points and lines are: a dot that rides a surface has no z written anywhere, and the
+  // box has to hold it wherever the script's numbers take it (spaceRanges). Only things that are the script's own
+  // shape: a surface, a plane, a grid and a field fill whatever box there is.
+  for (auto &[id, m] : marks_) {
+    if (!isSpace(schemaOf(m)) || !inDataView(m)) continue;
+    const std::string k = effectiveKind(m);
+    if (k != "dot" && k != "vector" && k != "line" && k != "arrow" && k != "path" && k != "polygon") continue;
+    auto reach = [&](viz::V3 q) {
+      const double c[3] = {q.x, q.y, q.z};
+      for (int i = 0; i < 3; i++) {
+        if (!std::isfinite(c[i])) continue;
+        auto lo = s.minVal.find(kSpaceReach[i]);
+        if (lo != s.minVal.end() && c[i] >= lo->second && c[i] <= s.maxVal[kSpaceReach[i]]) continue;
+        s.extent(kSpaceReach[i], c[i]);
+        grew = true;
+      }
+    };
+    SpaceShape sh = spaceShape(m);
+    for (auto &q : sh.dots) reach(q);
+    for (auto &st : sh.strokes) if (st.ink) for (auto &q : st.pts) reach(q);
+  }
   return grew;
 }
 
@@ -2503,11 +2527,16 @@ void Engine::queueVoice(size_t fromStep, bool report) {
 }
 
 // ================================================================ values spoken off the stage ({expr} in Say)
-void Engine::startShadow(const std::string &text) {
+// A line's spoken values and guessed pointers are read from the shadow by the line's number, so the shadow numbers
+// its lines as this engine did: from `numbered`, which is not zero on a stage that has played another script (a
+// new chat's opening, a part played again). It used to start from zero: every look-up then missed, a sentence
+// spoke the values of the moment its voice was asked for, and a guess landed on another sentence or on none.
+void Engine::startShadow(const std::string &text, int numbered) {
   if (opt_.instant) return;
   EngineOptions o;
   o.instant = o.shadow = o.quiet = true;
   shadow_ = std::make_unique<Engine>(o);
+  shadow_->script_.numberFrom(numbered);
   shadow_->loadText(text);
   shadow_->runToEnd();
 }
