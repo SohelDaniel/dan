@@ -9,9 +9,15 @@
 #   tools/release.sh try                       the package just built, tried in an empty home: it starts, typesets a
 #                                              formula, runs a python block, opens on its set-up, writes nothing into itself
 #   tools/release.sh publish VERSION "notes"   build, try, and put the three files on GitHub as the newest release
+#                                              (with Windows' three when its package for this version is here)
 #
 # `tutor release …` is the same command. A release is what `curl -fsSL https://danielsohel.com/dan/install.sh | bash`
 # installs: the website's file fetches install.sh from the newest release, which reads latest.txt beside it.
+#
+# Windows has the same three under its own names (the app as a .zip, latest-windows.txt, install.ps1), built and
+# tried on Windows (tools/windows/release.sh; from here, `tools/windows/vm.sh package VERSION "notes"` brings them
+# to build/release/windows/out). Every release carries both lists: one made for the Mac alone takes Windows' list
+# and installer over from the release before it, so the Windows line goes on finding its newest app.
 #
 # What goes into the app is listed here by name (pack): nothing else of the repository does. The app holds the
 # engine (raylib linked in, built for macOS $MIN_MACOS and later), the tutor's own files (Resources/home, laid out
@@ -293,6 +299,24 @@ console.log(VERSION, INSTALLED, KEPT);' > $box/elsewhere/own.mjs
 
 # ---------------------------------------------------------------- publish, status
 released() { gh release view --repo $GITHUB --json tagName --jq .tagName 2>/dev/null || true }
+# Windows' files for release $1, made from commit $2, the release before being $3: one path a line. Either the
+# package built and tried on Windows for this very version and commit, or the last release's list and installer
+# as they were (the list names its app by version, and that app stays where its own release has it).
+windows_files() {
+  local v=$1 head=$2 last=$3 w=$OUT/windows/out
+  if [[ -f $w/latest-windows.txt ]] && grep -qx "version=$v" $w/latest-windows.txt; then
+    local file=$(sed -n 's/^file=//p' $w/latest-windows.txt)
+    [[ "$(cat $w/commit 2>/dev/null)" == $head ]] || die "the Windows package in $w was not built from this commit: tools/windows/vm.sh package $v \"…\" again, or move it away to publish for the Mac alone"
+    [[ -f $w/$file && -f $w/install.ps1 && "$(sha $w/$file)" == "$(sed -n 's/^sha256=//p' $w/latest-windows.txt)" ]] || die "the Windows package in $w is not whole (its checksum)"
+    cmp -s $w/install.ps1 $REPO/install.ps1 || die "the Windows package's install.ps1 is not this commit's"
+    print -l -- $w/$file $w/latest-windows.txt $w/install.ps1
+  elif [[ -n "$last" ]]; then
+    local c=$OUT/windows/carried
+    rm -rf $c; mkdir -p $c
+    gh release download $last --repo $GITHUB --dir $c --pattern latest-windows.txt --pattern install.ps1 >/dev/null 2>&1 || true
+    if [[ -s $c/latest-windows.txt && -s $c/install.ps1 ]]; then print -l -- $c/latest-windows.txt $c/install.ps1; fi
+  fi
+}
 publish() {
   local v=${1:-} notes=${2:-}
   semver "$v" && [[ -n "$notes" ]] || die 'publish VERSION "what changed, in a line"'
@@ -301,12 +325,18 @@ publish() {
   local head=$(cd $REPO && git rev-parse HEAD) last=$(released)
   [[ -n "$(cd $REPO && git branch -r --contains $head 2>/dev/null)" ]] || die "push first: the release is a tag on a commit GitHub has"
   [[ -z "$last" ]] || [[ "$(printf '%s\n%s\n' "${last#v}" "$v" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" == "$v" && "${last#v}" != "$v" ]] || die "$v is not newer than what is published ($last)"
+  local -a windows; windows=(${(f)"$(windows_files $v $head "$last")"}) # before the build: a package that does not fit stops it here
   build $v "$notes"
   try
-  gh release create v$v $OUT/out/Dan-$v-macos-$ARCH.tar.gz $OUT/out/latest.txt $OUT/out/install.sh \
+  gh release create v$v $OUT/out/Dan-$v-macos-$ARCH.tar.gz $OUT/out/latest.txt $OUT/out/install.sh $windows \
     --repo $GITHUB --target $head --title "Dan $v" --notes "$notes" --latest
   (cd $REPO && git fetch -q --tags origin) || true # the tag was made on GitHub: `status` counts the commits since it
   print "published Dan $v. Whoever pastes the install line now gets it; an installed Dan says so under Settings, Check for updates."
+  case ${#windows} in
+    3) print "Windows: Dan $v too, for whoever pastes the PowerShell line." ;;
+    2) print "Windows: no package for $v was here, so its line still gives $(sed -n 's/^version=//p' $OUT/windows/carried/latest-windows.txt)." ;;
+    *) print "Windows: nothing is published for it yet." ;;
+  esac
 }
 # What GitHub counted for each release. An install or an update fetches the app's archive once, so that count is
 # the installs and updates of a version; the installer's own is how often the line was run. Both hold this Mac's
@@ -314,13 +344,13 @@ publish() {
 # is all there is to count. What was seen is remembered, so the next look can say what is new.
 downloads() {
   local seen=$REPO/.tutor_cache/release-downloads.tsv rows tag app line was n day
-  rows=$(gh api "repos/$GITHUB/releases?per_page=100" --jq '.[] | [.tag_name, ([.assets[] | select(.name | endswith(".tar.gz")) | .download_count] | add // 0), ([.assets[] | select(.name == "install.sh") | .download_count] | add // 0)] | @tsv' 2>/dev/null || true)
+  rows=$(gh api "repos/$GITHUB/releases?per_page=100" --jq '.[] | [.tag_name, ([.assets[] | select(.name | endswith(".tar.gz")) | .download_count] | add // 0), ([.assets[] | select(.name == "install.sh") | .download_count] | add // 0), ([.assets[] | select(.name | endswith(".zip")) | .download_count] | add // "-"), ([.assets[] | select(.name == "install.ps1") | .download_count] | add // "-")] | @tsv' 2>/dev/null || true)
   if [[ -z "$rows" ]]; then print "downloads: GitHub did not say (is gh signed in?)"; return; fi
   print "downloads, as GitHub counts them:"
-  print -r -- "$rows" | while IFS=$'\t' read -r tag app line; do
+  print -r -- "$rows" | while IFS=$'\t' read -r tag app line winapp winline; do
     was=$(awk -F'\t' -v t=$tag '$2 == t { n = $3; d = $1 } END { if (d != "") print n " " d }' $seen 2>/dev/null || true)
     n=${was%% *}; day=${was##* }
-    print "  $tag: the app fetched $app times$([[ -n "$was" && $app != $n ]] && print -n " ($(( app - n )) more than on $day)"), the line run $line times"
+    print "  $tag: the app fetched $app times$([[ -n "$was" && $app != $n ]] && print -n " ($(( app - n )) more than on $day)"), the line run $line times$([[ $winline != - ]] && print -n "; for Windows $([[ $winapp != - ]] && print -n "the app $winapp times, ")the line $winline times")"
     [[ -n "$was" && $app == $n ]] || { mkdir -p ${seen:h}; print -r -- "$(date +%Y-%m-%d)"$'\t'"$tag"$'\t'"$app"$'\t'"$line" >> $seen }
   done
 }

@@ -1,10 +1,18 @@
 // Is there a newer Dan? Asked only when the learner asks (Settings, "Check for updates"): nothing checks by
-// itself, and nothing is downloaded from here. A release is a few files on GitHub; `latest.txt` among them says
-// what the newest is, as `key=value` lines (the installer reads the same file: install.sh). Updating is the
-// install command run again, and the page behind PAGE shows it.
+// itself, and nothing is downloaded from here. A release is a few files on GitHub; one among them says what the
+// newest is for this system, as `key=value` lines (`latest.txt` for the Mac, `latest-windows.txt` for Windows:
+// the installers read the same files, install.sh and install.ps1). Updating is the install command run again,
+// and the page behind PAGE shows it.
+import { WINDOWS } from './system.mjs';
+
 export const PAGE = 'https://danielsohel.com/dan';
-export const COMMAND = 'curl -fsSL https://danielsohel.com/dan/install.sh | bash';
-export const FEED = 'https://github.com/SohelDaniel/dan/releases/latest/download/latest.txt';
+// each system's line to paste and its list of the newest release; a release for one system carries the other's
+// list along as it was, so each list always names the newest app there is for its system
+export const COMMANDS = { mac: 'curl -fsSL https://danielsohel.com/dan/install.sh | bash', windows: 'irm https://danielsohel.com/dan/install.ps1 | iex' };
+export const FEEDS = { mac: 'https://github.com/SohelDaniel/dan/releases/latest/download/latest.txt',
+  windows: 'https://github.com/SohelDaniel/dan/releases/latest/download/latest-windows.txt' };
+export const COMMAND = COMMANDS[WINDOWS ? 'windows' : 'mac'];
+export const FEED = FEEDS[WINDOWS ? 'windows' : 'mac'];
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 // "1.4.0" as three numbers, or null for anything that is not a release's version ("dev", a git commit)
@@ -17,8 +25,8 @@ export function newer(a, b) {
   return false;
 }
 
-// latest.txt as an object. Only a known key with a value of its shape is kept: the text comes from the network.
-const SHAPES = { version: VERSION, date: /^\d{4}-\d{2}-\d{2}$/, min_macos: /^\d+(\.\d+){0,2}$/, arch: /^[a-z0-9_]+$/, file: /^[A-Za-z0-9._-]+$/,
+// The list as an object. Only a known key with a value of its shape is kept: the text comes from the network.
+const SHAPES = { version: VERSION, date: /^\d{4}-\d{2}-\d{2}$/, min_macos: /^\d+(\.\d+){0,2}$/, min_windows: /^\d+(\.\d+){0,2}$/, arch: /^[a-z0-9_]+$/, file: /^[A-Za-z0-9._-]+$/,
   sha256: /^[0-9a-f]{64}$/, size: /^\d+$/, notes: /^[^\x00-\x1f\x7f]{0,300}$/ };
 export function manifest(text) {
   const out = {};

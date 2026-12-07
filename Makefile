@@ -24,8 +24,11 @@ WEBVIEW  := $(DEPS)/webview2/build/native
 WINDOW   := -isystem $(WEBVIEW)/include app/shell_win.cpp app/dan.res
 WINDOW_LIBS := -lshlwapi -ldwmapi
 LOADER   := WebView2Loader.dll
-CURL     := $(shell pkg-config --static --cflags --libs libcurl)
-INSTALL_TEST := @echo "skip  tests/install.sh: the install line is the Mac's"
+# libcurl as setup.ps1 built it (HTTPS over Windows' own TLS, nothing else), named by its file so that no other
+# can be taken for it: MSYS2's own would link in libraries under the LGPL. The Windows libraries are the ones its
+# libcurl.pc lists.
+CURL     := -DCURL_STATICLIB -I$(DEPS)/curl/include $(DEPS)/curl/lib/libcurl.a -lsecur32 -lbcrypt -ladvapi32 -lcrypt32 -lws2_32 -liphlpapi
+INSTALL_TEST := powershell -NoProfile -ExecutionPolicy Bypass -File tests/install.ps1
 PALETTE_TEST := @echo "skip  tools/palette/check.py: the themes are one set of files, checked on the Mac"
 else
 RAYLIB   := $(shell pkg-config --cflags --libs raylib)
@@ -67,7 +70,7 @@ manim_demo$X: examples/manim_demo.cpp $(LIB_SRC) rm/*.hpp
 	$(CXX) $(DEFS) $(CXXFLAGS) examples/manim_demo.cpp $(LIB_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS)
 
 # Windows: what the program says of itself to the system (UTF-8 for its paths), as a resource linked into it
-app/dan.res: app/dan.rc app/dan.manifest
+app/dan.res: app/dan.rc app/dan.manifest app/dan.ico
 	windres $< -O coff -o $@
 
 check: tutor$X

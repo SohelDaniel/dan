@@ -117,8 +117,9 @@ export const failure = (e) => String(e.result || (e.errors || []).join('; ') || 
 // knows. Its own words end "Run --model to pick a different model", which nobody in the app can do, and the
 // tutor has one model on purpose: said for a learner instead.
 const NO_MODEL = /issue with the selected model|not have access to (it|this model|that model)/i;
-// What Claude Code answers when nobody is signed in or the sign-in has run out (it names its own /login).
-const NO_SIGN_IN = /\/login\b|not logged in|authentication_error/i;
+// What Claude Code answers when nobody is signed in (it names its own /login) or the sign-in has run out: "Failed
+// to authenticate: OAuth session expired and could not be refreshed" (2.1.211, met on Windows).
+const NO_SIGN_IN = /\/login\b|not logged in|authentication_error|failed to authenticate|OAuth (session|token)[^.;]*(expired|revoked)/i;
 export const modelHelp = (err, model) => (NO_MODEL.test(err)
   ? `Claude Code would not run the tutor's model (${model}) on this account. The tutor teaches with that one model: check that the Claude plan you are signed in to includes it (in a terminal, \`claude\` and then /model shows what it offers).`
   : NO_SIGN_IN.test(err) ? `Claude Code is not signed in on this ${COMPUTER}. In ${TERMINAL}, run \`claude auth login\` and sign in with your Claude account, then ask again. (Claude Code said: ${err})`

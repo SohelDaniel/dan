@@ -32,6 +32,9 @@ check('what went wrong is said in Claude Code\'s words, not as "error_during_exe
 const noModel = "There's an issue with the selected model (opus). It may not exist or you may not have access to it. Run --model to pick a different model.";
 check('a model Claude Code will not run is said in words a learner can act on, with no flag to type',
   /would not run the tutor's model \(opus\)/.test(modelHelp(noModel, 'opus')) && !/--model/.test(modelHelp(noModel, 'opus')), modelHelp(noModel, 'opus'));
+const signedOut = ['Failed to authenticate: OAuth session expired and could not be refreshed', 'Invalid API key · Please run /login', 'Not logged in · Please run /login'];
+check('a sign-in that was never made, or has run out, is answered with what to do, Claude Code\'s own words kept',
+  signedOut.every((t) => /is not signed in on this/.test(modelHelp(t, 'opus')) && /claude auth login/.test(modelHelp(t, 'opus')) && modelHelp(t, 'opus').includes(t)), signedOut.map((t) => modelHelp(t, 'opus')));
 check('and any other failure is left as it is', modelHelp(failure(lost), 'opus') === failure(lost) && modelHelp("You've hit your usage limit", 'opus') === "You've hit your usage limit");
 
 // ---- how a Claude of the tutor's is started, and where

@@ -4,12 +4,17 @@
 # stream through that same command (byte for byte: checked). Such a command has no desktop: a window needs
 # someone signed in to Windows.
 #
-#   tools/windows/vm.sh setup            once: MSYS2 (clang), raylib 6.0 and Node into C:\dan and C:\msys64
+#   tools/windows/vm.sh setup            once: MSYS2 (clang), raylib 6.0, Node, the WebView2 SDK and libcurl into C:\dan and C:\msys64
 #   tools/windows/vm.sh sync             this checkout (what git tracks, and what is new and not ignored) into C:\dan\src
 #   tools/windows/vm.sh sh 'make'        a bash line in C:\dan\src, in MSYS2's CLANG64 environment
 #   tools/windows/vm.sh desk 'make …'    the same on the desktop of whoever is signed in to Windows: what opens a window
 #   tools/windows/vm.sh ps 'Get-Date'    a PowerShell line
 #   tools/windows/vm.sh get DIR FILE…    files of C:\dan\src (as bash names them there) into DIR on the Mac
+#   tools/windows/vm.sh package 1.2.0 "what changed"
+#                                        a release's Windows half: this checkout synced, the package built and tried
+#                                        there (tools/windows/release.sh), its three files brought to
+#                                        build/release/windows/out with the commit they were made from, which is
+#                                        where `tutor release publish` looks for them
 #
 # DAN_WIN_VM names the machine (default "Windows 11"). Nothing is built on the Mac's side of a shared folder: a
 # Mac build and a Windows build would write over each other.
@@ -43,9 +48,20 @@ msys() { # msys "" 'line' as the machine; msys --current-user 'line' as whoever 
 sync() {
   run cmd /c 'if not exist C:\dan\src mkdir C:\dan\src' >/dev/null
   # what git tracks and what is new, as far as it is there (a file deleted and not yet staged is still listed)
-  (cd "$HERE" && git ls-files -co --exclude-standard -z | perl -0ne 'chomp(my $f = $_); print "$f\0" if -e $f' |
-    COPYFILE_DISABLE=1 tar --null --no-xattrs -cf "$TMP/sync.tar" -T -)
+  (cd "$HERE" && git ls-files -co --exclude-standard -z | perl -0ne 'chomp(my $f = $_); print "$f\0" if -e $f' > "$TMP/sync.names" &&
+    COPYFILE_DISABLE=1 tar --null --no-xattrs -cf "$TMP/sync.tar" -T "$TMP/sync.names")
+  tr '\0' '\n' < "$TMP/sync.names" > "$TMP/.synced.new"
+  COPYFILE_DISABLE=1 tar --no-xattrs -rf "$TMP/sync.tar" -C "$TMP" .synced.new
   fed "$TMP/sync.tar" "$WTAR" -xf - -C 'C:\dan\src'
+  # A file the sync before this one sent and the checkout no longer has goes from the copy too: the package takes
+  # whole folders (chat/*.mjs, themes, the examples), and would carry a file that was deleted here.
+  msys "" 'if [ -f .synced ]; then LC_ALL=C comm -23 <(LC_ALL=C sort .synced) <(LC_ALL=C sort .synced.new) | while IFS= read -r f; do [ -f "$f" ] && rm -f -- "$f" && echo "sync: no longer in the checkout, removed from the copy: $f"; done; fi; mv -f .synced.new .synced'
+}
+
+get() { # get DIR FILE…
+  local dir=$1; shift; mkdir -p "$dir"
+  printf '%s\n' 'cd /c/dan/src' "tar -cf - $*" > "$TMP/line.sh"
+  prlctl exec "$VM" "$BASH" -s < "$TMP/line.sh" 2>/dev/null | tar -xf - -C "$dir"
 }
 
 case "${1:-}" in
@@ -59,9 +75,17 @@ case "${1:-}" in
     run cmd /c 'if not exist C:\dan\tmp mkdir C:\dan\tmp' >/dev/null
     fed "$TMP/cmd.tar" "$WTAR" -xf - -C 'C:\dan\tmp'
     run powershell -NoProfile -ExecutionPolicy Bypass -File 'C:\dan\tmp\cmd.ps1' ;;
-  get)
-    dir=$2; shift 2; mkdir -p "$dir"
-    printf '%s\n' 'cd /c/dan/src' "tar -cf - $*" > "$TMP/line.sh"
-    prlctl exec "$VM" "$BASH" -s < "$TMP/line.sh" 2>/dev/null | tar -xf - -C "$dir" ;;
-  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  get) shift; get "$@" ;;
+  package)
+    v=${2:?package VERSION [\"notes\"]}; notes=${3:-}
+    made=$(cd "$HERE" && git rev-parse HEAD)
+    [ -z "$(cd "$HERE" && git status --porcelain)" ] || { made=$made-and-uncommitted-changes; echo "note: this checkout has uncommitted changes: a package to try, not one a release will take"; }
+    sync
+    msys "" "tools/windows/release.sh build $(printf '%q ' "$v" "$notes")"
+    msys --current-user 'tools/windows/release.sh try'
+    rm -rf "$HERE/build/release/windows/out"
+    get "$HERE/build/release/windows/out" -C build/release/windows/out .
+    printf '%s\n' "$made" > "$HERE/build/release/windows/out/commit"
+    ls -l "$HERE/build/release/windows/out" ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

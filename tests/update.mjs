@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claudeStandIn } from './stand-in.mjs';
 import { execFileSync } from 'node:child_process';
-import { numbers, newer, manifest, check, PAGE, COMMAND, FEED } from '../chat/update.mjs';
+import { numbers, newer, manifest, check, PAGE, COMMAND, FEED, COMMANDS, FEEDS } from '../chat/update.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -37,8 +37,20 @@ check_('a checkout of the repository is "dev", and nothing is asked of the netwo
 const f1 = net(text);
 const r1 = await check({ version: '1.1.0', installed: true, fetch: f1 });
 check_('an older install is told the newer version, its date and what changed', r1.state === 'newer' && r1.latest === '1.2.0' && r1.date === '2026-12-10' && r1.notes.startsWith('Faster') && r1.version === '1.1.0', r1);
-check_('and where the line to paste is', r1.page === PAGE && r1.command === COMMAND && /^curl -fsSL https:\/\/\S+\/install\.sh \| bash$/.test(COMMAND));
-check_('the list is asked of the release on GitHub, not from a cache', f1.asked[0].url === FEED && /releases\/latest\/download\/latest\.txt$/.test(FEED) && f1.asked[0].opt.cache === 'no-store' && f1.asked[0].opt.signal);
+const mine = process.platform === 'win32' ? 'windows' : 'mac';
+check_('and where the line to paste is', r1.page === PAGE && r1.command === COMMAND);
+check_("each system has its own line to paste, and this one's is given",
+  /^curl -fsSL https:\/\/\S+\/install\.sh \| bash$/.test(COMMANDS.mac) && /^irm https:\/\/\S+\/install\.ps1 \| iex$/.test(COMMANDS.windows) && COMMAND === COMMANDS[mine], COMMAND);
+check_('the list is asked of the release on GitHub, not from a cache', f1.asked[0].url === FEED && f1.asked[0].opt.cache === 'no-store' && f1.asked[0].opt.signal);
+check_("each system has its own list of the newest release, and this one's is asked",
+  /releases\/latest\/download\/latest\.txt$/.test(FEEDS.mac) && /releases\/latest\/download\/latest-windows\.txt$/.test(FEEDS.windows) && FEED === FEEDS[mine], FEED);
+const windowsList = manifest(`version=1.2.0\ndate=2026-12-10\nmin_windows=10.0.17763\narch=x64\nfile=Dan-1.2.0-windows-x64.zip\nsha256=${sha}\nsize=41234567\nnotes=The first for Windows.\n`);
+check_("Windows' list is read whole too", windowsList.version === '1.2.0' && windowsList.min_windows === '10.0.17763' && windowsList.arch === 'x64' && windowsList.file === 'Dan-1.2.0-windows-x64.zip', windowsList);
+// the installers and the app agree on where each list and each line is
+const ps1 = fs.readFileSync(path.join(root, 'install.ps1'), 'utf8'), sh = fs.readFileSync(path.join(root, 'install.sh'), 'utf8');
+check_('the installers read the lists the app asks, and say the lines the app shows',
+  ps1.includes('/latest/download/latest-windows.txt') && ps1.includes(COMMANDS.windows) && sh.includes('/latest/download/latest.txt') && sh.includes(COMMANDS.mac)
+  && FEEDS.windows.startsWith(/\$releases = .*'(https:[^']+)'/.exec(ps1)?.[1] ?? 'none'));
 const r2 = await check({ version: '1.2.0', installed: true, fetch: net(text) });
 check_('the newest install is told so', r2.state === 'current' && r2.latest === '1.2.0', r2);
 const r3 = await check({ version: '1.3.0', installed: true, fetch: net(text) });

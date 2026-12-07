@@ -1,2 +1,4 @@
-// What Dan.exe says of itself to Windows. 1 24: the program's manifest (RT_MANIFEST).
+// What Dan.exe says of itself to Windows. 1 24: the program's manifest (RT_MANIFEST). 2: its icon, which the
+// window, the taskbar and the Start menu show (app/dan.ico, made from app/icon.png by tools/windows/make-ico.py).
 1 24 "dan.manifest"
+2 ICON "dan.ico"

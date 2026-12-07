@@ -110,7 +110,15 @@ Each ends with its own check, and with the Mac's regressions run again whenever 
 
 - How it looks and feels on a real PC: graphics drivers, sound, a real pointer. A friend is the first to see.
 - Smart App Control on a friend's PC (it is off in the test machine).
-- A real answer from Claude on Windows: needs a Claude sign-in inside Windows, which is the user's to do.
+- A real answer from Claude on Windows. Claude Code was found installed in the test machine, and said it was
+  signed in (`claude auth status --json`: `loggedIn`, the one thing read). One question asked through the
+  packed app got no answer: "Failed to authenticate: OAuth session expired and could not be refreshed", and
+  since then Claude Code there says nobody is signed in. Dan took it as it should (the question failed in
+  words, the set-up window's condition was met), except that the words for a sign-in that has run out were
+  Claude Code's own: they are now Dan's, with what to paste (`NO_SIGN_IN`, chat/claude.mjs; a test). A
+  sign-in in that machine is the user's to do; after it this is a two-minute test.
+- The publish path with Windows' files in it (`windows_files` in tools/release.sh): it can only be run by
+  publishing. Its choice of files was tried over a stand-in for `gh`.
 
 ## 6. Found on the way
 
@@ -176,3 +184,87 @@ What the plan did not know, each met by a test or a first run.
   at 100%); the window dragged or resized by a hand (Windows runs its own loop meanwhile, and the stage
   stands still for it, as in any GLFW program); a wheel or a pinch over the stage; the microphone.
 
+### Stage 6: the package and the line
+
+- **What a release carries, for both systems.** The Mac's three files as before (`Dan-V-macos-arm64.tar.gz`,
+  `latest.txt`, `install.sh`) and Windows' three beside them (`Dan-V-windows-x64.zip`, `latest-windows.txt`,
+  `install.ps1`). Each installer reads its own list and fetches `download/v<version>/<file>`, so neither can
+  be handed the other's app. **A Mac release never waits for Windows**: when no Windows package of that very
+  version and commit lies ready, `publish` carries the previous release's `latest-windows.txt` and
+  `install.ps1` forward as they were (they name the older zip, which is still there under its own tag), and
+  says so in its last line. A Windows package is taken only when its `commit` file is the commit being
+  released, its zip has the checksum its list says, and its `install.ps1` is the repository's
+  (`windows_files`, tools/release.sh; seven cases tried over a stand-in for `gh`).
+- **The app as a folder** (`pack`, tools/windows/release.sh): `Dan\Dan.exe`, `WebView2Loader.dll`,
+  `bin\node.exe`, `home\…` laid out as in the repository, `THIRD-PARTY.md` and `licences\`. 102 MB as an app,
+  39 MB to download (Node is nine tenths of it). No Python (python blocks are off). It is installed to
+  `%LOCALAPPDATA%\Programs\Dan` with a Start menu entry, needs no administrator, and keeps what a learner
+  makes in `%LOCALAPPDATA%\Dan`, where an update never reaches.
+- **libcurl is built here, small** (`setup.ps1`: curl 8.23.0 from curl.se, pinned by SHA-256, configured for
+  HTTPS over Windows' own TLS and nothing else). MSYS2's ready-made libcurl, linked statically, brings in
+  libidn2, libunistring and libiconv, which are under the LGPL or GPL: not something to weld into one
+  program file. Ours needs only Windows' own libraries, is 1.1 MB, and speaks HTTP and HTTPS. **It is named
+  by its file in the Makefile**: MSYS2 sets `PKG_CONFIG_PATH`, which is searched before `PKG_CONFIG_LIBDIR`,
+  so asking pkg-config for "libcurl" answered with MSYS2's flags while ours lay ready. MSYS2's own libcurl
+  packages were then taken out of the test machine, so a wrong link fails instead of passing. Configure and
+  libtool take about a quarter of an hour under emulation; once.
+- **`Dan.exe` asks for nothing but Windows** (`try` reads its imports: GDI32, USER32, KERNEL32, SHELL32,
+  SHLWAPI, ole32, dwmapi, WINMM, WS2_32, Secur32, bcrypt, CRYPT32, IPHLPAPI, ADVAPI32 and the universal C
+  runtime). 6.1 MB. Its icon is the Mac's picture as an `.ico` (`tools/windows/make-ico.py`, run on a Mac,
+  the result committed: eight sizes, the largest as PNG).
+- **A pasted line must never say `exit`.** `irm … | iex` runs the script in the friend's own PowerShell: an
+  `exit` closes their window with the message in it. So `install.ps1` is one function called on its last
+  lines, which hands its answer back as a number; only when run as a file (a test) is that number the exit
+  code. The site's short file refuses an installer that is cut short (it must hold the function and end on
+  the line that calls it) before running a line of it.
+- **An option nobody defined was taken in silence.** A script's `param()` without `[CmdletBinding()]` puts
+  an unknown word into `$args` and carries on: `-Chek` installed. Both files now say which options there
+  are and change nothing (a test for each way in).
+- **Windows renames no folder while a program runs from inside it, and Node outlives Dan by two seconds.**
+  The installer closed an open Dan and then failed: "the old Dan could not be moved out of the way". The
+  server Dan starts is `bin\node.exe` in that same folder, and it leaves after the app (measured: Dan gone
+  0.3 s after its window is asked to close, everything it started after 2.0 s). The installer now closes
+  and waits for everything that runs from the folder (`Running`, by path), and tries a rename again for
+  five seconds (`Renamed`). Found by the real run with a real package, not by the test's stand-in, which
+  had no child; the stand-in now starts one (`--stay child`), and that case fails on the installer as it
+  was.
+- **Three things a test of this has to know about Windows.** A folder renamed into a name just freed is
+  given the old folder's creation time ("tunneling"), so "was it replaced" is asked of a mark file inside,
+  never of a date. A variable set to `''` in PowerShell is removed, so "no WebView2" is said to the
+  installer as `DAN_WEBVIEW=none`. And under MSYS2 `cmd` and `powershell` on the PATH are MSYS2's own
+  scripts: both are named by their Windows paths.
+- **A scratch profile is `USERPROFILE`, and `LOCALAPPDATA` alone moves nothing.** The folders Windows hands
+  a program (local and roaming app data, Programs, the Start menu) follow the process's `USERPROFILE`; the
+  profile folder itself does not (taken from how it behaves: Windows keeps those folders as
+  `%USERPROFILE%\…` and fills the variable in). So `try`, and the real installer run by hand, work in a
+  profile made by pointing `USERPROFILE` at a scratch folder (with `APPDATA` and `LOCALAPPDATA`, which
+  PowerShell and Node read as they are), and `claude` is still looked for in the real one. A run that set
+  only `LOCALAPPDATA` kept its files in the signed-in user's real `%LOCALAPPDATA%\Dan` (a folder that run
+  made, and that was removed after it). An installed app that is to keep its files elsewhere for a test,
+  with the real profile's Claude Code, is told `TUTOR_DATA`: it takes that over its own choice (main.cpp).
+- **`try` on Windows** (tools/windows/release.sh; 21 lines, as the Mac's): the packed app copied into an
+  empty profile and started with nothing but Windows' own variables: its version (from a checkout too), no
+  library but Windows', a 64-bit program with no console, no notes or tests in it, nothing of a learner's,
+  every licence the list names, the looks from any folder, a formula, every example and opening, a python
+  block refused in words, the prompt built, and a hidden first start (the page says the version, installed,
+  the learner's folder; the stage hears a pointer's move while the page has the keyboard; the server stops
+  with the app; nothing written into the app or outside the profile).
+- **The real installer over real packages** (two versions built from this tree, in a scratch profile,
+  through the site's short file): `-Check` on a PC without Dan; an install in 8 s; the Start menu entry
+  pointing at the app; pasted again, "already the newest"; a hidden first start of the installed app;
+  `-Check` naming the newer version; an update in 7 s with the learner's folder byte for byte as it was
+  (186 files); an open Dan closed and replaced; `-Remove`, which leaves the lessons. `tests/install.ps1`
+  holds the same over a made-up release and a stand-in for the app: 42 checks.
+- **A sync also takes away.** The copy in the machine only ever gained files, and the package takes whole
+  folders (`chat/*.mjs`, the themes, the examples, the openings, the icons): a file deleted in the checkout
+  would have been packed all the same. `sync` keeps the list of what it sent, and removes from the copy what
+  the next list no longer has (`.synced` in `C:\dan\src`). A failing build or `try` ends `vm.sh package`
+  before any file is brought back (a command's exit code comes through `prlctl exec`: checked).
+- **A probe's hang that is not the engine's.** With raylib 6.0 on Windows a program that has played the voice
+  never leaves if it closes the sound device before the voice's object is gone. The engine's own order
+  (the voice first, then the device) leaves at once, also after a real request to Inworld. Left in the
+  notes because the next probe will be written the wrong way round again.
+- **Not seen** (stage 6): any PC but the test machine; Smart App Control switched on (the app is unsigned:
+  where it is on, Windows will refuse it, and nothing here can say with which words); "Dan is opening" at
+  the installer's end (every run was told not to open it); a download from GitHub (every run read a folder
+  laid out as GitHub's); the publish path.
