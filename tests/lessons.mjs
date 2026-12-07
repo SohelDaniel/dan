@@ -77,22 +77,29 @@ try {
 // ---- nobody waits for a cover (chat/covers.mjs): asked for one that is not drawn, the answer is there at once and
 // the picture is drawn behind it. An engine that takes its time stands in for the real one.
 {
-  const dir = path.join(root, 'covers'), slow = path.join(root, 'slow-engine'), told = [];
+  const dir = path.join(root, 'covers'), slow = path.join(root, 'slow-engine.mjs'), told = [];
   // tutor F --snapshot OUT …: half a second, then OUT_end.png; a script that says "never" does not end
-  fs.writeFileSync(slow, '#!/bin/sh\nif grep -q never "$1"; then sleep 30; fi\nsleep 0.5\nprintf picture > "$3_end.png"\n', { mode: 0o755 });
-  const { ask } = covers({ dir, tutor: slow, cwd: root, drawn: (tag) => told.push(tag), limit: 1500 });
+  fs.writeFileSync(slow, `import fs from 'node:fs';
+const [script, , out] = process.argv.slice(2), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+if (fs.readFileSync(script, 'utf8').includes('never')) await wait(30000);
+await wait(500);
+fs.writeFileSync(out + '_end.png', 'picture');
+`);
+  const until = async (there, ms) => { for (const t0 = Date.now(); !there() && Date.now() - t0 < ms;) await new Promise((r) => setTimeout(r, 50)); };
+  const { ask } = covers({ dir, tutor: [process.execPath, slow], cwd: root, drawn: (tag) => told.push(tag), limit: 1500 });
   const t0 = Date.now(), first = ask({ text: 'title "a"', spec: 'folio:night', tag: { chat: 'a', turn: 0 } });
   check('a cover that is not drawn is answered at once, with no picture', first === null && Date.now() - t0 < 200, [first, Date.now() - t0]);
   ask({ text: 'title "a"', spec: 'folio:night', tag: { chat: 'a', turn: 1 } }); // the same picture, asked for from another place
   const stuck = ask({ text: 'never', spec: 'folio:night', tag: { chat: 'stuck', turn: 0 } });
   const after = ask({ text: 'title "b"', spec: 'folio:night', tag: { chat: 'b', turn: 0 } });
-  await new Promise((r) => setTimeout(r, 1200));
+  await until(() => told.length >= 2, 6000); // (a slow machine starts the stand-in slowly: wait for the fact, not for a time)
   check('it is drawn behind the answer, once, and everyone who asked is told', JSON.stringify(told) === JSON.stringify([{ chat: 'a', turn: 0 }, { chat: 'a', turn: 1 }]), told);
   const again = ask({ text: 'title "a"', spec: 'folio:night', tag: { chat: 'a', turn: 0 } });
   check('asked again, the picture is there', again && fs.readFileSync(again, 'utf8') === 'picture', again);
   check('another look is another picture', ask({ text: 'title "a"', spec: 'folio:day', tag: { chat: 'a', turn: 0 } }) === null);
-  await new Promise((r) => setTimeout(r, 3200));
+  await until(() => told.some((t) => t.chat === 'b'), 12000);
   check('an engine that does not end is given up, and the next cover is still drawn', stuck === null && after === null && told.some((t) => t.chat === 'b') && !told.some((t) => t.chat === 'stuck'), told);
+  await until(() => fs.readdirSync(dir).every((f) => f.endsWith('.png')), 6000); // (the picture in the other look is the last to be drawn)
   check('and the scripts written for the engine are gone', fs.readdirSync(dir).every((f) => f.endsWith('.png')), fs.readdirSync(dir));
 }
 

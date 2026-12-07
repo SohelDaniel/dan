@@ -4,11 +4,12 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { sayCount, partName, partTools, partAnswers, lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace } from '../chat/player.mjs';
 import { SPEEDS } from '../chat/settings.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || got === undefined ? '' : '  got ' + JSON.stringify(got)}`); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

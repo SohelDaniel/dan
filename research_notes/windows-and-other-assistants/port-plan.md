@@ -50,15 +50,17 @@ Three things that are not calls but would bite:
   built from the 6.0 source with the same compiler if that archive does not link). Both systems move to 6.2
   together, later.
 - **Node 24.23.0, as in the Mac app** (`node-v24.23.0-win-x64.zip` from nodejs.org, pinned by its SHASUMS).
-- **Fonts: Windows' own Arial first**, then Segoe UI and Segoe UI Symbol for what Arial lacks, each scaled to
-  the first file's capital H as on the Mac. **Measured**: given the same font file (the Mac's own Arial,
-  `--font`), the Mac and Windows report the same layout numbers on 53 of the 54 scripts, to the digit; the
-  last differs by its code font (Andale Mono there, Lucida Console here). So the engine is the same engine on
-  both, and what differs is the font: the Mac's first file is Arial Unicode, which measures a little apart
-  from Arial. Windows therefore has golden baselines of its own (`tests/golden/windows/`): 43 of 54 scripts
-  have the Mac's mean and overlaps, the rest are within 0.3 of a point. One font carried in the app on every
-  system would make this one truth; it changes the Mac's typeface and is the user's to look at: not part of
-  this work.
+- **Fonts: Windows' own Arial first**, then Segoe UI and Segoe UI Symbol for what Arial lacks; code in
+  Consolas. **Letters are one size on every system** (`os::Capital`, rm/os.hpp). raylib sizes a face by the
+  height of its line, so at one font size two files draw letters of two sizes: Windows' Arial at "64 px" has a
+  capital H 42 px tall where the Mac's Arial Unicode has one of 35 (measured with raylib's own `LoadFontData`
+  on both). The engine already scaled a later file to the first file's capital H; on Windows the first file
+  is scaled too, to the Mac's capital (35 px tall, its top 16 px down; code 40 and 11). **Measured after
+  that**: Windows reports the Mac's layout numbers to the digit on all 54 scripts with both placers, against
+  the Mac's own baseline, so there is one set of golden baselines and not one a system. Frames laid beside
+  the Mac's differ in a few hundred pixels of a million (letter shapes: Arial against Arial Unicode). The
+  Mac's own frames are byte for byte what they were. One font carried in the app on every system would make
+  the shapes the same too; it changes the Mac's typeface and is the user's to look at: not part of this work.
 - **Python blocks: off on Windows** for now. No sandbox like `sandbox-exec`, and no lesson has used one.
 - **The Mac is not refactored for symmetry.** A Mac path is touched only where the seam has to pass through it,
   and every such change runs the Mac's whole regression set before it is committed.
@@ -90,8 +92,9 @@ Each ends with its own check, and with the Mac's regressions run again whenever 
 2. **A window.** The stage opens, draws and writes frames (`--snapshot`); a frame is laid beside the Mac's.
    A window larger than the screen's room (raylib 6.0's fault, section 6 of the handoff) gets its guard here.
 3. **The server.** `node chat/server.mjs` on Windows with the stage as its child and the page in a browser: a
-   whole lesson over the stand-in for Claude (`tests/fake-claude.mjs`), formulas typeset, covers drawn. The
-   node test suites run on Windows.
+   whole lesson over the stand-in for Claude (`tests/fake-claude.mjs`), formulas typeset, covers drawn
+   (`tests/lesson.mjs`, which runs on the Mac too). The node test suites run on Windows. The page says
+   PowerShell and "this PC" where it says Terminal and "this Mac" (`pageFor`, chat/system.mjs).
 4. **The voice.** Sound through Windows' audio, and the constant that says how late the device plays
    (`kOutputLatency`) measured there, not taken from the Mac.
 5. **One window.** `app/shell_win.cpp`: WebView2 for the page (part of Windows 11; version 155 is in the test
@@ -108,3 +111,25 @@ Each ends with its own check, and with the Mac's regressions run again whenever 
 - How it looks and feels on a real PC: graphics drivers, sound, a real pointer. A friend is the first to see.
 - Smart App Control on a friend's PC (it is off in the test machine).
 - A real answer from Claude on Windows: needs a Claude sign-in inside Windows, which is the user's to do.
+
+## 6. Found on the way
+
+What the plan did not know, each met by a test or a first run.
+
+- **A window larger than the screen is placed two thousand million points away on Windows too** (raylib 6.0
+  centres with an unsigned subtraction). macOS ends the process; Windows keeps it, with a window nobody can
+  see: the 1280 by 830 stage on a 1366 by 768 laptop. `openWindow` (main.cpp) puts such a window back at the
+  screen's corner.
+- **Windows gives a program at most 32,767 characters of arguments**, and the tutor's prompt is about 104,000:
+  the first start of the server there ended with `spawn ENAMETOOLONG`. On Windows the prompt is handed to
+  Claude Code as a file (`--append-system-prompt-file`; `promptFile`, chat/claude.mjs). The flag is not in
+  `claude --help` (2.1.331) but is honoured: tried on the Mac with an 80,000-character prompt.
+- **A script cannot stand on the PATH under the name `claude`** on Windows, so the tests' stand-in for Claude
+  Code is named through `TUTOR_CLAUDE` (a program and its first arguments; `tests/stand-in.mjs`).
+- **A process without a console cannot be asked to stop** (no SIGTERM): Node's `kill()` ends it at once, and
+  the server's own tidy-up, which stops the stage, does not run. A test stops the server and its children
+  with `taskkill /T`; the app's window will hold its children in a Job Object that ends them with it.
+- **Python blocks are off, and the tutor is not told of them** on Windows: the prompt's section on them is
+  left out there (`buildSystem`, chat/system-prompt.mjs). The Mac's prompt is the same text as before.
+- **In PowerShell a program named in quotes runs only after `&`**: the set-up's sign-in line is written so
+  (`signInLine`, chat/claude.mjs), also for a user folder with a space in its name.

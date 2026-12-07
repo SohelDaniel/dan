@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { claudeStandIn } from './stand-in.mjs';
 import { execFileSync } from 'node:child_process';
 import { numbers, newer, manifest, check, PAGE, COMMAND, FEED } from '../chat/update.mjs';
 
@@ -53,14 +54,14 @@ check_('no answer in time: it says so', r7.state === 'unknown' && r7.why === 'no
 
 // ---- is Claude Code signed in? asked of Claude Code itself (the stand-in here), and only its yes or no is read
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'tutor-update-'));
-fs.symlinkSync(path.join(root, 'tests/fake-claude.mjs'), path.join(bin, 'claude'));
+const standIn = claudeStandIn(bin);
 const ask = (env) => execFileSync(process.execPath, ['--input-type=module', '-e',
-  `import { signedIn } from ${JSON.stringify(path.join(root, 'chat/claude.mjs'))}; console.log(JSON.stringify(await signedIn()));`],
-  { env: { ...process.env, PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, TUTOR_CLAUDE_HOME: path.join(bin, 'home'), ...env }, encoding: 'utf8' }).trim();
+  `import { signedIn } from ${JSON.stringify(pathToFileURL(path.join(root, 'chat/claude.mjs')).href)}; console.log(JSON.stringify(await signedIn()));`],
+  { env: { ...process.env, ...standIn, TUTOR_CLAUDE_HOME: path.join(bin, 'home'), ...env }, encoding: 'utf8' }).trim();
 check_('signed in: yes', ask({}) === 'true', ask({}));
 check_('signed out: no (Claude Code exits with an error and still says so)', ask({ FAKE_SIGNED_OUT: '1' }) === 'false', ask({ FAKE_SIGNED_OUT: '1' }));
 check_('a Claude Code from before `auth`: it is not asked, and it cannot be told', ask({ FAKE_OLD: '1', FAKE_SIGNED_OUT: '1' }) === 'null');
-check_('no Claude Code: it cannot be told', ask({ PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` }) === 'null');
+check_('no Claude Code: it cannot be told', ask({ PATH: [path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter), TUTOR_CLAUDE: '' }) === 'null');
 fs.rmSync(bin, { recursive: true, force: true });
 
 // ---- the wiring
@@ -75,6 +76,22 @@ check_('the set-up has the two lines to paste, a step for the voice, and opens b
 check_('the page links to where a voice key is made', /https:\/\/platform\.inworld\.ai\/api-keys/.test(page));
 check_('an installed app without ffmpeg shows no Save video button', /\$\('#video'\)\.hidden = !!info\.about\?\.installed && !!info\.setup && !info\.setup\.ffmpeg/.test(page));
 check_('a link out of the page opens beside it, never in its place', [...page.matchAll(/<a [^>]*href="https?:[^>]*>/g)].every((a) => /target="_blank"/.test(a[0])));
+
+// ---- the page in Windows' words: one page, the Mac's sentences said for Windows as it is served
+const { PAGE_WORDS, pageFor } = await import('../chat/system.mjs');
+const { signInLine } = await import('../chat/claude.mjs');
+const gone = PAGE_WORDS.filter(([mac]) => !page.includes(mac)).map(([mac]) => mac);
+check_('every sentence said differently on Windows stands in the page as the Mac says it', gone.length === 0, gone);
+check_("on the Mac the page is served as it is written", pageFor(page, false) === page);
+// what a learner reads: the page without its script's comments
+const read = (html) => html.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|\s)\/\/ .*$/, '')).join('\n');
+const macs = (html) => read(html).split('\n').filter((l) => /\bTerminal\b|\bFinder\b|⌘|\b[Tt]his Mac\b|\bthe Mac\b|\bMovies\b|\bbrew\b/.test(l)).map((l) => l.trim());
+const left = macs(pageFor(page, true));
+check_("on Windows nothing a learner reads names the Mac's things (but the Mac developer's own app, which is not there)", macs(page).length >= 10 && left.length === 1 && /tutor app install/.test(left[0]), left.map((l) => l.slice(0, 100)));
+check_('and it says PowerShell, this PC and the Windows key', ['Two lines in PowerShell, once.', 'press the Windows key', 'Claude Code is on this PC.', 'As Windows is'].every((t) => pageFor(page, true).includes(t)));
+check_("the sign-in line names Claude Code by where it is, in the Mac's way", signInLine('/Users/dana/.local/bin/claude', false, '/Users/dana') === '~/.local/bin/claude auth login' && signInLine('', false, '/Users/dana') === '~/.local/bin/claude auth login');
+check_("and in PowerShell's: quoted after &, also in a folder with a space or a quote in its name", signInLine('C:\\Users\\Dana Lev\\.local\\bin\\claude.exe', true) === "& 'C:\\Users\\Dana Lev\\.local\\bin\\claude.exe' auth login"
+  && signInLine("C:\\Users\\O'Neil\\claude.exe", true) === "& 'C:\\Users\\O''Neil\\claude.exe' auth login" && signInLine('', true) === '& "$HOME\\.local\\bin\\claude.exe" auth login', signInLine('', true));
 
 console.log(failed ? `\n${failed} FAILED` : '\nupdate: all ok');
 process.exit(failed ? 1 : 0);

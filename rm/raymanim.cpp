@@ -307,10 +307,11 @@ static Metrics gMetrics, gMonoMetrics;
 // One set of glyphs (at 64 px) from several font files: each codepoint from the first file that has it. No
 // face covers everything an explanation writes (Arial Unicode has ℝ and ⇌ but no ᵀ; Arial has ᵀ; neither has ⱼ), and what
 // none has is drawn as "?". A later file is scaled and shifted so its capital H matches the first one's:
-// mixed in one word, the letters keep one size and one line.
-static std::vector<GlyphInfo> loadGlyphs(const std::vector<const char *> &files, std::vector<int> want) {
+// mixed in one word, the letters keep one size and one line. Where the system's files are not the ones the
+// stage was drawn with, the first file is brought to that capital H too (`given`: os::capital, rm/os.hpp).
+static std::vector<GlyphInfo> loadGlyphs(const std::vector<const char *> &files, std::vector<int> want, os::Capital given) {
   std::vector<GlyphInfo> out;
-  float refH = 0, refTop = 0; // the first face's capital H: height and top
+  float refH = given.height, refTop = given.top; // the capital H every face is brought to: height and top
   for (const char *file : files) {
     if (want.empty()) break;
     if (!file || !FileExists(file)) continue;
@@ -351,8 +352,8 @@ static std::vector<GlyphInfo> loadGlyphs(const std::vector<const char *> &files,
   return out;
 }
 
-static bool loadMetrics(const std::vector<const char *> &files, const std::vector<int> &cps, Metrics &m) {
-  std::vector<GlyphInfo> g = loadGlyphs(files, cps);
+static bool loadMetrics(const std::vector<const char *> &files, const std::vector<int> &cps, Metrics &m, os::Capital given) {
+  std::vector<GlyphInfo> g = loadGlyphs(files, cps, given);
   if (g.empty()) return false;
   for (auto &k : g) {
     m.adv[k.value] = k.advanceX > 0 ? (float)k.advanceX : (float)(k.image.width + k.offsetX);
@@ -365,8 +366,8 @@ static bool loadMetrics(const std::vector<const char *> &files, const std::vecto
 
 void initFontMetrics(const char *preferred) {
   auto cps = fontCodepoints();
-  loadMetrics(fontCandidates(preferred), cps, gMetrics);
-  for (const std::string &c : os::monoFonts()) if (loadMetrics({c.c_str()}, cps, gMonoMetrics)) break;
+  loadMetrics(fontCandidates(preferred), cps, gMetrics, os::capital(false));
+  for (const std::string &c : os::monoFonts()) if (loadMetrics({c.c_str()}, cps, gMonoMetrics, os::capital(true))) break;
 }
 
 bool glyphKnown(int codepoint) { return gMetrics.adv.count(codepoint) > 0; }
@@ -415,7 +416,7 @@ static bool fontFrom(std::vector<GlyphInfo> glyphs, Font &font) {
 void initFonts(const char *preferred) {
   std::vector<int> cps = fontCodepoints();
   initMono(cps);
-  if (fontFrom(loadGlyphs(fontCandidates(preferred), cps), gFont)) {
+  if (fontFrom(loadGlyphs(fontCandidates(preferred), cps, os::capital(false)), gFont)) {
     GenTextureMipmaps(&gFont.texture);
     SetTextureFilter(gFont.texture, TEXTURE_FILTER_TRILINEAR);
   } else gFont = GetFontDefault();
@@ -427,8 +428,7 @@ static void initMono(const std::vector<int> &cps) {
   for (const std::string &file : os::monoFonts()) {
     const char *c = file.c_str();
     if (!FileExists(c)) continue;
-    gMono = LoadFontEx(c, 64, const_cast<int *>(cps.data()), (int)cps.size());
-    if (gMono.texture.id != 0 && gMono.glyphCount > 0) {
+    if (fontFrom(loadGlyphs({c}, cps, os::capital(true)), gMono)) { // the glyphs its metrics were read from
       GenTextureMipmaps(&gMono.texture);
       SetTextureFilter(gMono.texture, TEXTURE_FILTER_TRILINEAR);
       gMonoReady = true;

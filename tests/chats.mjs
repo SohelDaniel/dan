@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as chats from '../chat/chats.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chats-test-'));
@@ -62,7 +63,7 @@ make('.trash/20260102-100000', { title: 'an older one of the same id', updated: 
 check('nor over a chat that is there', !chats.restore(root, '20260102-100000') && chats.readMeta(root, '20260102-100000').title.startsWith('xxx'));
 
 // the page and the server have it
-const here = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const page = fs.readFileSync(path.join(here, 'chat', 'index.html'), 'utf8'), server = fs.readFileSync(path.join(here, 'chat', 'server.mjs'), 'utf8');
 check('the server has the route the menu posts to', /url\.pathname === '\/api\/chat'/.test(server) && page.includes("post('/api/chat'"));
 for (const what of ['rename', 'move', 'delete', 'restore'])

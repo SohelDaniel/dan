@@ -5,17 +5,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claudeStandIn } from './stand-in.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-session-'));
 // the stand-in goes first on the path, under Claude Code's name; it is told where its "saved sessions" live
-fs.copyFileSync(path.join(HERE, 'fake-claude.mjs'), path.join(scratch, 'claude'));
-fs.chmodSync(path.join(scratch, 'claude'), 0o755);
-process.env.PATH = scratch + path.delimiter + process.env.PATH;
+Object.assign(process.env, claudeStandIn(scratch));
 process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
 process.env.TUTOR_USAGE = path.join(scratch, 'usage'); // these calls are not the learner's: their lines stay out of the real log
 process.env.TUTOR_CLAUDE_HOME = path.join(scratch, 'home'); // nor is a folder made in the learner's Library
-const { ask, claudeArgs, claudeHome, chatHome, flagsIn, savedSession, lostSession, failure, modelHelp, CLEAN_ENV } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
+const { ask, claudeArgs, promptFile, claudeHome, chatHome, flagsIn, savedSession, lostSession, failure, modelHelp, CLEAN_ENV } = await import('../chat/claude.mjs'); // (it reads the environment as it loads)
 
 let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
@@ -44,6 +43,15 @@ check('a Claude Code that lacks those flags is started without them', flagsIn(' 
 check('a conversation is carried on, and only a fork leaves it untouched', after('--resume') === 'abc' && !args.includes('--fork-session') &&
   claudeArgs({ model: 'opus', effort: 'low', resume: 'abc', fork: true }).includes('--fork-session') && !claudeArgs({ model: 'opus', effort: 'low', fork: true }).includes('--fork-session'));
 check('the answer is streamed only when asked', !args.includes('--include-partial-messages') && claudeArgs({ model: 'opus', effort: 'high', stream: true }).includes('--include-partial-messages'));
+// Windows gives a program 32,767 characters of arguments at most; the tutor's prompt is about 104,000
+const long = 'A prompt as long as the tutor\'s. '.repeat(3200), prompts = path.join(scratch, 'prompts');
+const filed = claudeArgs({ model: 'opus', effort: 'high', system: long, byFile: true }), file = filed[filed.indexOf('--append-system-prompt-file') + 1];
+check('a prompt too long for Windows to pass is handed over as a file, whole', long.length > 100000 && !filed.includes('--append-system-prompt') && filed.join(' ').length < 2000 &&
+  fs.readFileSync(file, 'utf8') === long, filed.join(' ').length);
+fs.rmSync(file); // (it lay among the tutor's caches: this test's own)
+check('one prompt is one file, written once, and another prompt another', promptFile(long, prompts) === promptFile(long, prompts) && fs.readdirSync(prompts).length === 1 &&
+  promptFile(long + '.', prompts) !== promptFile(long, prompts) && fs.readFileSync(promptFile(long + '.', prompts), 'utf8') === long + '.');
+check('where the arguments have room, the prompt is one of them as it always was', claudeArgs({ model: 'opus', effort: 'high', system: long, byFile: false }).includes(long));
 check('it runs in one folder that is made for it, empty and outside this repository', claudeHome() === path.join(scratch, 'home') && fs.readdirSync(claudeHome()).length === 0 &&
   path.relative(path.resolve(HERE, '..'), claudeHome()).startsWith('..'), claudeHome());
 check('a chat\'s conversation is in the shared folder, or for an older chat in its own', chatHome({ home: 'shared', dir: '/x/chat' }) === claudeHome() && chatHome({ dir: '/x/chat' }) === '/x/chat');

@@ -7,11 +7,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { listener, promptId } from './usage.mjs';
-import { INSTALLED, kept } from './paths.mjs';
-import { WINDOWS, appSupport } from './system.mjs';
+import crypto from 'node:crypto';
+import { INSTALLED, kept, work } from './paths.mjs';
+import { WINDOWS, COMPUTER, TERMINAL, appSupport, whereIs } from './system.mjs';
 
 export const CLEAN_ENV = Object.fromEntries(Object.entries(process.env)
   .filter(([k]) => !/^CLAUDECODE$|^CLAUDE_CODE_|^CLAUDE_PID$|^CLAUDE_EFFORT$/.test(k)));
+
+// The program that is Claude Code: `claude`, wherever the PATH has it. A test may name a stand-in instead
+// (TUTOR_CLAUDE: a program and the arguments it begins with, one a line): on a Mac the tests' stand-in is a
+// script first on the PATH under the name `claude`, and Windows runs no script by a bare name.
+const [PROGRAM, ...FIRST] = (process.env.TUTOR_CLAUDE || 'claude').split('\n');
+export const claude = (args) => [PROGRAM, [...FIRST, ...args]]; // spawn(...claude(args), options)
+export const claudeAt = () => (PROGRAM === 'claude' ? whereIs('claude') : PROGRAM); // where it is: '' when not installed
 
 // Where the tutor's Claudes run: one fixed, empty folder outside any repository. Claude Code gives a model what it
 // finds around the folder it is started in. Started inside this repository (each chat in its own folder, as it
@@ -35,15 +43,23 @@ let has = null;
 function wanted() {
   if (has) return has;
   let help = '';
-  try { help = execFileSync('claude', ['--help'], { env: CLEAN_ENV, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch {}
+  try { help = execFileSync(...claude(['--help']), { env: CLEAN_ENV, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch {}
   return (has = flagsIn(help));
 }
+// Windows gives a program at most 32,767 characters of arguments, and the tutor's prompt is three times that
+// (the first start there: "spawn ENAMETOOLONG"). So there the prompt is handed over as a file, which Claude Code
+// reads (--append-system-prompt-file). The file is named by what it says: a prompt is written once.
+export function promptFile(system, dir = work('.tutor_cache', 'prompts')) {
+  const file = path.join(dir, crypto.createHash('sha1').update(system).digest('hex').slice(0, 16) + '.md');
+  if (!fs.existsSync(file)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, system); }
+  return file;
+}
 // resume: a conversation to go on in; fork: go on in a copy of it, which the conversation itself never sees;
-// stream: the answer as it is written, not only when it is whole
-export function claudeArgs({ model, effort, system, resume, fork = false, stream = false }) {
+// stream: the answer as it is written, not only when it is whole. byFile: the prompt as a file, not an argument
+export function claudeArgs({ model, effort, system, resume, fork = false, stream = false, byFile = WINDOWS }) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', ...(stream ? ['--include-partial-messages'] : []),
     '--tools', '', '--strict-mcp-config', ...wanted(), '--model', model, '--effort', effort];
-  if (system) args.push('--append-system-prompt', system);
+  if (system) args.push(...(byFile ? ['--append-system-prompt-file', promptFile(system)] : ['--append-system-prompt', system]));
   if (resume) args.push('--resume', resume, ...(fork ? ['--fork-session'] : []));
   return args;
 }
@@ -55,8 +71,15 @@ const LIMIT = /hit your (session|usage) limit|usage limit reached/i;
 // for ever.
 export const CLAUDE_INSTALL = WINDOWS ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'; // Anthropic's own installer: no Node needed, ~/.local/bin/claude
 export const NO_CLAUDE = INSTALLED
-  ? 'Claude Code was not found on this Mac. Open Settings: the set-up there has the two lines to paste in Terminal.'
-  : 'Claude Code was not found on this Mac. Install it (https://claude.com/claude-code), run `claude` once in a terminal and sign in, then run `tutor app install` again so the app knows where it is.';
+  ? `Claude Code was not found on this ${COMPUTER}. Open Settings: the set-up there has the two lines to paste in ${TERMINAL}.`
+  : `Claude Code was not found on this ${COMPUTER}. Install it (https://claude.com/claude-code), run \`claude\` once in a terminal and sign in${WINDOWS ? '.' : ', then run `tutor app install` again so the app knows where it is.'}`;
+// The line that signs Claude Code in, as a learner pastes it. Claude Code is named by where it is, or where its
+// installer puts it: a terminal opened before the install does not have it on its PATH yet. PowerShell runs a
+// program named in quotes only after "&" (and a folder with a space in its name needs the quotes).
+export function signInLine(at = claudeAt(), windows = WINDOWS, home = os.homedir()) {
+  if (windows) return `& ${at ? `'${at.replaceAll("'", "''")}'` : '"$HOME\\.local\\bin\\claude.exe"'} auth login`;
+  return `${(at || '~/.local/bin/claude').replace(home, '~')} auth login`;
+}
 // Is Claude Code signed in? It says so itself (`claude auth status --json`, Claude Code 2.1, a fifth of a second).
 // Only its yes or no is read, never who is signed in. null: it cannot be told (no Claude Code, or one too old
 // to say), and nobody is nagged about what cannot be told. A Claude Code whose --help names no `auth` is not
@@ -66,11 +89,11 @@ let auth = null;
 export function signedIn({ timeout = 4000 } = {}) {
   return new Promise((done) => {
     if (auth === null) {
-      try { auth = saysAuth(execFileSync('claude', ['--help'], { env: CLEAN_ENV, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })); }
+      try { auth = saysAuth(execFileSync(...claude(['--help']), { env: CLEAN_ENV, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })); }
       catch (e) { if (e.code !== 'ENOENT') auth = false; } // not there yet: asked again once it is
     }
     if (!auth) return done(null);
-    const child = execFile('claude', ['auth', 'status', '--json'], { env: CLEAN_ENV, cwd: claudeHome(), timeout, encoding: 'utf8' }, (err, stdout) => {
+    const child = execFile(...claude(['auth', 'status', '--json']), { env: CLEAN_ENV, cwd: claudeHome(), timeout, encoding: 'utf8' }, (err, stdout) => {
       let said = null;
       try { said = JSON.parse(String(stdout).slice(String(stdout).indexOf('{'))); } catch {}
       done(said && typeof said.loggedIn === 'boolean' ? said.loggedIn : null);
@@ -99,7 +122,7 @@ const NO_MODEL = /issue with the selected model|not have access to (it|this mode
 const NO_SIGN_IN = /\/login\b|not logged in|authentication_error/i;
 export const modelHelp = (err, model) => (NO_MODEL.test(err)
   ? `Claude Code would not run the tutor's model (${model}) on this account. The tutor teaches with that one model: check that the Claude plan you are signed in to includes it (in a terminal, \`claude\` and then /model shows what it offers).`
-  : NO_SIGN_IN.test(err) ? `Claude Code is not signed in on this Mac. In Terminal, run \`claude auth login\` and sign in with your Claude account, then ask again. (Claude Code said: ${err})`
+  : NO_SIGN_IN.test(err) ? `Claude Code is not signed in on this ${COMPUTER}. In ${TERMINAL}, run \`claude auth login\` and sign in with your Claude account, then ask again. (Claude Code said: ${err})`
   : err);
 
 export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code could not be started: ${e.message}`);
@@ -113,7 +136,7 @@ export const startError = (e) => (e.code === 'ENOENT' ? NO_CLAUDE : `Claude Code
 export function ask({ system, content, model = 'opus', effort = 'high', cwd = claudeHome(), resume, fork = false, afresh = true, why = 'other', chat = '', turn, onText, signal }) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const p = spawn('claude', claudeArgs({ model, effort, system, resume, fork, stream: !!onText }), { cwd, env: CLEAN_ENV });
+    const p = spawn(...claude(claudeArgs({ model, effort, system, resume, fork, stream: !!onText })), { cwd, env: CLEAN_ENV });
     let buf = '', text = '', error = '', err = '', sid = fork ? null : resume, lost = false;
     const heard = listener(() => ({ why, ...(chat ? { chat } : {}), ...(turn ? { turn } : {}), model, effort, prompt: system ? promptId(system) : '' }));
     signal?.addEventListener('abort', () => { error = 'given up'; p.kill(); }, { once: true });

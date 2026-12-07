@@ -2703,3 +2703,15 @@ TEST_CASE("an axis's finer tick numbers are readable or not there: never faint o
   CHECK(a.xFiner == doctest::Approx(5));
   CHECK(a.xNumbers == 1);
 }
+
+TEST_CASE("letters are one size on every system: a system's own font files are brought to the stage's capital") {
+  // raylib sizes a face by its line's height, so Windows' Arial taken as it is wrote every letter a fifth
+  // larger than the Mac's Arial Unicode does: labels 20% wider in the same boxes (the first frames from
+  // Windows, 2026-12-07). The numbers are the Mac's at 64 px (rm/os.hpp); a font file's own rounding may
+  // move a letter by a pixel.
+  initFonts();
+  const float spacing = 64 / 32.f;
+  CHECK(rm::measureMetrics("H", 64).x == doctest::Approx(34).epsilon(0.03));
+  CHECK(rm::measureMetrics("Hamx0Wi", 64).x - 6 * spacing == doctest::Approx(34 + 26 + 39 + 23 + 26 + 45 + 10).epsilon(0.02));
+  CHECK(rm::measureMono("Hamx0Wi", 64).x == doctest::Approx(7 * 34).epsilon(0.02)); // code: Andale Mono's width
+}

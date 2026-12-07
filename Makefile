@@ -21,6 +21,8 @@ BIDI_LIBS :=
 WINDOW   := app/shell_none.cpp app/dan.res
 WINDOW_LIBS :=
 CURL     := $(shell pkg-config --static --cflags --libs libcurl)
+INSTALL_TEST := @echo "skip  tests/install.sh: the install line is the Mac's"
+PALETTE_TEST := @echo "skip  tools/palette/check.py: the themes are one set of files, checked on the Mac"
 else
 RAYLIB   := $(shell pkg-config --cflags --libs raylib)
 # -licucore: the system's Unicode data, for the order a line with Hebrew in it is seen in (rm/bidi.cpp)
@@ -31,6 +33,8 @@ BIDI_LIBS := -licucore -framework CoreText -framework CoreFoundation
 WINDOW   := -fobjc-arc app/shell.mm
 WINDOW_LIBS := -framework WebKit -framework AVFoundation
 CURL     := -lcurl
+INSTALL_TEST := /bin/bash tests/install.sh
+PALETTE_TEST := python3 tools/palette/check.py themes/*.theme
 endif
 
 LIB_SRC := rm/raymanim.cpp $(OS_SRC) $(BIDI_SRC) markup/viz/viz.cpp markup/viz/space.cpp
@@ -109,12 +113,13 @@ test: $(UNIT)
 	node tests/opening.mjs
 	node tests/hear.mjs
 	node tests/update.mjs
-	/bin/bash tests/install.sh
+	$(INSTALL_TEST)
 	node tests/claude-session.mjs
 	node tests/usage.mjs
 	node tests/chats.mjs
 	node tests/look.mjs
-	python3 tools/palette/check.py themes/*.theme
+	node tests/lesson.mjs
+	$(PALETTE_TEST)
 
 tests/bench_place$X: tests/bench_place.cpp $(PLACE_SRC) markup/place/*.hpp
 	$(CXX) $(DEFS) -std=c++20 -O2 -Ithird_party tests/bench_place.cpp $(PLACE_SRC) -o $@
@@ -146,6 +151,6 @@ mcp: chat/mcp/node_modules
 	cd $* && npm install --no-audit --no-fund
 
 clean:
-	rm -f tutor manim_demo tests/test_place tests/test_viz tests/test_script tests/test_stretch tests/test_bidi tests/test_engine tests/test_fonts tests/bench_place
+	rm -f tutor$X manim_demo$X $(UNIT) tests/test_fonts$X tests/bench_place$X app/dan.res
 
 .PHONY: all check clean tex mcp test unit test-fonts golden bench append

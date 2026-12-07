@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'courses-test-'));
 process.env.TUTOR_COURSES = path.join(scratch, 'courses');
@@ -82,7 +83,7 @@ check('a reply without a map and its question fails, and leaves no map', threw &
 {
   const { spawnSync } = await import('node:child_process');
   const call = "import('./chat/claude.mjs').then(async (m) => { const r = await m.ask({ content: [{ type: 'text', text: 'x' }] }); console.log(r.error); })";
-  const r = spawnSync(process.execPath, ['-e', call], { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), env: { PATH: '/nonexistent' }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['-e', call], { cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), env: { PATH: '/nonexistent', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, encoding: 'utf8' });
   check('with no Claude Code on the path, a call answers with how to install it, and does not crash', r.status === 0 && /Claude Code was not found/.test(r.stdout), r.stdout + r.stderr);
 }
 
@@ -100,7 +101,8 @@ check('a reply without a map and its question fails, and leaves no map', threw &
   check('a key Inworld refuses is not kept, and the answer says so', /did not accept/.test(r.error || '') && !fs.existsSync(keyFile), r);
   r = await saveVoiceKey(keyFile, '  Basic dGVzdDpvbmU=  ', yes);
   check('a key it takes is saved, trimmed, without the word Basic', r.ok && r.checked && readVoiceKey(keyFile) === 'dGVzdDpvbmU=', [r, readVoiceKey(keyFile)]);
-  check('and only this user can read the file', (fs.statSync(keyFile).mode & 0o777) === 0o600, (fs.statSync(keyFile).mode & 0o777).toString(8));
+  if (process.platform === 'win32') console.log('skip only this user can read the file (Windows has no file modes: the file lies in the user\'s own folder)');
+  else check('and only this user can read the file', (fs.statSync(keyFile).mode & 0o777) === 0o600, (fs.statSync(keyFile).mode & 0o777).toString(8));
   r = await saveVoiceKey(keyFile, 'dGVzdDp0d28=', offline);
   check('offline, a key is kept and said to be unchecked', r.ok && r.checked === false && readVoiceKey(keyFile) === 'dGVzdDp0d28=', r);
   check('a missing file is no key, not an error', readVoiceKey(path.join(scratch, 'none')) === '');
@@ -129,7 +131,7 @@ check('a reply without a map and its question fails, and leaves no map', threw &
   writeSettings(kept, { voice: 'Tyler', speed: 0.95, mute: true });
   check('and what was written is what the next start reads', same(readSettings(kept), { voice: 'Tyler', speed: 0.95, mute: true }), readSettings(kept));
   // the page: each thing to choose in the Settings dialog has a line that sends it as it changes
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const page = fs.readFileSync(path.join(root, 'chat', 'index.html'), 'utf8');
   const dialog = (/<dialog id="setDlg">([\s\S]*?)<\/dialog>/.exec(page) || [])[1] || '';
   const toChoose = [...dialog.matchAll(/<(?:select|input type="checkbox") id="(\w+)"/g)].map((m) => m[1]);

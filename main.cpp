@@ -84,11 +84,19 @@ static void wakeDisplay() {}
 static volatile std::sig_atomic_t gAskedToQuit = 0; // set by SIGTERM in the app
 
 // Every window is opened through this: raylib 6.0 puts a window that is larger than the screen's free room two
-// thousand million points away, and macOS ends the app for it (app/shell.h, shellRoomAtLeast).
+// thousand million points away. macOS ends the app for it, so there it must not happen at all (app/shell.h,
+// shellRoomAtLeast). Windows lets the window lie there, where nobody will ever see it (a 1280 by 830 stage on a
+// laptop 768 high): a window that is nowhere on its screen is brought back to the screen's corner, its title
+// bar in reach.
 static void openWindow(int w, int h, const char *title) {
   shellRoomAtLeast(w, h);
   InitWindow(w, h, title);
   shellRoomAsItIs();
+  if (!IsWindowReady()) return;
+  const int m = GetCurrentMonitor();
+  const Vector2 at = GetWindowPosition(), screen = GetMonitorPosition(m);
+  const bool nowhere = at.x + w <= screen.x || at.x >= screen.x + GetMonitorWidth(m) || at.y + h <= screen.y || at.y >= screen.y + GetMonitorHeight(m);
+  if (nowhere) SetWindowPosition((int)screen.x, (int)screen.y + 32);
 }
 
 static std::string installedHome() {

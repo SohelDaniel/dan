@@ -20,7 +20,7 @@ BASH='C:\msys64\usr\bin\bash.exe'
 WTAR='C:\Windows\System32\tar.exe'
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-REFUSED='PrlJob_GetResult: Invalid argument'
+REFUSED='PrlJob_Get[A-Za-z]*: Invalid argument'
 
 # A command in Windows, fed the file $1 ("" for nothing). Parallels now and then refuses one with "PrlJob_GetResult:
 # Invalid argument" in place of running it: it is then asked again (seen about once in twenty, with nothing in
@@ -42,7 +42,9 @@ msys() { # msys "" 'line' as the machine; msys --current-user 'line' as whoever 
 }
 sync() {
   run cmd /c 'if not exist C:\dan\src mkdir C:\dan\src' >/dev/null
-  (cd "$HERE" && git ls-files -co --exclude-standard -z | COPYFILE_DISABLE=1 tar --null --no-xattrs -cf "$TMP/sync.tar" -T -)
+  # what git tracks and what is new, as far as it is there (a file deleted and not yet staged is still listed)
+  (cd "$HERE" && git ls-files -co --exclude-standard -z | perl -0ne 'chomp(my $f = $_); print "$f\0" if -e $f' |
+    COPYFILE_DISABLE=1 tar --null --no-xattrs -cf "$TMP/sync.tar" -T -)
   fed "$TMP/sync.tar" "$WTAR" -xf - -C 'C:\dan\src'
 }
 

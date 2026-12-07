@@ -174,8 +174,11 @@ const std::vector<std::string> &fonts() {
 }
 // Lucida Console is as wide a letter as the Mac's Andale Mono to within half a percent; Consolas is narrower
 const std::vector<std::string> &monoFonts() {
-  static const std::vector<std::string> files = {fontsDir() + "/lucon.ttf", fontsDir() + "/consola.ttf", fontsDir() + "/cour.ttf"};
+  // Consolas first: brought to the stage's capital it is as wide as the Mac's Andale Mono, to the pixel
+  static const std::vector<std::string> files = {fontsDir() + "/consola.ttf", fontsDir() + "/lucon.ttf", fontsDir() + "/cour.ttf"};
   return files;
 }
+
+Capital capital(bool mono) { return mono ? kStageMonoCapital : kStageCapital; }
 
 } // namespace rm::os

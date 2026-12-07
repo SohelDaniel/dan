@@ -6,12 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claudeStandIn } from './stand-in.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-'));
-fs.copyFileSync(path.join(HERE, 'fake-claude.mjs'), path.join(scratch, 'claude'));
-fs.chmodSync(path.join(scratch, 'claude'), 0o755);
-process.env.PATH = scratch + path.delimiter + process.env.PATH;
+Object.assign(process.env, claudeStandIn(scratch));
 process.env.FAKE_SESSIONS = path.join(scratch, 'sessions.json');
 process.env.TUTOR_USAGE = path.join(scratch, 'usage');
 const usage = await import('../chat/usage.mjs');

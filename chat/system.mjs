@@ -7,6 +7,30 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 
 export const WINDOWS = process.platform === 'win32';
+// what the learner is told their computer and its command window are called
+export const COMPUTER = WINDOWS ? 'PC' : 'Mac';
+export const TERMINAL = WINDOWS ? 'PowerShell' : 'Terminal';
+
+// The page (chat/index.html) is written in the Mac's words. Where it runs on Windows, the sentences that name
+// what is the Mac's are said in Windows' words as the page is served: one page, and the Mac's is as it is
+// written. Each of the Mac's sentences here stands in the page (tests/update.mjs holds the two together).
+export const PAGE_WORDS = [
+  ['As the Mac is', 'As Windows is'],
+  ['Two lines in Terminal, once.', 'Two lines in PowerShell, once.'],
+  ['Open Terminal (press ⌘ Space, type Terminal, press Return). Paste this line and press Return.',
+    'Open PowerShell (press the Windows key, type PowerShell, press Enter). Paste this line and press Enter.'],
+  ['Claude Code is on this Mac.', 'Claude Code is on this PC.'],
+  ['Paste this line in Terminal too.', 'Paste this line in PowerShell too.'],
+  ['(in your Movies folder)', '(in your Videos folder)'],
+  ["Show the course's files in Finder", "Show the course's files in File Explorer"],
+  ['show in Finder', 'show in File Explorer'],
+  ['A key is saved on this Mac.', 'A key is saved on this PC.'],
+  ['paste this line in Terminal.', 'paste this line in PowerShell.'],
+  ['Pasting this line in Terminal installs', 'Pasting this line in PowerShell installs'],
+  ['Select and ⌘C', 'Select and Ctrl+C'],
+  ['brew install ffmpeg', 'winget install ffmpeg'],
+];
+export const pageFor = (html, windows = WINDOWS) => (windows ? PAGE_WORDS.reduce((page, [mac, win]) => page.replaceAll(mac, win), html) : html);
 
 // where applications keep a user's things, and where that user's videos go
 export const appSupport = () => WINDOWS ? (process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'))

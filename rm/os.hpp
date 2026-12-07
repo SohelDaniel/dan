@@ -44,4 +44,14 @@ std::string installedPath(const std::string &carriedBin);
 const std::vector<std::string> &fonts();
 const std::vector<std::string> &monoFonts();
 
+// How large the stage's letters are. raylib sizes a face by its line's height, so at one font size two files
+// draw letters of two sizes. Everything on the stage was laid out by eye with the Mac's files: a capital H of
+// Arial Unicode is 35 px tall at 64 px with its top 16 px down, one of Andale Mono 40 px and 11 px. A system
+// whose files are others says so here and they are brought to that (loadGlyphs, rm/raymanim.cpp): Windows'
+// own Arial, taken as it is, wrote everything a fifth larger than the picture it stands in was drawn for.
+// {0, 0}: this system's first file is the measure itself.
+struct Capital { float height = 0, top = 0; };
+inline constexpr Capital kStageCapital{35, 16}, kStageMonoCapital{40, 11};
+Capital capital(bool mono);
+
 } // namespace rm::os

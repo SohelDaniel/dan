@@ -20,7 +20,6 @@
 // not chosen there (chat/settings.mjs).
 import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +35,7 @@ import { turnsOf, lessonOf, page as lessonsPage } from './lessons.mjs';
 import { covers } from './covers.mjs';
 import { openings, pick, named } from './opening.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
-import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp, signedIn, CLAUDE_INSTALL } from './claude.mjs';
+import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp, signedIn, CLAUDE_INSTALL, claude as claudeRun, claudeAt, signInLine } from './claude.mjs';
 import { readVoiceKey, saveVoiceKey, VOICES_URL } from './voice-key.mjs';
 import { hear, termsOf, MAX_BYTES } from './hear.mjs';
 import { readSettings, writeSettings, choices, modelOf, speedOf } from './settings.mjs';
@@ -44,7 +43,7 @@ import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
 import { WORK, ENGINE, INSTALLED, VERSION, kept, work } from './paths.mjs';
-import { WINDOWS, whereIs, open as openInSystem, reveal, portHolders, videosHome } from './system.mjs';
+import { whereIs, open as openInSystem, reveal, portHolders, videosHome, pageFor } from './system.mjs';
 import * as update from './update.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)); // the server's own files: the page, the icons, the openings
@@ -398,7 +397,7 @@ let claude = null; // { p, model, onEvent, err }
 
 function startClaude(model, effort) {
   const chat = S; // the chat this process belongs to: a late event must not write into a chat opened since
-  const p = spawn('claude', claudeArgs({ model, effort, system: SYSTEM, resume: chat.sid, stream: true }), { cwd: chatHome(chat), env: CLEAN_ENV });
+  const p = spawn(...claudeRun(claudeArgs({ model, effort, system: SYSTEM, resume: chat.sid, stream: true })), { cwd: chatHome(chat), env: CLEAN_ENV });
   const c = { p, model, effort, resumed: chat.sid || '', onEvent: null, err: '', call: null };
   // every answer is written down with what it took (usage.mjs); the turn says what the call was for
   const heard = usage.listener(() => ({ why: 'answer', chat: chat.id, model, effort, prompt: PROMPT_ID, ...c.call?.() }));
@@ -878,15 +877,13 @@ const onPath = (name) => !!whereIs(name);
 // while it says no (the set-up asks again every few seconds until the learner has signed in).
 const signed = { is: null, at: 0, asking: null };
 function signedNow() {
-  if (!onPath('claude')) { signed.is = null; return Promise.resolve(null); }
+  if (!claudeAt()) { signed.is = null; return Promise.resolve(null); }
   if (Date.now() - signed.at < (signed.is ? 60000 : 1500)) return Promise.resolve(signed.is);
   return (signed.asking ||= signedIn().then((is) => { Object.assign(signed, { is, at: Date.now(), asking: null }); return is; }));
 }
 signedNow(); // asked as the server starts, so the first page already knows
-const setup = () => ({ claude: onPath('claude'), signedIn: onPath('claude') ? signed.is : null, voiceKey: !!voiceKey(), ffmpeg: onPath('ffmpeg') });
-// The set-up's own lines to paste in Terminal. Claude Code is named by where it is, or where its installer puts
-// it: a Terminal opened before the install does not have it on its PATH yet.
-const setupSteps = () => ({ install: CLAUDE_INSTALL, signIn: `${WINDOWS ? whereIs('claude') || 'claude' : (whereIs('claude') || '~/.local/bin/claude').replace(os.homedir(), '~')} auth login` });
+const setup = () => ({ claude: !!claudeAt(), signedIn: claudeAt() ? signed.is : null, voiceKey: !!voiceKey(), ffmpeg: onPath('ffmpeg') });
+const setupSteps = () => ({ install: CLAUDE_INSTALL, signIn: signInLine() }); // the set-up's own lines to paste
 // which Dan this is: a release's version in an installed app, "dev" in a checkout of the repository
 const about = () => ({ version: update.numbers(VERSION) ? VERSION : 'dev', installed: INSTALLED, page: update.PAGE });
 
@@ -1027,7 +1024,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(path.join(HERE, 'index.html'), 'utf8').replace('"__ICONS__"', () => JSON.stringify(icons())));
+    return res.end(pageFor(fs.readFileSync(path.join(HERE, 'index.html'), 'utf8')).replace('"__ICONS__"', () => JSON.stringify(icons())));
   }
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });

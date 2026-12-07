@@ -13,18 +13,20 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 
-// dir: where pictures are kept. tutor: the engine. cwd: where it is run (it reads themes/ from there).
+// dir: where pictures are kept. tutor: the engine (a test's stand-in may be a program and the arguments it begins
+// with). cwd: where it is run (it reads themes/ from there).
 // drawn(tag): a picture asked for earlier is there now. limit: an engine that takes longer (ms) is given up.
 export function covers({ dir, tutor, cwd, drawn = () => {}, limit = 90000 }) {
   const asked = new Map(); // a picture being drawn, or waiting to be -> who asked for it
   let line = Promise.resolve();
+  const [program, ...first] = [].concat(tutor);
 
   function draw(key, text, spec) {
     return new Promise((done) => {
       fs.mkdirSync(dir, { recursive: true });
       const script = path.join(dir, key + '.dan');
       fs.writeFileSync(script, text);
-      const engine = spawn(tutor, [script, '--snapshot', path.join(dir, key), '--cover', '--mute', '--theme', spec], { cwd, stdio: 'ignore' });
+      const engine = spawn(program, [...first, script, '--snapshot', path.join(dir, key), '--cover', '--mute', '--theme', spec], { cwd, stdio: 'ignore' });
       const late = setTimeout(() => engine.kill('SIGKILL'), limit);
       const end = () => { clearTimeout(late); fs.rmSync(script, { force: true }); done(); };
       engine.on('error', end).on('close', end);

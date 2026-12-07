@@ -4,11 +4,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import * as look from '../chat/theme.mjs';
 import { choices } from '../chat/settings.mjs';
 
-const here = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tutor = path.join(here, 'tutor');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'look-test-'));
 let failed = 0;

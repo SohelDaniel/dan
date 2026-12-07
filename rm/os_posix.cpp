@@ -95,4 +95,6 @@ const std::vector<std::string> &monoFonts() {
   return files;
 }
 
+Capital capital(bool) { return {}; } // the first file is the measure: the stage was drawn with it
+
 } // namespace rm::os

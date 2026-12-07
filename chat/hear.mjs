@@ -2,6 +2,7 @@
 // uses, with the lesson's own words as key terms; what was heard goes into the question box, to be read before it
 // is sent. Nothing listens until the button is pressed, and nothing is kept: the recording is in memory only.
 import { titleOf, partName, partTools, spokenText } from './player.mjs';
+import { COMPUTER } from './system.mjs';
 
 export const STT_URL = 'https://api.inworld.ai/stt/v1/transcribe';
 export const MODEL = 'inworld/inworld-stt-1';
@@ -63,7 +64,7 @@ export async function hear(audio, { key, terms = [], ask = fetch } = {}) {
   try {
     res = await ask(STT_URL, { method: 'POST', headers: { Authorization: 'Basic ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify(request(audio, terms)), signal: AbortSignal.timeout(45000) });
-  } catch { return { error: 'Inworld could not be reached. Is this Mac online?' }; }
+  } catch { return { error: `Inworld could not be reached. Is this ${COMPUTER} online?` }; }
   if (res.status === 401 || res.status === 403) return { error: 'Inworld did not accept the voice key. Paste it again in Settings.' };
   if (!res.ok) return { error: `Inworld could not hear that (it answered ${res.status}). Try once more.` };
   let data;
