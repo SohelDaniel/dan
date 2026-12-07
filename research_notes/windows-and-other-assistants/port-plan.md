@@ -260,6 +260,13 @@ What the plan did not know, each met by a test or a first run.
   would have been packed all the same. `sync` keeps the list of what it sent, and removes from the copy what
   the next list no longer has (`.synced` in `C:\dan\src`). A failing build or `try` ends `vm.sh package`
   before any file is brought back (a command's exit code comes through `prlctl exec`: checked).
+- **The first whole run of `vm.sh package` brought nothing back.** It built and tried the package (21 of 21)
+  and then `prlctl exec` ended with 255 while handing the files over, its words dropped by `get`. Parallels
+  now and then refuses a command (about once in twenty, seen since stage 1); `fed` asks again, `get` did
+  not. It does now, keeps the stream in a file until it is whole, and says why when it fails. The second
+  run: the 39.9 MB zip on the Mac with the checksum its list names, the commit it was built from beside
+  it, and `windows_files` taking the three for that version and commit, refusing them for another commit,
+  and leaving a release for the Mac alone. That is as far as it can be tried without publishing.
 - **A probe's hang that is not the engine's.** With raylib 6.0 on Windows a program that has played the voice
   never leaves if it closes the sound device before the voice's object is gone. The engine's own order
   (the voice first, then the device) leaves at once, also after a real request to Inworld. Left in the
