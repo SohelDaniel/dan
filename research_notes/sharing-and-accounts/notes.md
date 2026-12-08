@@ -194,3 +194,84 @@ Sources (search summaries, not opened): GitHub's REST reference for release asse
 "7 unique cloners for my repo?" (github.community/t/7-unique-cloners-for-my-repo/123766); the Agent Vault
 installer's beacon (a pull request, Infisical/agent-vault #95); curl's maintainer on what a project cannot
 measure (daniel.haxx.se/blog/2025/06/05).
+
+## 8. Toward a For You page, likes and comments (2026-12-08; a view, nothing built)
+
+Asked, as a brainstorm: "headed towards like YouTube": people share what they made, a For You page, likes,
+comments, recommendations.
+
+**What is different from a video, and worth protecting.** A shared lesson is a script. It costs kilobytes, any
+Dan plays it in the look its learner wears, and it stays a lesson: whoever opens it can stop it, press
+"Explain again" on a sentence, click a thing and ask about it, and go on from it with their own tutor. A video
+cannot do any of that. The idea is "a lesson you can interrupt", and YouTube's shape is only its shelf.
+
+**Recommendation does not need a learned model at this size, and Dan has something better.** Every lesson
+already says what it leans on (`tool "The dot product"`), which subject it files under, and which parts of its
+map are not done. A For You page from those alone:
+- *what you need next*: the tools your open lessons lean on that you have no lesson for, each pointing at the
+  best shared lesson on that tool;
+- *your courses*: the next part of a map, as today's "Continue";
+- *come back to*: finished lessons by spacing, as today;
+- *from others, in your subjects*: newest and most "this helped".
+That is a graph walk and three sorts. Learning from what many people watch needs thousands of people; before
+that it would learn noise. And its usual aim, time spent watching, is the wrong one here: the aim is that the
+learner needs the lesson less.
+
+**Likes.** First a private "this helped" and "this did not land" on a part: it tells the learner's own tutor
+how to teach them (section 9) and tells the curator what is good. A public count comes with accounts.
+
+**Comments are the heaviest piece.** Text between strangers brings reporting, removal, abuse and a person who
+reads it. A question about a shared lesson can go to the tutor instead, which is the point of Dan. I would not
+build comments until there is a community asking for them, and perhaps never.
+
+**The order.** (1) "Share lesson" writes a cleaned file, "Open lesson" plays it (section 6: it tests whether
+anybody shares at all). (2) A shelf the user curates, published as plain files and shown as a row on the
+Lessons page. (3) "This helped" on a part, kept on the learner's own machine. (4) Accounts, upload and a review
+queue, when people send more than one person can read. (5) For You from tools, subjects and those marks.
+(6) Public likes. Comments last or not at all.
+
+**What every step keeps**: the page's promise that nothing is sent unasked (sharing is an act, each time); a
+lesson cleaned of the learner's question and of their lecturer's material before it leaves; no python blocks
+or control lines in a script somebody else wrote (since 2026-12-08 the engine's own draws make most python
+blocks unnecessary, which makes a shared script safer to play).
+
+## 9. A teaching style that adapts: the weighted sum (2026-12-08; a view, nothing built)
+
+Asked, as a brainstorm: the app adapting to how its learner learns, "a weighted sum, like a mini neural
+network".
+
+**Yes to the sum, no to hidden weights.** The tutor is instructed in words, so whatever is learnt has to end
+as a sentence it reads. And the learner has to be able to see why a lesson changed. So: a handful of named
+dials, each with its evidence, not a vector.
+
+**The learner's note is the first version of this, and it has bitten twice**: it is prose the tutor writes
+about the learner, a stale line in it once taught every lesson, and it once carried what a learner had been
+studying into a new chat. Dials fix both: a dial is about how to teach and nothing about the learner's life,
+and it fades unless the evidence keeps coming.
+
+**The signals are already on the learner's own machine**, with no new tracking: "Explain again" and the
+sentence it was pressed on, a sentence gone back to, a part played again, which answer was tapped (the right
+one or the tempting wrong one), Continue against a typed question, an interruption mid-part, the speed chosen,
+"I didn't get that" in the learner's own words.
+
+**Dials worth having** (six, not sixty): how much a part holds; how much reminding a tool gets; an example
+before the definition or after; how much algebra is read aloud; how many check questions; how fast the voice
+moves on after a formula step.
+
+**The update is the weighted sum**: dial = (1 - a) x dial + a x what just happened, with a small `a`, no
+effect on the prompt until a dial has some events behind it, and decay toward the tutor's own default when
+nothing happens. Each dial that has moved is one line in what the tutor reads, with its count ("asked again on
+7 of the last 20 formula steps: say each step in words before writing it").
+
+**What it cannot do quickly.** One learner gives a few events a lesson. A dial needs tens of lessons to move
+honestly, so the defaults (today's prompt, which was measured) carry nearly all the weight for a long time.
+Trying two versions of one habit and keeping the one that needs fewer repairs is the honest form of learning
+here, and it is slow for the same reason.
+
+**What not to aim it at**: watch time, or how clear a lesson felt. Learners judge badly what taught them
+(`research_notes/one-app/learning-evidence.md`); a repair that was needed and a question answered right a
+day later are the signals.
+
+**First step, before any dial**: count those signals over the chats that exist and see whether they differ
+enough from lesson to lesson to steer anything, with the bar written first. Then one dial, live, for a month.
+

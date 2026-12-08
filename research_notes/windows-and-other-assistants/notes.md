@@ -263,6 +263,65 @@ Smart App Control against an unsigned program fetched by PowerShell, on a real P
 the Store's verdict; what the 20 dollar Claude plan runs in Claude Code; whether the merchants of record take
 an individual without a company; the engine built for the web at all.
 
+## 9. A third look: the first run, and a seam for another assistant (2026-12-08)
+
+Asked: make the set-up "the easiest" for people who "might have Gemini … Claude … ChatGPT". Read in the code
+(`#welcome` in chat/index.html, `setup`, `signedIn`, `signInLine` in the server and chat/claude.mjs); nothing
+was run, installed or signed in to, and neither Codex nor Gemini's command line is on this Mac.
+
+**What a friend does today.** Three lines pasted into a terminal (Dan's, Anthropic's for Claude Code, the
+sign-in), one sign-in in the browser, and they need a paid Claude plan before any of it is worth doing. The
+window "Set up Dan" opens by itself, ticks each step off when it is done and names `claude` by its full path
+(a terminal opened before the install does not have it yet). A sign-in that has run out is said in words.
+
+**Where it still trips, from reading.**
+- "All set" is said when Claude Code is installed and signed in. Whether the plan can run the tutor's model is
+  only found at the first question, as an error in the answer.
+- Two of the three pastes happen after Dan is already open, in an app the friend has to find (Terminal,
+  PowerShell).
+- Nothing tells a friend with no Claude plan, before they install, that Dan cannot answer them.
+
+**What I would build, in this order.**
+1. *Two buttons where there are two pastes.* "Install Claude Code" runs Anthropic's own line as the server's
+   child and shows what it says; "Sign in" starts `claude auth login`, which opens the browser. The lines stay
+   underneath as the way that always works. Dan then runs somebody else's installer, so only on that click, and
+   the button says whose it is. **Not known**: whether the sign-in completes with no terminal attached (it may
+   ask for a pasted code). To be tried in a new macOS user account and a new Windows profile, which is an
+   install and a sign-in: the user's to say yes to.
+2. *One small real question as the last step of set-up*, on the tutor's own model: "All set" then means an
+   answer came back, and a plan that cannot run the model is told there, in the same words the answer's error
+   uses now. It costs the friend a few hundred tokens once.
+3. *A Developer ID* ends the terminal on the Mac altogether (a download button). Already the user's call.
+
+**A seam for another assistant, before any second assistant.** What Dan asks of Claude Code is seven things:
+start a conversation with the tutor's prompt in place of the assistant's own, hand the text over as it is
+written, resume a conversation by its id, fork one (Explain again, the part made ahead), say what a call took,
+and for the set-up say whether it is installed and whether it is signed in. Today those are a dozen names in
+chat/claude.mjs (`claudeArgs`, `claude`, `claudeAt`, `signedIn`, `signInLine`, `CLAUDE_INSTALL`,
+`savedSession`, `lostSession`, `failure`, `modelHelp`, `startError`, `ask`), the event loop in `startClaude`
+(server.mjs), and `usageOf`, `meterOf` and `PRICES` (usage.mjs). The event shapes of Claude Code's stream are
+read in all three files.
+
+The seam is one module an assistant (`chat/assistants/claude.mjs`) that turns its own stream into four events
+(`text`, `session`, `usage`, `done` with an error in words) and answers the two set-up questions; the server
+and the usage log speak to that and to nothing of Claude Code's. It changes no behaviour, and the suites that
+run over the stand-in (`tests/claude-session.mjs`, `tests/lesson.mjs`, `tests/usage.mjs`) hold it. Two days. It
+is worth doing only once a second assistant has passed the test below: until then it is a layer with one
+thing behind it.
+
+**Which assistant is used is never a setting.** Dan uses the one that is installed and signed in; when two
+are, Claude, which every habit in the prompt was measured on. The set-up asks at most one question, and only
+when nothing is installed: which of them the friend already pays for.
+
+**The test that comes before any plumbing** (section 6 of this note, unchanged): the built prompt given by
+hand to the other assistant's strongest model for six of the eval's questions, each scene through `--check`
+and played, with the bar written first. Not run tonight: it needs their command line installed and a plan
+signed in.
+
+**What changed since the first look.** The engine now works out what a scene states (draws, counts, steps,
+bits): a model no longer has to do that arithmetic or write python for it. That takes away one of the ways a
+weaker model gets a lesson wrong. Plausible, not measured.
+
 ## Sources (search summaries, 2026-12-06)
 
 - Claude Code on Windows: https://code.claude.com/docs/en/setup
