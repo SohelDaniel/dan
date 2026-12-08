@@ -1,6 +1,7 @@
 // Unit tests for the engine, headless (font metrics only, no window): identity, colour, views, layout,
 // annotations, the learner's sliders. Each case is a bug that once shipped, or a rule the dictionary makes.
 //   make test
+#include <chrono>
 #include "doctest/doctest.h"
 #include "../markup/calc.hpp"
 #include "../markup/engine.hpp"
@@ -3052,6 +3053,25 @@ TEST_CASE("each: more lines than a stage holds are cut and said so, and a senten
   CHECK(hasLint(e, "each: 1..500 is 500 lines, only the first 200 are made"));
   mk::Script s;
   CHECK(!s.parse("each k in 1..3: Say: \"Number {k}.\"\n"));
+}
+
+// A count in a form's expression is asked once a run, and many things may each hold such a form. Until 2026-12-08
+// the count was read again on every run: 120 things that each integrate over a count of 120 took 73 s to check.
+TEST_CASE("a count inside a bound form is read once for the form, is still right, and follows what it counts") {
+  Engine e(instant());
+  played(e, "mark a box v=2\nmark b box v=4\nmark s label w={sum(i, 1, 3, mean(v) + i)}\nmark t label w={sum(i, 1, 2, count(v)) + mean(v)}\n");
+  CHECK(valueOf(e, "s", "w") == 15); // three times the mean, and 1 + 2 + 3
+  CHECK(valueOf(e, "t", "w") == 7);  // a count inside a form, then one outside it in the same expression
+  REQUIRE(e.appendText("mark b box v=10\n"));
+  e.runToEnd();
+  CHECK(valueOf(e, "s", "w") == 24); // nothing is remembered from one reading of an expression to the next
+  std::string many = "each k in 1..120: mark g{k} dot cell v={integral(x, 0, 1, minof(w) + x)} label=\"\"\n"
+                     "each k in 1..120: mark h{k} dot cell w={k} label=\"\"\n";
+  Engine big(instant());
+  auto began = std::chrono::steady_clock::now();
+  played(big, many);
+  CHECK(valueOf(big, "g7", "v") == doctest::Approx(1.5));
+  CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() < 20); // seconds: it took minutes
 }
 
 // The reference's own line for a running average ("Values the stage works out"): a form that is taught is played

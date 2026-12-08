@@ -199,11 +199,13 @@ Bound boundForm(const Expr &e) {
 // then the answer is "not a number". A sum to a million inside a curve would hold the stage up.
 const int kRuns = 20000;
 
+thread_local int inside = 0, runs = 0; // the forms being worked out now, one inside another, and the runs they have had
+thread_local long outermost = 0;       // a number for each outermost one
+
 double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
-  static thread_local int inside = 0, runs = 0;
   // what stands before the expression is read outside the name's scope: the ends of a range are not in it
   const double a = eval(*e.args[1], ctx, depth), b = form == Bound::Deriv ? 0 : eval(*e.args[2], ctx, depth);
-  if (inside++ == 0) runs = 0;
+  if (inside++ == 0) { runs = 0; outermost++; }
   ctx.locals.emplace_back(e.args[0]->name, 0.0);
   const size_t slot = ctx.locals.size() - 1; // by place: a form inside this one grows the list
   const Expr &body = *e.args.back();
@@ -289,6 +291,8 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
 }
 
 } // namespace
+
+long boundRun() { return inside > 0 ? outermost : 0; }
 
 ExprPtr parseExpr(const std::string &src, std::string &err) {
   Parser p{src};

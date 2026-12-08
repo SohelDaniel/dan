@@ -860,6 +860,7 @@ struct Counting {
   std::map<std::string, std::vector<double>> known;
   long read = 0;
   bool knot = false;
+  long form = 0; // the outermost bound form all this was read for (0: none): it holds for every run of that form
 };
 static const long kCountMost = 200000; // values one reading may take in: past it the count has no value
 
@@ -871,6 +872,9 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
     // is a count of this very property is not one of the things counted, nor is a label or a slider; a count over
     // another property is read (how far each height lies from the mean height). What has no value is left out.
     static thread_local Counting c;
+    // A count in a form's expression is asked once a run. What it reads cannot change between the runs, so it is
+    // read once for the form: 400 things that each integrate over a count took minutes, re-read 200 times each.
+    if (long form = boundRun(); c.asking.empty() && form != c.form) { c = Counting{}; c.form = form; }
     out = NAN;
     if (c.knot) return true;
     if (!c.asking.empty() && c.asking.back() == prop) return true; // asked by one of the things being counted
@@ -894,7 +898,7 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
       known = c.known.emplace(prop, std::move(read)).first;
     }
     std::vector<double> vals = known->second;
-    if (outermost) c = Counting{};
+    if (outermost) { if (c.form) c.knot = false; else c = Counting{}; }
     if (vals.empty()) { out = NAN; return true; }
     double s = 0;
     for (double v : vals) s += v;
