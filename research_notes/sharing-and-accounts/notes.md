@@ -132,14 +132,21 @@ Read that night, over all releases: the Mac's archive 23 times over six releases
    author's own Dan being updated: about 10 fetches by anybody else, spread over six versions. Of Windows' 6,
    4 were checks. A person who updates is counted once a version, so those 10 are somewhere between five people
    and ten; the count cannot say.
-3. **The counter runs behind, and cannot be read minutes after the event.** A status read right after three
-   runs of the Windows line showed the installer at 0; a day later it showed 3. Three whole fetches of one old
-   release's list made for this audit had not moved its number some minutes later (the result is in the
-   handoff's entry of this date). So a number read on a release's first evening is too low.
-4. **The numbers do not always add up.** For one release the fetches known to have happened (three checks and
-   one update) are four and the counter says three. On one release's first day the archive had been fetched
-   three times by others and the installer once: something took the archive without running the line (the
-   release's page, or a program that collects new releases). Neither was run down to its cause.
+3. **The counter runs some minutes behind** (measured). Fetches made for this audit showed nothing after three
+   minutes and were there after ten. A number read right after a release is too low.
+4. **It counts a request, once, and not a file that arrived** (measured, one probe each, on old releases'
+   small files). Three whole fetches of one file within seconds, from one address: the number rose by one. A
+   request for the headers only (HEAD): by one. A request that stopped at GitHub's redirect and never asked
+   for the file: by one. So the count is taken where GitHub hands out the redirect; the same address asking
+   again soon after is not counted again (how long "soon" is was not measured); and a link checker or a
+   crawler that only touches the address is a "download". This explains the two places the numbers did not
+   add up: for one release four fetches known to have happened read as three (three of them were checks
+   minutes apart), and the installer's count is lower than the runs of the line known to have been made. It
+   also means the checks weigh less in the count than their number: of the ten made on the Mac between six
+   and ten were counted, so the fetches by anybody else are between 10 and 14 there, and 2 to 4 on Windows.
+   One thing is still unexplained: on one release's first day the archive had been asked for three times by
+   others and the installer once, so something asked for the archive without running the line (the
+   release's page, or a program that collects new releases).
 5. **What `status` remembers of earlier looks is in a cache folder** (`.tutor_cache/release-downloads.tsv`), on
    one Mac, written only when somebody runs it. Clearing the cache loses the only history there is.
 6. **The repository's own traffic is not a count of users.** 14 views by 9 visitors in 14 days, and 359 clones
@@ -148,7 +155,7 @@ Read that night, over all releases: the Mac's archive 23 times over six releases
    repository is common). GitHub keeps this for 14 days only.
 
 So the answer to "how many people" is: the count there is gives an upper bound on downloads by others, per
-system and version, a day late, and nothing about people, first installs against updates, or whether Dan was
+system and version, some minutes late, and nothing about people, first installs against updates, or whether Dan was
 opened.
 
 ### What would answer more, lightest first
@@ -166,11 +173,12 @@ variable that switches it off). Dan's installer already fetches three files of t
 GitHub already counts each file: a fourth, tiny one named for what happened (`first-install` or `update`, per
 system) turns that counter into the answer, with no endpoint, no address of the author's in the path, and no
 new party seeing anything. A run that is a test (it names its own folder for the app) fetches no marker, so
-the developer's checks stay out of it. Its limits are the counter's own: a day late, and a program that takes
-every file of a release bumps both markers (seen as both rising together with no archive fetched).
+the developer's checks stay out of it. Its limits are the counter's own: minutes late, one address counted
+once for a while, and a program that touches every file of a release bumps both markers (seen as both rising
+together).
 
 **View.** For now the question has an answer, `tutor release status`, and it is small enough to read by hand:
-a handful of people on the Mac, one or two on Windows. Build step 1 when the number is wanted as a history,
+a handful of people on the Mac, a few on Windows. Build step 1 when the number is wanted as a history,
 step 2 when it starts to matter how many are new; step 3 only when strangers install Dan, and then as a
 choice. With users known by name, asking is still more exact than any counter.
 
