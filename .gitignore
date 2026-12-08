@@ -58,3 +58,6 @@ chat/mcp/mcp.json
 *.exe
 app/dan.res
 /WebView2Loader.dll
+
+# the engineer's own lab (datasets, logs, experiments): never published
+/lab/
