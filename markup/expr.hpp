@@ -1,8 +1,12 @@
 // Tiny arithmetic expression language used inside {braces} in the markup.
 //   {1 + h}   {f(1+h)}   {mean(score)}   {sin(x)*2}   {alice.balance - bob.balance}
+// A comparison is 1 or 0 ({h < 0.5}), `if(c, a, b)` reads only the branch it takes, and some forms bind a name
+// and run an expression through it: {sum(k, 1, n, 1/k^2)}, {root(x, 0, 2, x^2 - 2)}, {iter(x, 1, 5, (x + 2/x)/2)}.
+// What can be called beyond the calculator's own functions is calc.hpp.
 #pragma once
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mk {
@@ -14,7 +18,7 @@ struct Expr {
   enum Kind { NUM, VAR, MEMBER, CALL, BIN, NEG } kind = NUM;
   double num = 0;
   std::string name, member; // VAR: name; MEMBER: name.member; CALL: name(args)
-  char op = 0;              // BIN: + - * / ^
+  char op = 0;              // BIN: + - * / ^, and comparisons: < > l (<=) g (>=) = (==) ! (!=)
   std::vector<ExprPtr> args;
 };
 
@@ -26,16 +30,30 @@ struct EvalCtx {
   double y = 0;             // the second free variable of a field f(x, y)
   bool hasY = false;
   const char *yName = "y";  // "v" for a parametric surface
+  // the names bound around what is being read, innermost last: the k of sum(k, 1, n, …)
+  std::vector<std::pair<std::string, double>> locals;
   virtual ~EvalCtx() = default;
   virtual bool var(const std::string &name, double &out) = 0;
   virtual bool member(const std::string &id, const std::string &prop, double &out) = 0;
   virtual bool call(const std::string &name, const std::vector<ExprPtr> &args, double &out, int depth) = 0;
 };
 
+// While another thing's own expression is read (a curve a sum calls, a property an expression names), the names
+// bound around the call are not its names: hidden, and back when it is done.
+struct Elsewhere {
+  EvalCtx &ctx;
+  std::vector<std::pair<std::string, double>> kept;
+  explicit Elsewhere(EvalCtx &c) : ctx(c) { kept.swap(ctx.locals); }
+  ~Elsewhere() { kept.swap(ctx.locals); }
+  Elsewhere(const Elsewhere &) = delete;
+  Elsewhere &operator=(const Elsewhere &) = delete;
+};
+
 ExprPtr parseExpr(const std::string &src, std::string &err);
 double eval(const Expr &e, EvalCtx &ctx, int depth = 0);
 // every identifier the expression mentions (ids of marks it depends on)
 void exprNames(const Expr &e, std::vector<std::string> &out);
+// whether the expression reads `name` as the outside world's (a name a form binds is its own inside that form)
 bool exprUses(const Expr &e, const std::string &name);
 
 // A compiled expression: a flat stack program in the free variables x and y (named by ctx.xName, ctx.yName). Everything that doesn't

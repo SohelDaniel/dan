@@ -1,4 +1,5 @@
 #include "engine.hpp"
+#include "calc.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -701,6 +702,7 @@ double Engine::num(const Value &v, int depth) {
   if (v.type == Value::EXPR && v.expr) {
     if (gEvalDepth > 48) return NAN;
     gEvalDepth++;
+    Elsewhere own(*this);
     bool hx = hasX;
     hasX = false;
     double r = eval(*v.expr, *this, depth);
@@ -850,16 +852,25 @@ bool Engine::member(const std::string &id, const std::string &prop, double &out)
   return ok;
 }
 bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, double &out, int depth) {
-  static const std::set<std::string> agg = {"mean", "avg", "average", "total", "sum", "maxof", "minof", "count", "median"};
+  static const std::set<std::string> agg = {"mean", "avg", "average", "total", "sum", "maxof", "minof", "count", "median", "mode", "sd", "variance"};
   if (agg.count(name) && args.size() == 1 && args[0]->kind == Expr::VAR) {
     const std::string &prop = args[0]->name;
     std::vector<double> vals;
+    // Values that are worked out count too (a score that is a draw, a sum of two dice): read once each. One that
+    // is itself such a count over the things (`value={mean(value)}`) would ask about itself: inside a count only
+    // the plain numbers are read, and what has no value yet is left out.
+    static int counting = 0;
+    const bool plain = counting > 0;
+    counting++;
     for (auto &id : order_) {
       Mark *m = mark(id);
       if (!m) continue;
       const Value *v = findProp(m->props, prop);
-      if (v && v->type == Value::NUM) vals.push_back(v->num); // literal values only: no self reference
+      if (v && v->type == Value::NUM) vals.push_back(v->num);
+      else if (v && v->type == Value::EXPR && !plain)
+        if (double x = num(*v, depth); std::isfinite(x)) vals.push_back(x);
     }
+    counting--;
     if (vals.empty()) { out = NAN; return true; }
     double s = 0;
     for (double v : vals) s += v;
@@ -871,6 +882,17 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
       std::sort(vals.begin(), vals.end());
       size_t n = vals.size();
       out = n % 2 ? vals[n / 2] : (vals[n / 2 - 1] + vals[n / 2]) / 2;
+    } else if (name == "mode") { // the value most of them have (the tallest pile); of several, the smallest
+      std::sort(vals.begin(), vals.end());
+      size_t best = 0;
+      for (size_t i = 0, run = 0; i < vals.size(); i++) {
+        run = i > 0 && vals[i] == vals[i - 1] ? run + 1 : 1;
+        if (run > best) { best = run; out = vals[i]; }
+      }
+    } else if (name == "sd" || name == "variance") { // of these very values, not an estimate for more of them: divided by how many
+      double mean = s / vals.size(), sq = 0;
+      for (double v : vals) sq += (v - mean) * (v - mean);
+      out = name == "sd" ? std::sqrt(sq / vals.size()) : sq / vals.size();
     } else out = s / vals.size();
     return true;
   }
@@ -910,6 +932,7 @@ bool Engine::paramAt(const Mark &p, double t, double &x, double &y, double *z) {
   if (!xt || !yt || xt->type != Value::EXPR || yt->type != Value::EXPR) return false;
   if (gEvalDepth > 48) return false;
   gEvalDepth++;
+  Elsewhere own(*this);
   double ox = this->x;
   bool ohx = hasX;
   const char *on = xName;
@@ -984,6 +1007,7 @@ double Engine::pathAt(const Mark &p, double x, int depth) {
   if (!fn || fn->type != Value::EXPR || !fn->expr) return NAN;
   if (gEvalDepth > 48) return NAN;
   gEvalDepth++;
+  Elsewhere own(*this);
   double ox = this->x;
   bool ohx = hasX;
   const char *on = xName;
@@ -1084,6 +1108,7 @@ double Engine::surfaceAt(const Mark &s, double X, double Y, int depth) {
   if (!fn || fn->type != Value::EXPR || !fn->expr) return NAN;
   if (gEvalDepth > 48) return NAN;
   gEvalDepth++;
+  Elsewhere own(*this);
   double ox = this->x, oy = this->y;
   bool ohx = hasX, ohy = hasY;
   const char *on = xName, *om = yName;
@@ -2310,6 +2335,13 @@ std::string Engine::texSource(const std::string &raw) {
 std::string Engine::valueText(const std::string &inner) {
   auto it = texExpr_.find(inner);
   if (it == texExpr_.end()) it = texExpr_.emplace(inner, Value::parse("{" + inner + "}")).first;
+  // bin(13, 8) is 00001101, hex(255) is ff: a number as it is written in another base is writing, not a number
+  if (const Expr *e = it->second.expr.get(); e && e->kind == Expr::CALL && (e->args.size() == 1 || e->args.size() == 2))
+    if (int base = e->name == "bin" ? 2 : e->name == "oct" ? 8 : e->name == "hex" ? 16 : 0) {
+      Elsewhere own(*this);
+      double digits = e->args.size() == 2 ? eval(*e->args[1], *this) : 1;
+      return calc::inBase(eval(*e->args[0], *this), base, std::isfinite(digits) ? (int)std::clamp(digits, 1.0, 64.0) : 1);
+    }
   double v = num(it->second);
   // integer-valued properties show as integers (as their labels do), even mid-morph
   std::string prop = inner;

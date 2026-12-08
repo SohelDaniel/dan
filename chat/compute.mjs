@@ -143,8 +143,9 @@ export function substitute(line, data) {
       return lit;
     });
   // each v in walk.steps: <line>, possibly cued or alongside: "@go each …", "with each …" (every line it makes is too)
+  // (`each k in 1..12: …`, over a range of whole numbers, is the stage's own to write out: it goes on as a line)
   const each = line.match(/^(\s*(?:@\w+\s+)?(?:with\s+)?)each\s+(\w+)\s+in\s+([\w.[\]-]+)\s*:\s*(.+)$/);
-  if (!each) {
+  if (!each || /^-?\d+\.\.-?\d+$/.test(each[3])) {
     const isSay = line.trim().startsWith('Say:');
     const out = fill(line, {}, isSay);
     return { lines: problems.length ? [] : [out], problems };

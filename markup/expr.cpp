@@ -1,4 +1,6 @@
 #include "expr.hpp"
+#include "calc.hpp"
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -12,7 +14,15 @@ struct Parser {
   const std::string &s;
   size_t i = 0;
   std::string err;
+  int deep = 0; // brackets and signs open: ten thousand "(" in a row must not take the program's stack
 
+  // one level further in; false (and the rest of the text given up) past what any real expression needs
+  bool enter() {
+    if (++deep <= 200) return true;
+    if (err.empty()) err = "nested too deeply";
+    i = s.size();
+    return false;
+  }
   void ws() { while (i < s.size() && std::isspace((unsigned char)s[i])) i++; }
   bool eat(char c) {
     ws();
@@ -23,6 +33,18 @@ struct Parser {
     auto e = std::make_shared<Expr>();
     e->kind = Expr::BIN; e->op = op; e->args = {a, b};
     return e;
+  }
+  ExprPtr compare() { // < > <= >= == !=, once: 1 or 0
+    ExprPtr a = expr();
+    ws();
+    char op = 0;
+    if (i + 1 < s.size() && s[i + 1] == '=' && (s[i] == '<' || s[i] == '>' || s[i] == '=' || s[i] == '!')) {
+      op = s[i] == '<' ? 'l' : s[i] == '>' ? 'g' : s[i];
+      i += 2;
+    } else if (i < s.size() && (s[i] == '<' || s[i] == '>')) {
+      op = s[i++];
+    }
+    return op ? bin(op, a, expr()) : a;
   }
   ExprPtr expr() { // + -
     ExprPtr a = term();
@@ -47,10 +69,15 @@ struct Parser {
   ExprPtr unary() {
     if (eat('-')) {
       auto e = std::make_shared<Expr>();
-      e->kind = Expr::NEG; e->args = {unary()};
+      e->kind = Expr::NEG; e->args = {enter() ? unary() : num(0)};
+      deep--;
       return e;
     }
-    if (eat('+')) return unary();
+    if (eat('+')) {
+      ExprPtr e = enter() ? unary() : num(0);
+      deep--;
+      return e;
+    }
     return power();
   }
   ExprPtr power() {
@@ -64,8 +91,9 @@ struct Parser {
     char c = s[i];
     if (c == '(') {
       i++;
-      ExprPtr e = expr();
-      if (!eat(')')) err = "missing )";
+      ExprPtr e = enter() ? compare() : num(0);
+      deep--;
+      if (!eat(')') && err.empty()) err = "missing )";
       return e;
     }
     if (std::isdigit((unsigned char)c) || c == '.') {
@@ -101,8 +129,8 @@ struct Parser {
         i++;
         e->kind = Expr::CALL;
         if (!eat(')')) {
-          do e->args.push_back(expr()); while (eat(','));
-          if (!eat(')')) err = "missing ) after arguments of " + name;
+          do e->args.push_back(enter() ? compare() : num(0)), deep--; while (eat(','));
+          if (!eat(')') && err.empty()) err = "missing ) after arguments of " + name;
         }
         return e;
       }
@@ -121,6 +149,10 @@ struct Parser {
 };
 
 const double NaN = std::numeric_limits<double>::quiet_NaN();
+
+} // namespace
+double eval(const Expr &e, EvalCtx &ctx, int depth);
+namespace {
 
 bool builtin(const std::string &n, const std::vector<double> &a, double &out) {
   auto one = [&](double (*f)(double)) { if (a.size() != 1) return false; out = f(a[0]); return true; };
@@ -147,14 +179,120 @@ bool builtin(const std::string &n, const std::vector<double> &a, double &out) {
     return true;
   }
   if (n == "clamp" && a.size() == 3) { out = std::fmin(std::fmax(a[0], a[1]), a[2]); return true; }
-  return false;
+  return calc::fn(n, a, out);
+}
+
+// The forms that bind a name: sum(k, 1, n, 1/k^2) is 1/k² added up for k from 1 to n. The first argument is the
+// name and the last the expression it runs through; inside it the name is that number, whatever else is called so.
+enum class Bound { None, Sum, Prod, Root, ArgMin, ArgMax, Iter, Integral, Deriv };
+Bound boundForm(const Expr &e) {
+  if (e.kind != Expr::CALL || e.args.empty() || e.args[0]->kind != Expr::VAR) return Bound::None;
+  if (e.args.size() == 3) return e.name == "deriv" ? Bound::Deriv : Bound::None; // deriv(x, 2, x^3): the slope at 2
+  if (e.args.size() != 4) return Bound::None;
+  static const std::pair<const char *, Bound> forms[] = {{"sum", Bound::Sum}, {"prod", Bound::Prod}, {"root", Bound::Root},
+    {"argmin", Bound::ArgMin}, {"argmax", Bound::ArgMax}, {"iter", Bound::Iter}, {"integral", Bound::Integral}};
+  for (auto &[name, form] : forms) if (e.name == name) return form;
+  return Bound::None;
+}
+
+// A bound form runs its expression many times, and one may sit inside another: together they get this many runs,
+// then the answer is "not a number". A sum to a million inside a curve would hold the stage up.
+const int kRuns = 20000;
+
+double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
+  static thread_local int inside = 0, runs = 0;
+  // what stands before the expression is read outside the name's scope: the ends of a range are not in it
+  const double a = eval(*e.args[1], ctx, depth), b = form == Bound::Deriv ? 0 : eval(*e.args[2], ctx, depth);
+  if (inside++ == 0) runs = 0;
+  ctx.locals.emplace_back(e.args[0]->name, 0.0);
+  const size_t slot = ctx.locals.size() - 1; // by place: a form inside this one grows the list
+  const Expr &body = *e.args.back();
+  auto at = [&](double v) {
+    if (++runs > kRuns) return NaN;
+    ctx.locals[slot].second = v;
+    return eval(body, ctx, depth);
+  };
+  double out = NaN;
+  switch (form) {
+  case Bound::Sum:
+  case Bound::Prod: { // every whole number from a to b; none when b is below a
+    if (!std::isfinite(a) || !std::isfinite(b) || std::round(b) - std::round(a) >= kRuns) break;
+    out = form == Bound::Sum ? 0 : 1;
+    for (double k = std::round(a); k <= std::round(b); k++) out = form == Bound::Sum ? out + at(k) : out * at(k);
+    break;
+  }
+  case Bound::Iter: { // x <- expression, b times, from a: Newton's steps, a loan's months, a chain's days
+    if (!std::isfinite(b) || b < 0 || std::round(b) > kRuns) break;
+    out = a;
+    for (double k = 0; k < std::round(b); k++) out = at(out);
+    break;
+  }
+  case Bound::Integral: { // Simpson's rule on 200 strips, as integral(f, a, b) of a drawn curve
+    if (!std::isfinite(a) || !std::isfinite(b)) break;
+    const int n = 200;
+    const double h = (b - a) / n;
+    out = at(a) + at(b);
+    for (int i = 1; i < n; i++) out += at(a + i * h) * (i % 2 ? 4 : 2);
+    out *= h / 3;
+    break;
+  }
+  case Bound::Deriv: { // the slope at a: a central difference, as deriv(f, x)
+    const double h = 1e-4;
+    out = (at(a + h) - at(a - h)) / (2 * h);
+    break;
+  }
+  case Bound::Root: { // where the expression is zero between a and b: the first change of sign, then halving
+    if (!std::isfinite(a) || !std::isfinite(b)) break;
+    const int cuts = 64;
+    double lo = a, flo = at(a);
+    for (int i = 1; i <= cuts && std::isnan(out); i++) {
+      double hi = a + (b - a) * i / cuts, fhi = at(hi);
+      if (flo == 0) out = lo;
+      else if (fhi == 0) out = hi;
+      else if (!std::isnan(flo) && !std::isnan(fhi) && (flo < 0) != (fhi < 0)) {
+        for (int k = 0; k < 60; k++) {
+          double mid = (lo + hi) / 2, fmid = at(mid);
+          if (std::isnan(fmid)) { lo = hi = NaN; break; }
+          if ((fmid < 0) == (flo < 0)) { lo = mid; flo = fmid; } else hi = mid;
+        }
+        out = (lo + hi) / 2;
+      }
+      lo = hi; flo = fhi;
+    }
+    break;
+  }
+  case Bound::ArgMin:
+  case Bound::ArgMax: { // where the expression is least (most) between a and b: the best of 128 looks, then a golden-section search beside it
+    if (!std::isfinite(a) || !std::isfinite(b)) break;
+    const double sign = form == Bound::ArgMin ? 1 : -1;
+    const int looks = 128;
+    int best = 0;
+    double least = sign * at(a);
+    for (int i = 1; i <= looks; i++)
+      if (double v = sign * at(a + (b - a) * i / looks); v < least || std::isnan(least)) { least = v; best = i; }
+    if (std::isnan(least)) break;
+    double lo = a + (b - a) * std::max(best - 1, 0) / looks, hi = a + (b - a) * std::min(best + 1, looks) / looks;
+    const double g = (std::sqrt(5.0) - 1) / 2;
+    double c = hi - g * (hi - lo), d = lo + g * (hi - lo), fc = sign * at(c), fd = sign * at(d);
+    for (int k = 0; k < 60; k++) {
+      if (fc < fd) { hi = d; d = c; fd = fc; c = hi - g * (hi - lo); fc = sign * at(c); }
+      else { lo = c; c = d; fc = fd; d = lo + g * (hi - lo); fd = sign * at(d); }
+    }
+    out = (lo + hi) / 2;
+    break;
+  }
+  case Bound::None: break;
+  }
+  ctx.locals.pop_back();
+  inside--;
+  return runs > kRuns ? NaN : out;
 }
 
 } // namespace
 
 ExprPtr parseExpr(const std::string &src, std::string &err) {
   Parser p{src};
-  ExprPtr e = p.expr();
+  ExprPtr e = p.compare();
   p.ws();
   if (p.err.empty() && p.i < src.size()) p.err = "trailing text '" + src.substr(p.i) + "'";
   err = p.err;
@@ -175,9 +313,19 @@ double eval(const Expr &e, EvalCtx &ctx, int depth) {
     case '/': return a / b;
     case '^': return std::pow(a, b);
     }
+    if (std::isnan(a) || std::isnan(b)) return NaN; // a comparison with what is not a number is not known either
+    switch (e.op) {
+    case '<': return a < b;
+    case '>': return a > b;
+    case 'l': return a <= b;
+    case 'g': return a >= b;
+    case '=': return a == b;
+    case '!': return a != b;
+    }
     return NaN;
   }
   case Expr::VAR: {
+    for (auto it = ctx.locals.rbegin(); it != ctx.locals.rend(); ++it) if (it->first == e.name) return it->second;
     if (ctx.hasX && e.name == ctx.xName) return ctx.x;
     if (ctx.hasY && e.name == ctx.yName) return ctx.y;
     if (e.name == "pi") return M_PI;
@@ -194,6 +342,11 @@ double eval(const Expr &e, EvalCtx &ctx, int depth) {
   }
   case Expr::CALL: {
     double v;
+    if (e.name == "if" && e.args.size() == 3) { // only the branch taken is read: the other may be nothing yet
+      double c = eval(*e.args[0], ctx, depth + 1);
+      return std::isnan(c) ? NaN : eval(*e.args[c != 0 ? 1 : 2], ctx, depth + 1);
+    }
+    if (Bound form = boundForm(e); form != Bound::None) return bound(form, e, ctx, depth + 1);
     if (ctx.call(e.name, e.args, v, depth + 1)) return v;
     std::vector<double> a;
     for (auto &x : e.args) a.push_back(eval(*x, ctx, depth + 1));
@@ -211,7 +364,8 @@ void exprNames(const Expr &e, std::vector<std::string> &out) {
 
 bool exprUses(const Expr &e, const std::string &name) {
   if (e.kind == Expr::VAR && e.name == name) return true;
-  for (auto &a : e.args) if (exprUses(*a, name)) return true;
+  const bool binds = boundForm(e) != Bound::None && e.args[0]->name == name; // its own name inside its expression
+  for (size_t i = binds ? 1 : 0; i + (binds ? 1 : 0) < e.args.size(); i++) if (exprUses(*e.args[i], name)) return true;
   return false;
 }
 
@@ -247,6 +401,7 @@ struct Compiler {
       return;
     case Expr::NEG: emit(*e.args[0]); p.ops.push_back({Program::NEG}); return;
     case Expr::BIN: {
+      if (e.op != '+' && e.op != '-' && e.op != '*' && e.op != '/' && e.op != '^') { fail = true; return; } // a comparison: read by eval
       emit(*e.args[0]);
       emit(*e.args[1]);
       Program::Code c = e.op == '+' ? Program::ADD : e.op == '-' ? Program::SUB : e.op == '*' ? Program::MUL

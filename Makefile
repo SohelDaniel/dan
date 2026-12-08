@@ -47,7 +47,7 @@ endif
 LIB_SRC := rm/raymanim.cpp $(OS_SRC) $(BIDI_SRC) markup/viz/viz.cpp markup/viz/space.cpp
 PLACE_SRC := $(wildcard markup/place/*.cpp)
 VIZ_SRC := $(wildcard markup/viz/*.cpp)
-MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/touch.cpp markup/hand.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/stretch.cpp markup/tex.cpp
+MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/touch.cpp markup/hand.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/calc.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/stretch.cpp markup/tex.cpp
 
 all: tutor$X manim_demo$X $(LOADER)
 
@@ -85,11 +85,15 @@ tests/test_place$X: tests/test_place.cpp $(DOCTEST) $(PLACE_SRC) markup/place/*.
 	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_place.cpp $(DOCTEST) $(PLACE_SRC) -o $@
 
 # the camera / field / trail maths, likewise without raylib
-tests/test_viz$X: tests/test_viz.cpp $(DOCTEST) $(VIZ_SRC) markup/viz/*.hpp markup/expr.cpp markup/expr.hpp
-	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_viz.cpp $(DOCTEST) $(VIZ_SRC) markup/expr.cpp -o $@
+tests/test_viz$X: tests/test_viz.cpp $(DOCTEST) $(VIZ_SRC) markup/viz/*.hpp markup/expr.cpp markup/expr.hpp markup/calc.cpp markup/calc.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_viz.cpp $(DOCTEST) $(VIZ_SRC) markup/expr.cpp markup/calc.cpp -o $@
 
-tests/test_script$X: tests/test_script.cpp $(DOCTEST) markup/script.cpp markup/script.hpp markup/expr.cpp markup/expr.hpp
-	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_script.cpp $(DOCTEST) markup/script.cpp markup/expr.cpp -o $@
+tests/test_script$X: tests/test_script.cpp $(DOCTEST) markup/script.cpp markup/script.hpp markup/expr.cpp markup/expr.hpp markup/calc.cpp markup/calc.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_script.cpp $(DOCTEST) markup/script.cpp markup/expr.cpp markup/calc.cpp -o $@
+
+# what the stage works out by itself (whole numbers, chance, draws, sums and roots, `each`), without raylib
+tests/test_calc$X: tests/test_calc.cpp $(DOCTEST) markup/calc.cpp markup/calc.hpp markup/expr.cpp markup/expr.hpp markup/script.cpp markup/script.hpp
+	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_calc.cpp $(DOCTEST) markup/calc.cpp markup/expr.cpp markup/script.cpp -o $@
 
 # the speed button's sound, without raylib
 tests/test_stretch$X: tests/test_stretch.cpp $(DOCTEST) markup/stretch.cpp markup/stretch.hpp
@@ -102,12 +106,13 @@ tests/test_bidi$X: tests/test_bidi.cpp $(DOCTEST) $(BIDI_SRC) rm/bidi.hpp
 tests/test_engine$X: tests/test_engine.cpp $(DOCTEST) $(LIB_SRC) $(MK_SRC) rm/*.hpp markup/*.hpp markup/place/*.hpp markup/viz/*.hpp
 	$(CXX) $(DEFS) $(TEST_FLAGS) tests/test_engine.cpp $(DOCTEST) $(LIB_SRC) $(MK_SRC) -o $@ $(RAYLIB) $(FRAMEWORKS) $(CURL)
 
-UNIT := tests/test_place$X tests/test_viz$X tests/test_script$X tests/test_stretch$X tests/test_bidi$X tests/test_engine$X
+UNIT := tests/test_place$X tests/test_viz$X tests/test_script$X tests/test_calc$X tests/test_stretch$X tests/test_bidi$X tests/test_engine$X
 # the engine's own tests, with nothing of the server's: what a new system has to pass first
 unit: $(UNIT)
 	./tests/test_place
 	./tests/test_viz
 	./tests/test_script
+	./tests/test_calc
 	./tests/test_stretch
 	./tests/test_bidi
 	./tests/test_engine
@@ -116,6 +121,7 @@ test: $(UNIT)
 	./tests/test_place
 	./tests/test_viz
 	./tests/test_script
+	./tests/test_calc
 	./tests/test_stretch
 	./tests/test_bidi
 	./tests/test_engine

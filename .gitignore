@@ -9,6 +9,7 @@ node_modules/
 tests/test_place
 tests/test_viz
 tests/test_script
+tests/test_calc
 tests/test_stretch
 tests/test_bidi
 tests/test_engine

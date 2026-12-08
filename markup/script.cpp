@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -657,6 +658,141 @@ static void eachOf(const Step &s, const std::function<void(const Line &)> &fn) {
   for (auto &w : s.withs) fn(w);
 }
 
+// ---------------------------------------------------------------- each
+// `each k in 1..12: mark d{k} dot x={k} y={k^2}` stands for twelve lines: the line after the colon, once for every
+// whole number of the range, with the name written into it as that number. `{k}` alone becomes the number (`d{k}`
+// is d1 … d12, `x={k}` a plain 3); in a longer expression the name is replaced and the expression stays one
+// (`y={k^2}` is `y={3^2}`), read by the stage like any other. Nothing after the parser ever sees an `each`: the
+// stage, its readback and every lint are of the lines made, as when a python block's list is written out
+// (chat/compute.mjs, which this follows: things made together are one kind of thing, and have no made-up names).
+static const int kEachMost = 200; // lines one `each` makes, as a python list's
+
+static bool wordChar(char c) { return std::isalnum((unsigned char)c) || c == '_'; }
+
+// The text of one {…} with the name replaced by the number: whole names only, not a thing's property (a.k) nor a
+// function (k(2)); `2k` is 2 times k; a negative number keeps to itself in brackets
+static std::string withNumber(const std::string &inner, const std::string &name, long long v) {
+  const std::string num = v < 0 ? "(" + std::to_string(v) + ")" : std::to_string(v);
+  std::string out;
+  for (size_t i = 0; i < inner.size();) {
+    char c = inner[i];
+    if (!std::isalpha((unsigned char)c) && c != '_') { out += c; i++; continue; }
+    size_t j = i;
+    while (j < inner.size() && wordChar(inner[j])) j++;
+    std::string word = inner.substr(i, j - i);
+    size_t after = inner.find_first_not_of(" \t", j);
+    bool isCall = after != std::string::npos && inner[after] == '(';
+    bool isProp = !out.empty() && out.back() == '.';
+    if (word == name && !isCall && !isProp) {
+      if (!out.empty() && (std::isdigit((unsigned char)out.back()) || out.back() == ')')) out += '*';
+      out += num;
+    } else {
+      out += word;
+    }
+    i = j;
+  }
+  return out;
+}
+
+// One made line: every {…} of the template with the name written in
+static std::string eachLine(const std::string &tmpl, const std::string &name, long long v) {
+  std::string out;
+  size_t quote = std::string::npos; // where the quoted value being read began
+  for (size_t i = 0; i < tmpl.size(); i++) {
+    char c = tmpl[i];
+    if (c == '"') quote = quote == std::string::npos ? i : std::string::npos;
+    if (c != '{') { out += c; continue; }
+    size_t j = i + 1;
+    for (int depth = 1; j < tmpl.size() && depth > 0; j++) depth += tmpl[j] == '{' ? 1 : tmpl[j] == '}' ? -1 : 0;
+    if (j > tmpl.size() || tmpl[j - 1] != '}') { out += tmpl.substr(i); break; } // never closed: as written
+    std::string inner = tmpl.substr(i + 1, j - i - 2);
+    bool alone = trim(inner) == name;
+    // a formula's own brackets stay (x_{12}, \\frac{12}{5}); anywhere else a number alone needs none
+    bool formula = false;
+    if (quote != std::string::npos) {
+      std::string before = lower(tmpl.substr(0, quote));
+      while (!before.empty() && std::isspace((unsigned char)before.back())) before.pop_back();
+      bool morphed = before.size() >= 2 && before.compare(before.size() - 2, 2, "->") == 0 && before.find(".tex") != std::string::npos;
+      formula = (before.size() >= 4 && before.compare(before.size() - 4, 4, "tex=") == 0) || morphed ||
+                tmpl.find('\\', quote) < tmpl.find('"', quote + 1);
+    }
+    // with the name written in, plain arithmetic is a number already: written out, so the stage has it as data
+    // (`x={k/10}` is x=0.3, `label="2^{7 - k}"` reads 2^4); anything that still names a thing stays an expression
+    std::string filled = alone ? std::to_string(v) : withNumber(inner, name, v);
+    if (!alone && std::none_of(filled.begin(), filled.end(), [](unsigned char ch) { return std::isalpha(ch) || ch == '_' || ch == '<' || ch == '>' || ch == '=' || ch == '!'; })) {
+      std::string err;
+      ExprPtr e = parseExpr(filled, err);
+      struct Nothing : EvalCtx {
+        bool var(const std::string &, double &) override { return false; }
+        bool member(const std::string &, const std::string &, double &) override { return false; }
+        bool call(const std::string &, const std::vector<ExprPtr> &, double &, int) override { return false; }
+      } nothing;
+      double x = err.empty() ? eval(*e, nothing) : NAN;
+      char text[40];
+      if (std::isfinite(x) && std::snprintf(text, sizeof text, "%.12g", x) > 0) { filled = text; }
+    }
+    bool number = !filled.empty() && filled.find_first_not_of("0123456789.-e+") == std::string::npos && !std::isalpha((unsigned char)filled[0]);
+    if (number && !formula) out += filled;
+    else out += "{" + filled + "}";
+    i = j - 1;
+  }
+  return out;
+}
+
+// A mark made many times over is one kind of thing: with no category of its own it gets its id's stem (`d` of
+// d{k}), and with no label an empty one, so the stage does not write d1, d2, … beside each
+static std::string asOneKind(const std::string &tmpl) {
+  std::vector<std::string> words; // a quoted value stays whole
+  for (size_t i = 0; i < tmpl.size();) {
+    if (std::isspace((unsigned char)tmpl[i])) { i++; continue; }
+    size_t j = i;
+    for (bool quoted = false; j < tmpl.size() && (quoted || !std::isspace((unsigned char)tmpl[j])); j++) quoted ^= tmpl[j] == '"';
+    words.push_back(tmpl.substr(i, j - i));
+    i = j;
+  }
+  if (words.size() < 3 || lower(words[0]) != "mark" || words[2].find('=') != std::string::npos) return tmpl; // no mark with a kind
+  bool hasCategory = false, hasLabel = false;
+  for (size_t i = 3; i < words.size(); i++) {
+    hasCategory = hasCategory || (words[i].find('=') == std::string::npos && words[i][0] != '"');
+    hasLabel = hasLabel || startsWith(words[i], "label=");
+  }
+  std::string stem;
+  for (char c : words[1]) { if (!wordChar(c)) break; stem += c; }
+  if (!hasCategory) words.insert(words.begin() + 3, stem.empty() ? "item" : stem);
+  if (!hasLabel) words.push_back("label=\"\"");
+  std::string out;
+  for (auto &w : words) out += (out.empty() ? "" : " ") + w;
+  return out;
+}
+
+// The lines an `each` line stands for. False when the line is no `each` over a range of whole numbers (then it is
+// read as it is written). `note`: what was left out, for whoever wrote it.
+static bool eachLines(const std::string &line, std::vector<std::string> &out, std::string &note, int nested = 0) {
+  static const std::regex form(R"(^((?:@\S+\s+)?(?:with\s+)?)each\s+([A-Za-z_]\w*)\s+in\s+(-?\d{1,9})\s*\.\.\s*(-?\d{1,9})\s*:\s*(.+)$)",
+                               std::regex::icase);
+  std::smatch m;
+  if (!std::regex_match(line, m, form)) return false;
+  const std::string prefix = m[1], name = m[2], body = trim(m[5]);
+  const long long from = std::stoll(m[3]), to = std::stoll(m[4]), step = to >= from ? 1 : -1, count = (to - from) * step + 1;
+  const std::string lo = lower(body);
+  if (startsWith(lo, "say:") || startsWith(lo, "say ")) { note = "each: a sentence is said once; `each` makes things"; return true; }
+  if (count > kEachMost) note = "each: " + std::string(m[3]) + ".." + std::string(m[4]) + " is " + std::to_string(count) + " lines, only the first " + std::to_string(kEachMost) + " are made";
+  const std::string tmpl = asOneKind(body);
+  for (long long k = 0, v = from; k < count && k < kEachMost; k++, v += step) {
+    std::string made = eachLine(tmpl, name, v), inner;
+    if (nested < 2 && startsWith(lower(made), "each ") && (int)out.size() < 2 * kEachMost) { // rows of columns
+      std::vector<std::string> rows;
+      if (eachLines(made, rows, inner, nested + 1)) {
+        for (auto &r : rows) if ((int)out.size() < 2 * kEachMost) out.push_back(prefix + r); else note = "each: only the first " + std::to_string(2 * kEachMost) + " lines are made";
+        if (note.empty()) note = inner;
+        continue;
+      }
+    }
+    out.push_back(prefix + made);
+  }
+  return true;
+}
+
 bool Script::parse(const std::string &text) {
   steps.clear();
   errors.clear();
@@ -673,26 +809,34 @@ bool Script::append(const std::string &text) {
     lineNo++;
     std::string t = trim(raw);
     if (t.empty() || startsWith(t, "#") || startsWith(t, "//") || startsWith(t, "```")) continue;
-    Line ln;
-    ln.uid = ++nextUid_;
-    std::string err;
-    if (!parseLine(t, lineNo, ln, err)) {
-      errors.push_back("line " + std::to_string(lineNo) + ": " + err + "   | " + t);
-      continue;
-    }
-    if (ln.with) {
-      if (steps.empty()) { errors.push_back("line " + std::to_string(lineNo) + ": 'with' has nothing before it"); continue; }
-      const Step &joins = steps.back();
-      if (!ln.deferred.empty() && ln.deferred != (joins.lostCue.empty() ? joins.hook : joins.lostCue)) {
-        errors.push_back("line " + std::to_string(lineNo) + ": 'with' line has a different @hook than the line it joins");
+    std::vector<std::string> made; // an `each` line is the lines it stands for, all on its line number
+    std::string note;
+    if (!eachLines(t, made, note)) made = {t};
+    if (made.empty() && !note.empty()) errors.push_back("line " + std::to_string(lineNo) + ": " + note + "   | " + t);
+    for (const std::string &one : made) {
+      Line ln;
+      ln.uid = ++nextUid_;
+      std::string err;
+      if (!parseLine(one, lineNo, ln, err)) {
+        errors.push_back("line " + std::to_string(lineNo) + ": " + err + "   | " + one);
+        if (made.size() > 1) break; // every line of an `each` has the same fault: said once
+        continue;
       }
-      steps.back().withs.push_back(ln);
-      continue;
+      if (!note.empty()) { ln.notes.push_back(note); note.clear(); }
+      if (ln.with) {
+        if (steps.empty()) { errors.push_back("line " + std::to_string(lineNo) + ": 'with' has nothing before it"); continue; }
+        const Step &joins = steps.back();
+        if (!ln.deferred.empty() && ln.deferred != (joins.lostCue.empty() ? joins.hook : joins.lostCue)) {
+          errors.push_back("line " + std::to_string(lineNo) + ": 'with' line has a different @hook than the line it joins");
+        }
+        steps.back().withs.push_back(ln);
+        continue;
+      }
+      Step s;
+      s.hook = ln.deferred;
+      s.main = ln;
+      steps.push_back(s);
     }
-    Step s;
-    s.hook = ln.deferred;
-    s.main = ln;
-    steps.push_back(s);
   }
   // Each new cued line is tied to its sentence: the last Say before it. The lines after a sentence that have no
   // cue run when it ends, in the order written, and a cued one on its word: so a cued line that changes what an

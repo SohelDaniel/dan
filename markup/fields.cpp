@@ -41,6 +41,7 @@ std::function<double(double, double)> Engine::fn2(const Mark &m, const char *key
     bool ohx = hasX, ohy = hasY;
     const char *on = xName, *om = yName;
     this->x = X; this->y = Y; hasX = hasY = true; xName = a; yName = b;
+    Elsewhere own(*this);
     double r = eval(*e, *this);
     this->x = ox; this->y = oy; hasX = ohx; hasY = ohy; xName = on; yName = om;
     return r;
