@@ -657,6 +657,7 @@ private:
   float alphaOf(const Obj &o);
   bool ghost(const Obj &o);  // hidden (faded to a ghost): still drawn faintly, but it takes no room
   std::string valueText(const Mark &m, const std::string &key);
+  bool shownWhole(const Mark *m, const std::string &key); // whether a value of this property is written as a whole number
   std::string displayName(const Obj &o) const;
   std::string inkName(const Mark &m);
   std::string labelText(const Mark &m);

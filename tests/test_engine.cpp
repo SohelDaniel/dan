@@ -3054,6 +3054,26 @@ TEST_CASE("each: more lines than a stage holds are cut and said so, and a senten
   CHECK(!s.parse("each k in 1..3: Say: \"Number {k}.\"\n"));
 }
 
+// Dice are whole, their average is not: a marker standing at {mean(face)} read "average 4" for 3.67 (a real answer,
+// 2026-12-08), because every number of that property is shown whole. A count going from 3 to 5 still passes 4.
+TEST_CASE("a value that averages whole numbers is shown as it comes out, and a whole number being morphed still shows whole") {
+  Engine e(instant());
+  played(e, "schema numberline prop=face range=[0.5,6.5] bin=1\nmark a dot roll face=3 label=\"\"\nmark b dot roll face=4 label=\"\"\n"
+            "mark c dot roll face=4 label=\"\"\nmark m label face={mean(face)} label=\"average\"\nmark top label face={maxof(face)} label=\"highest\"\n");
+  CHECK(e.markerNameOf("m") == "average 3.67");
+  CHECK(e.markerNameOf("top") == "highest 4");
+  Engine moving(live()); // a whole number on its way to another: 3, then 4 as it passes, never 3.37
+  initFonts();
+  REQUIRE(moving.loadText("schema numberline prop=face range=[0.5,6.5] bin=1\nmark k label face=3 label=\"guess\"\nmorph k.face 6 2s\n"));
+  bool whole = true;
+  for (int i = 0; i < 90; i++) {
+    moving.update(1.f / 60);
+    std::string name = moving.markerNameOf("k");
+    whole = whole && name.find('.') == std::string::npos;
+  }
+  CHECK(whole);
+}
+
 TEST_CASE("camera: a turn, a tilt or a place that is no number leaves the view as it is, and everything in it its place") {
   Engine e(instant());
   played(e, "schema space x=[-2,2] y=[-2,2] z=[-2,2]\nmark p dot x=1 y=0.5 z=1 label=\"p\"\n"

@@ -2371,6 +2371,21 @@ std::string Engine::texSource(const std::string &raw) {
   return out + raw.substr(i);
 }
 
+// A count that averages or spreads what it counts is not whole because they are
+static bool averages(const Expr &e) {
+  if (e.kind == Expr::CALL && (e.name == "mean" || e.name == "median" || e.name == "sd" || e.name == "variance")) return true;
+  return std::any_of(e.args.begin(), e.args.end(), [](const ExprPtr &a) { return a && averages(*a); });
+}
+
+// A property whose numbers are all whole is shown in whole numbers, also while one of them is morphed (a count
+// going from 3 to 5 passes 4, not 3.37). A thing whose own value averages the others is not one of them: the
+// mean of 200 dice is 3.66, and a marker standing there named "average 4" said something false.
+bool Engine::shownWhole(const Mark *m, const std::string &key) {
+  if (!propIsInt_.count(key) || !propIsInt_[key]) return false;
+  const Value *own = m ? findProp(m->props, key) : nullptr;
+  return !(own && own->type == Value::EXPR && own->expr && averages(*own->expr));
+}
+
 std::string Engine::valueText(const std::string &inner) {
   auto it = texExpr_.find(inner);
   if (it == texExpr_.end()) it = texExpr_.emplace(inner, Value::parse("{" + inner + "}")).first;
@@ -2382,12 +2397,11 @@ std::string Engine::valueText(const std::string &inner) {
       return calc::inBase(eval(*e->args[0], *this), base, std::isfinite(digits) ? (int)std::clamp(digits, 1.0, 64.0) : 1);
     }
   double v = num(it->second);
-  // integer-valued properties show as integers (as their labels do), even mid-morph
   std::string prop = inner;
-  if (size_t dot = inner.find('.'); dot != std::string::npos) prop = inner.substr(dot + 1);
-  else if (Mark *mm = mark(inner)) prop = magProp(*mm);
-  bool isInt = propIsInt_.count(prop) && propIsInt_[prop];
-  return std::isfinite(v) ? fmtNum(isInt ? std::round(v) : v) : "?";
+  Mark *of = nullptr;
+  if (size_t dot = inner.find('.'); dot != std::string::npos) { prop = inner.substr(dot + 1); of = mark(inner.substr(0, dot)); }
+  else if ((of = mark(inner))) prop = magProp(*of);
+  return std::isfinite(v) ? fmtNum(shownWhole(of, prop) ? std::round(v) : v) : "?";
 }
 
 TexPtr Engine::texNow(const Mark &m) {

@@ -86,8 +86,7 @@ float Engine::dotRadius(const Mark &m) {
 std::string Engine::valueText(const Mark &m, const std::string &key) {
   double v = num(m, key);
   if (!std::isfinite(v)) return "?";
-  bool isInt = propIsInt_.count(key) ? propIsInt_[key] : false;
-  std::string s = fmtNum(isInt ? std::round(v) : v);
+  std::string s = fmtNum(shownWhole(&m, key) ? std::round(v) : v);
   if (auto u = findProp(m.props, "unit"); u && u->type == Value::STR) {
     if (u->str == "$" || u->str == "€" || u->str == "£") s = u->str + s;
     else s += " " + u->str;
