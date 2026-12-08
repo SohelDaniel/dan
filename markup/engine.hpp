@@ -480,6 +480,7 @@ private:
   void analyze(bool fresh);                 // prescan + static lint over the whole script
   void execStep(size_t idx);
   std::string viewWritten(const Step &s) const; // the view a step was written under, as the stage has it now
+  bool viewToCome(const Step &s) const;         // a cued line whose view no line has made yet
   void execLine(const Line &ln);
   void updateProps(Obj &o, const Props &props);
   void doMark(const Line &ln);
@@ -681,6 +682,7 @@ private:
   size_t cursor_ = 0;
   size_t stopAt_ = SIZE_MAX;               // seeking: steps run up to here and no further
   std::vector<bool> hookFired_;
+  std::set<size_t> waitsForView_; // cued lines whose word came before their view: made when the step loop reaches them
   std::map<std::string, Mark> marks_;
   std::map<std::string, Link> links_;
   std::map<std::string, Group> groups_;

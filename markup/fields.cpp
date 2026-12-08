@@ -32,7 +32,11 @@ std::function<double(double, double)> Engine::fn2(const Mark &m, const char *key
   if (v->type != Value::EXPR || !v->expr) return {};
   const char *ox = xName, *oy = yName;
   xName = a; yName = b;
-  auto prog = std::make_shared<Program>(compile(*v->expr, *this));
+  std::shared_ptr<Program> prog;
+  { // what the formula folds to is worked out here: a name some sum outside is running through is not in it
+    Elsewhere own(*this);
+    prog = std::make_shared<Program>(compile(*v->expr, *this));
+  }
   xName = ox; yName = oy;
   if (prog->ok) return [prog](double x, double y) { return prog->run(x, y); };
   ExprPtr e = v->expr; // an engine call of the variables: the tree walk, with them set

@@ -16,7 +16,7 @@ const double kWhole = 9007199254740992.0; // 2^53: up to here every whole number
 bool whole(double v, int64_t &out) {
   if (!std::isfinite(v) || std::fabs(v) > kWhole) return false;
   double r = std::round(v);
-  if (std::fabs(v - r) > 1e-9 * std::fmax(1.0, std::fabs(r))) return false;
+  if (std::fabs(v - r) > std::fmin(1e-3, 1e-9 * std::fmax(1.0, std::fabs(r)))) return false; // never so loose that a fraction passes
   out = (int64_t)r;
   return true;
 }
@@ -54,7 +54,8 @@ double choose(double n, double k) {
   if (K < 0 || K > N) return 0;
   K = K < N - K ? K : N - K;
   double c = 1;
-  for (int64_t i = 1; i <= K; i++) c = std::round(c * (double)(N - K + i) / (double)i); // whole at every step
+  // whole at every step; each step at least doubles it, so past what a double holds there is nothing more to work out
+  for (int64_t i = 1; i <= K && std::isfinite(c); i++) c = std::round(c * (double)(N - K + i) / (double)i);
   return c;
 }
 // ln of n choose k, for the chances of many trials (the number itself would not fit)
@@ -77,7 +78,8 @@ double poissonPmf(double k, double mean) {
 }
 // the chance of at most k: the terms added up (a lesson's n is small; past 100000 terms it is not a picture)
 template <typename Pmf> double upTo(double k, Pmf pmf) {
-  if (!std::isfinite(k)) return k > 0 ? 1 : std::isnan(k) ? NaN : 0;
+  if (std::isnan(k) || std::isnan(pmf(0))) return NaN; // no such count, or no such distribution (trials below none)
+  if (!std::isfinite(k)) return k > 0 ? 1 : 0;
   double top = std::floor(k), s = 0;
   if (top < 0) return 0;
   if (top > 100000) return NaN;
@@ -139,7 +141,11 @@ bool fn(const std::string &n, const std::vector<double> &a, double &out) {
   const size_t c = a.size();
   int64_t p, q;
   // ---- whole numbers
-  if (n == "mod" && c == 2) { out = a[1] == 0 ? NaN : a[0] - a[1] * std::floor(a[0] / a[1]); return true; }
+  if (n == "mod" && c == 2) { // the remainder has the divisor's sign and is nearer zero than it (a hair below 0 is 0, not the divisor)
+    out = a[1] == 0 ? NaN : a[0] - a[1] * std::floor(a[0] / a[1]);
+    if (std::fabs(out) >= std::fabs(a[1])) out = 0;
+    return true;
+  }
   if (n == "div" && c == 2) { out = a[1] == 0 ? NaN : std::floor(a[0] / a[1]); return true; }
   if (n == "gcd" && c == 2) { out = whole(a[0], p) && whole(a[1], q) ? (double)gcd(p, q) : NaN; return true; }
   if (n == "lcm" && c == 2) {
@@ -185,7 +191,10 @@ bool fn(const std::string &n, const std::vector<double> &a, double &out) {
   }
   // ---- chance
   if (n == "binompmf" && c == 3) { out = binomPmf(a[0], a[1], a[2]); return true; }
-  if (n == "binomcdf" && c == 3) { out = upTo(std::fmin(a[0], a[1]), [&](double k) { return binomPmf(k, a[1], a[2]); }); return true; }
+  if (n == "binomcdf" && c == 3) { // fmin would take the trials for a count that is no number
+    out = std::isnan(a[0]) ? NaN : upTo(std::fmin(a[0], a[1]), [&](double k) { return binomPmf(k, a[1], a[2]); });
+    return true;
+  }
   if (n == "poissonpmf" && c == 2) { out = poissonPmf(a[0], a[1]); return true; }
   if (n == "poissoncdf" && c == 2) { out = upTo(a[0], [&](double k) { return poissonPmf(k, a[1]); }); return true; }
   if (n == "geompmf" && c == 2) { // the first success comes on trial k (1, 2, …)
@@ -231,8 +240,10 @@ bool fn(const std::string &n, const std::vector<double> &a, double &out) {
     return true;
   }
   if ((n == "eig1" || n == "eig2") && c == 4) { // the larger and the smaller eigenvalue of (a b; c d); not a number when they are not real
-    double tr = a[0] + a[3], disc = tr * tr - 4 * (a[0] * a[3] - a[1] * a[2]);
-    out = disc < 0 ? NaN : (tr + (n == "eig1" ? 1 : -1) * std::sqrt(disc)) / 2;
+    // from half the diagonal's difference, never trace² - 4 det: for a repeated eigenvalue that is 0 only on paper
+    double half = (a[0] - a[3]) / 2, cross = a[1] * a[2], disc = half * half + cross;
+    if (disc < 0 && disc > -1e-12 * (half * half + std::fabs(cross))) disc = 0;
+    out = disc < 0 ? NaN : (a[0] + a[3]) / 2 + (n == "eig1" ? 1 : -1) * std::sqrt(disc);
     return true;
   }
   if (n == "dot" && (c == 4 || c == 6)) {

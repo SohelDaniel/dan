@@ -52,7 +52,7 @@ struct Elsewhere {
 ExprPtr parseExpr(const std::string &src, std::string &err);
 // Which outermost bound form is being worked out: a number of its own while one runs, 0 outside any. Its name is
 // hidden from every other thing's value, so nothing it asks of the stage changes from one run to the next.
-long boundRun();
+long long boundRun();
 double eval(const Expr &e, EvalCtx &ctx, int depth = 0);
 // every identifier the expression mentions (ids of marks it depends on)
 void exprNames(const Expr &e, std::vector<std::string> &out);

@@ -568,16 +568,16 @@ mark t   table cols=3 cells=[step,lo,hi, 1,0,4]                          # first
 
 Say what a value is and the stage computes it, live: move a number it leans on and everything drawn from it follows. Never work a number out yourself when the stage can.
 
-- Whole numbers: `mod(a, n)` `div(a, n)` `gcd` `lcm` `fact(n)` `choose(n, k)` `isprime(n)`.
+- Whole numbers: `floor(x)` `ceil` `round`, `mod(a, n)` `div(a, n)` `gcd` `lcm` `fact(n)` `choose(n, k)` `isprime(n)`.
 - Tests are 1 or 0: `{x > 2}`, `<` `<=` `>=` `==` `!=`, `and(p, q)` `or` `not`; `if(test, a, b)` picks one.
 - Bits: `band` `bor` `bxor` `shl` `shr`, `bit(n, i)` (bit i, counted from 0), `ones(n)`, and with a width `unsigned(x, 8)` (wraps), `signed(x, 8)` (reads two's complement), `bnot(x, 8)`. `\val{bin(n, 8)}` writes 00001101 (also `oct`, `hex`): show a pattern on the stage, say what it means.
 - Chance: `binompmf(k, n, p)` `binomcdf` `poissonpmf(k, mean)` `poissoncdf` `geompmf(k, p)` `normalpdf(x, mean, sd)` `normalcdf` `exppdf(x, rate)` `expcdf`.
 - Draws: `rand(i)` in 0 to 1, `randint(a, b, i)`, `coin(p, i)` (1 with chance p), `randn(i)`. Draw number i is the same number whenever it is asked, so a picture never reshuffles; one more index is another stream (`randint(1,6,k,2)`: the second die of roll k). A draw follows what it is given: slide `p` and the same flips come up heads more often.
 - Forms that bring a name of their own: `sum(k, 1, n, 1/k^2)`, `prod(k, 1, n, k)`, `root(x, 0, 3, x^2 - 2)` (where it crosses zero in that stretch), `argmin(x, a, b, …)` `argmax`, `iter(x, x0, n, x - f(x)/deriv(f, x))` (a rule applied n times from x0: step n of an iteration), `integral(t, a, b, …)`, `deriv(t, at, …)`.
 - Small linear algebra: `det(a, b, c, d)` (by rows; nine numbers for 3 by 3), `eig1(a, b, c, d)` `eig2` (the larger and the smaller eigenvalue), `dot(x1, y1, x2, y2)`, `norm(x, y)`.
-- A count over a property (`mean(total)`, `mode`, `sd`, `count` …) reads values the stage worked out too. It counts the things: not a label that stands at a value, not a slider, not the thing that shows the count.
+- A count over a property (`mean(total)`, `mode`, `sd`, `count` …) reads values the stage worked out too. It counts the things: not a label that stands at a value, not a slider, not writing placed at a point (a formula, a card), not the thing that shows the count.
 
-`each k in 1..40: line` writes the line once for every whole number from 1 to 40 with the number filled in: in an id (`r{k}`, `h{k-1}`), a value (`x={k/10}`), an expression (`total={randint(1,6,k)}`), a name inside one (`{h{k}.height - mean(height)}`). At most 200 lines. Cued (`@word each …`) they all arrive on that word; an `each` in an `each` makes rows of columns. The things are one kind, so one colour, and carry no names unless the line gives a label.
+`each k in 1..40: line` writes the line once for every whole number from 1 to 40 with the number filled in: in an id (`r{k}`, `h{k-1}`), a value (`x={k/10}`), an expression (`total={randint(1,6,k)}`), a name inside one (`{h{k}.height - mean(height)}`). At most 200 lines. Cued (`@word each …`) they all arrive on that word; an `each` in an `each` makes rows of columns (400 lines at most, three deep). The things are one kind, so one colour, and carry no names unless the line gives a label.
 
 ```
 schema numberline prop=total range=[2,12] bin=1

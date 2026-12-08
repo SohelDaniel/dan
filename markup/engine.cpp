@@ -119,6 +119,7 @@ bool Engine::appendText(const std::string &text) {
     auto f = firedBySay_.find(say);
     bool ended = say < cursor_ && !(say_.active && sayStep_ == say);
     if (ended || (say < cursor_ && f != firedBySay_.end() && f->second.count(h))) {
+      if (viewToCome(script_.steps[i])) { waitsForView_.insert(i); continue; } // made when its view is
       hookFired_[i] = true;
       execStep(i);
     }
@@ -549,6 +550,7 @@ void Engine::reset() {
   stopVoice();
   cursor_ = 0;
   hookFired_.assign(script_.steps.size(), false);
+  waitsForView_.clear();
   sayStep_ = 0;
   firedBySay_.clear();
   marks_.clear(); links_.clear(); groups_.clear(); order_.clear();
@@ -860,7 +862,7 @@ struct Counting {
   std::map<std::string, std::vector<double>> known;
   long read = 0;
   bool knot = false;
-  long form = 0; // the outermost bound form all this was read for (0: none): it holds for every run of that form
+  long long form = 0; // the outermost bound form all this was read for (0: none): it holds for every run of that form
 };
 static const long kCountMost = 200000; // values one reading may take in: past it the count has no value
 
@@ -874,7 +876,7 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
     static thread_local Counting c;
     // A count in a form's expression is asked once a run. What it reads cannot change between the runs, so it is
     // read once for the form: 400 things that each integrate over a count took minutes, re-read 200 times each.
-    if (long form = boundRun(); c.asking.empty() && form != c.form) { c = Counting{}; c.form = form; }
+    if (long long form = boundRun(); c.asking.empty() && form != c.form) { c = Counting{}; c.form = form; }
     out = NAN;
     if (c.knot) return true;
     if (!c.asking.empty() && c.asking.back() == prop) return true; // asked by one of the things being counted
@@ -888,8 +890,10 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
         Mark *m = mark(id);
         const Value *v = m ? findProp(m->props, prop) : nullptr;
         if (!v || (v->type != Value::NUM && v->type != Value::EXPR)) continue;
-        // the things are counted, not a note that stands at a value ("exactly 5" beside the pile) nor a slider
-        if (std::string kind = effectiveKind(*m); kind == "label" || kind == "param" || isAnnotationKind(kind)) continue;
+        // the things are counted, not a note that stands at a value ("exactly 5" beside the pile), a slider, or
+        // writing placed at a point (a formula at x=9 is no ninth thing)
+        static const std::set<std::string> notThings = {"label", "param", "tex", "card", "code"};
+        if (std::string kind = effectiveKind(*m); notThings.count(kind) || isAnnotationKind(kind)) continue;
         if (c.knot || ++c.read > kCountMost) break;
         if (double x = v->type == Value::NUM ? v->num : num(*v, depth); std::isfinite(x)) read.push_back(x);
       }
@@ -1213,6 +1217,14 @@ std::string Engine::viewWritten(const Step &s) const {
   auto has = [&](const std::string &id) { return std::any_of(views_.begin(), views_.end(), [&](const View &v) { return v.id == id; }); };
   if (s.view.empty()) return has("main") ? "main" : "";
   return has(s.view) ? s.view : curView_;
+}
+
+// A cued line written under a view that is not there yet: its `schema` line stands after the sentence and runs when
+// the sentence ends. Made on its word the line would land in whichever view is selected; it waits for its own
+// and is made in its written place (waitsForView_).
+bool Engine::viewToCome(const Step &s) const {
+  if (s.view.empty() || s.main.verb == Verb::SCHEMA || s.main.verb == Verb::SCENE) return false;
+  return std::none_of(views_.begin(), views_.end(), [&](const View &v) { return v.id == s.view; });
 }
 
 void Engine::execStep(size_t idx) {
@@ -1779,8 +1791,9 @@ void Engine::fireHook(const std::string &name) {
     std::set<std::string> changed; // what this word brings or changes
     for (size_t i = a; i < b && i < script_.steps.size(); i++)
       if (script_.steps[i].hook == name && !hookFired_[i]) {
-        hookFired_[i] = true;
         any = true;
+        if (viewToCome(script_.steps[i])) { waitsForView_.insert(i); continue; }
+        hookFired_[i] = true;
         const Line &ln = script_.steps[i].main;
         Mark *was = ln.verb == Verb::MARK ? mark(ln.id) : nullptr;
         std::vector<std::string> items, colors; // an array as it stood: what a re-mark changes is what is pointed at
@@ -1818,6 +1831,7 @@ void Engine::closeSentence() {
     if (!script_.steps[i].hook.empty() && !hookFired_[i]) {
       if (next < script_.steps.size() && saysHook(script_.steps[next].main, script_.steps[i].hook))
         continue; // written one beat early: it stays armed and fires on its word in the next sentence (linted at load)
+      if (viewToCome(script_.steps[i])) { waitsForView_.insert(i); continue; }
       hookFired_[i] = true;
       if (opt_.verbose) std::fprintf(stderr, "[%6.2fs] @%s never cued: runs at the end of its sentence\n", clock_,
                                      script_.steps[i].hook.c_str());
@@ -2261,7 +2275,10 @@ void Engine::update(float dt) {
       settleHeld_ = 0;
     }
     size_t idx = cursor_++;
-    if (!script_.steps[idx].hook.empty()) continue; // armed: runs when the voice reaches |hook|
+    if (!script_.steps[idx].hook.empty()) { // armed: runs when the voice reaches |hook|
+      if (hookFired_[idx] || !waitsForView_.erase(idx)) continue;
+      hookFired_[idx] = true; // its word was said before its view was there: the view is now
+    }
     execStep(idx);
   }
   tickSay(dt);
@@ -2375,19 +2392,26 @@ std::string Engine::texSource(const std::string &raw) {
   return out + raw.substr(i);
 }
 
-// A count that averages or spreads what it counts is not whole because they are
-static bool averages(const Expr &e) {
-  if (e.kind == Expr::CALL && (e.name == "mean" || e.name == "median" || e.name == "sd" || e.name == "variance")) return true;
-  return std::any_of(e.args.begin(), e.args.end(), [](const ExprPtr &a) { return a && averages(*a); });
+// Whether an expression makes whole numbers out of whole numbers: adding, multiplying, counting, a draw of a die.
+// A division, a root, an average or a step of Newton's need not come out whole because what went in was.
+static bool wholeMade(const Expr &e) {
+  static const std::set<std::string> whole = {"floor", "ceil", "round", "abs", "min", "max", "sign", "mod", "div", "gcd", "lcm",
+    "fact", "choose", "isprime", "not", "and", "or", "if", "band", "bor", "bxor", "bnot", "shl", "shr", "bit", "ones", "unsigned",
+    "signed", "randint", "coin", "count", "total", "sum", "prod", "iter", "maxof", "minof", "mode"};
+  if (e.kind == Expr::NUM) return e.num == std::round(e.num);
+  if (e.kind == Expr::BIN && e.op == '/') return false;
+  if (e.kind == Expr::CALL && !whole.count(e.name)) return false;
+  return std::all_of(e.args.begin(), e.args.end(), [](const ExprPtr &a) { return !a || wholeMade(*a); });
 }
 
 // A property whose numbers are all whole is shown in whole numbers, also while one of them is morphed (a count
-// going from 3 to 5 passes 4, not 3.37). A thing whose own value averages the others is not one of them: the
-// mean of 200 dice is 3.66, and a marker standing there named "average 4" said something false.
+// going from 3 to 5 passes 4, not 3.37). A thing whose own value is worked out by something that need not come out
+// whole is not one of them: the mean of 200 dice is 3.66 and a step of Newton's 1.83, and a marker standing
+// there named "average 4", or a sentence saying "2", said something false.
 bool Engine::shownWhole(const Mark *m, const std::string &key) {
   if (!propIsInt_.count(key) || !propIsInt_[key]) return false;
   const Value *own = m ? findProp(m->props, key) : nullptr;
-  return !(own && own->type == Value::EXPR && own->expr && averages(*own->expr));
+  return !(own && own->type == Value::EXPR && own->expr && !wholeMade(*own->expr));
 }
 
 std::string Engine::valueText(const std::string &inner) {
@@ -2405,7 +2429,9 @@ std::string Engine::valueText(const std::string &inner) {
   Mark *of = nullptr;
   if (size_t dot = inner.find('.'); dot != std::string::npos) { prop = inner.substr(dot + 1); of = mark(inner.substr(0, dot)); }
   else if ((of = mark(inner))) prop = magProp(*of);
-  return std::isfinite(v) ? fmtNum(shownWhole(of, prop) ? std::round(v) : v) : "?";
+  // an expression over it is shown whole only if it makes whole numbers (the mean less a height is -6.67, not 7)
+  const Expr *e = it->second.expr.get();
+  return std::isfinite(v) ? fmtNum(shownWhole(of, prop) && (!e || wholeMade(*e)) ? std::round(v) : v) : "?";
 }
 
 TexPtr Engine::texNow(const Mark &m) {

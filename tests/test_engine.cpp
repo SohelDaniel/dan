@@ -93,6 +93,12 @@ TEST_CASE("an unnamed schema followed by named ones is the view 'main': its thin
 // Two views, and things that come on a word in each (a pile of rolls beside their running average). The word is
 // said before the lines after the sentence run, so until 2026-12-08 every cued thing was made in the view selected
 // before the sentence: the dots of one view lay among the other's points, with no place there.
+// the view whose line a thing is read back under
+static std::string under(const std::string &rb, const std::string &thing) {
+  size_t at = rb.find("mark " + thing + " "), view = at == std::string::npos ? at : rb.rfind("\nschema ", at);
+  return view == std::string::npos ? std::string() : rb.substr(view + 8, rb.find_first_of(" \n", view + 8) - view - 8);
+}
+
 TEST_CASE("a line that waits for a word is made in the view it is written under, whichever is selected when the word comes") {
   const std::string scene = "schema rolls numberline prop=face range=[0.5,6.5] bin=1\n"
                             "schema run axes x=[0,10] y=[1,6]\n"
@@ -100,10 +106,6 @@ TEST_CASE("a line that waits for a word is made in the view it is written under,
                             "Say: \"Now roll |more|two more.\"\n"
                             "schema rolls\n@more mark s0 dot roll face=5 label=\"\"\n"
                             "schema run\n@more mark q0 dot avg x=2 y=4 label=\"\"\n";
-  auto under = [](const std::string &rb, const std::string &thing) { // the view whose line the thing is read back under
-    size_t at = rb.find("mark " + thing + " "), view = at == std::string::npos ? at : rb.rfind("\nschema ", at);
-    return view == std::string::npos ? std::string() : rb.substr(view + 8, rb.find_first_of(" \n", view + 8) - view - 8);
-  };
   Engine whole(instant());
   std::string rb = played(whole, scene).readback();
   CHECK(under(rb, "s0") == "rolls");
@@ -3118,4 +3120,57 @@ TEST_CASE("camera: a turn, a tilt or a place that is no number leaves the view a
   played(flat, "schema axes x=[0,4] y=[0,4]\nmark q dot x=1 y=1 label=\"q\"\ncamera x=left y=2 zoom=2\n");
   CHECK(finiteInk(flat));
   CHECK(hasLint(flat, "camera: left is not a number"));
+}
+
+TEST_CASE("a cued schema line is the view of the lines under it, and a cued line waits for a view its sentence has not made yet") {
+  Engine cued(instant());
+  std::string rb = played(cued, "schema a graph label=\"A\"\nmark x1 box label=\"one\"\nSay: \"Now a |second|second view.\"\n"
+                                "@second schema b axes x=[0,10] y=[0,10] label=\"B\"\nmark q0 dot x=1 y=1\n"
+                                "Say: \"And a |dot|dot in it.\"\n@dot mark q dot x=2 y=2\nmark q2 dot x=3 y=3\n").readback();
+  CHECK(under(rb, "x1") == "a");
+  CHECK(under(rb, "q0") == "b");
+  CHECK(under(rb, "q") == "b"); // it was made in a: only un-cued schema lines counted as written
+  CHECK(under(rb, "q2") == "b");
+  Engine later(instant()); // the view's own line stands after the sentence: the cued point is made when the view is
+  rb = played(later, "schema rolls numberline prop=v range=[1,6] label=\"rolls\"\nmark d1 dot v=3\n"
+                     "Say: \"Now the running average |starts|starts beside it.\"\n"
+                     "schema run axes x=[0,10] y=[1,6] label=\"running average\"\n@starts mark p1 dot x=1 y=3\nmark p2 dot x=2 y=4\n").readback();
+  CHECK(under(rb, "d1") == "rolls");
+  CHECK(under(rb, "p1") == "run");
+  CHECK(under(rb, "p2") == "run");
+}
+
+TEST_CASE("a value worked out by a step, a division or an average is said as it comes out, among whole numbers too") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,3.2] y=[-2.5,7]\nmark x0 param value=3 range=[0.5,3] label=\"start\"\nmark top dot x=3 y=7 label=\"f(3)\"\n"
+            "each k in 0..4: mark s{k} dot step x={iter(x, x0, k, x - (x^2 - 2)/(2x))} y=0\n"
+            "Say: \"The first step lands at {s1.x} here.\"\n");
+  std::vector<std::string> said = e.spokenLines();
+  REQUIRE(said.size() == 1);
+  CHECK(said[0].find("lands at 1.83") != std::string::npos); // it said 2: every x written out in the scene is whole
+  Engine h(instant());
+  played(h, "schema numberline prop=height range=[150,180]\nmark h1 dot person height=160 label=\"\"\nmark h2 dot person height=170 label=\"\"\n"
+            "mark h3 dot person height=175 label=\"\"\nmark m label height={avg(height)} label=\"mean\"\n"
+            "Say: \"The mean is {m.height}, the tallest {h3.height - mean(height)} above it and {h3.height - h1.height} above the shortest.\"\n");
+  said = h.spokenLines();
+  REQUIRE(said.size() == 1);
+  CHECK(said[0].find("mean is 168.33") != std::string::npos);
+  CHECK(said[0].find("tallest 6.67 above") != std::string::npos);
+  CHECK(said[0].find("and 15 above") != std::string::npos);
+}
+
+TEST_CASE("a count reads the things, not a formula or a card placed at a point") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,10] y=[0,10]\nmark a dot pt x=2 y=2\nmark b dot pt x=4 y=6\nmark t tex tex=\"y = x/2\" x=9 y=9\n"
+            "mark c card x=8 y=1 label=\"note\"\nmark res dot out x={mean(x)} y={count(x)}\n");
+  CHECK(valueOf(e, "res", "x") == doctest::Approx(3));
+  CHECK(valueOf(e, "res", "y") == doctest::Approx(2));
+}
+
+TEST_CASE("a slope field's formula is its own: a name some sum outside runs through is not in it") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,6] y=[-1,6]\nmark k param value=1 label=\"k\"\nmark S slope fn={k - y}\nmark s1 solution of=S from=[0,0]\n"
+            "mark q dot on=s1 x=2\nmark out label v={sum(k, 5, 5, q.y)} label=\"out\"\nmark ref label v={q.y} label=\"ref\"\n");
+  CHECK(valueOf(e, "ref", "v") == doctest::Approx(1 - std::exp(-2.0)).epsilon(0.01));
+  CHECK(valueOf(e, "out", "v") == doctest::Approx(valueOf(e, "ref", "v"))); // it was 4.32: the field folded with the sum's k
 }

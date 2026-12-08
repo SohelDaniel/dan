@@ -15,6 +15,8 @@ struct Parser {
   size_t i = 0;
   std::string err;
   int deep = 0; // brackets and signs open: ten thousand "(" in a row must not take the program's stack
+  int joined = 0; // operators met: a thousand terms added in a row are a tree a thousand deep
+  static constexpr int kJoined = 2000;
 
   // one level further in; false (and the rest of the text given up) past what any real expression needs
   bool enter() {
@@ -30,6 +32,10 @@ struct Parser {
     return false;
   }
   ExprPtr bin(char op, ExprPtr a, ExprPtr b) {
+    if (++joined > kJoined) { // a chain of operators is a tree as deep as it is long, walked by functions that call themselves
+      if (err.empty()) err = "too long";
+      i = s.size();
+    }
     auto e = std::make_shared<Expr>();
     e->kind = Expr::BIN; e->op = op; e->args = {a, b};
     return e;
@@ -82,8 +88,10 @@ struct Parser {
   }
   ExprPtr power() {
     ExprPtr a = atom();
-    if (eat('^')) return bin('^', a, unary()); // right assoc
-    return a;
+    if (!eat('^')) return a;
+    ExprPtr b = enter() ? unary() : num(0); // right assoc: each ^ is one level down
+    deep--;
+    return bin('^', a, b);
   }
   ExprPtr atom() {
     ws();
@@ -99,10 +107,14 @@ struct Parser {
     if (std::isdigit((unsigned char)c) || c == '.') {
       size_t j = i;
       while (j < s.size() && (std::isdigit((unsigned char)s[j]) || s[j] == '.')) j++;
-      if (j < s.size() && (s[j] == 'e' || s[j] == 'E') && j + 1 < s.size() &&
-          (std::isdigit((unsigned char)s[j + 1]) || s[j + 1] == '-')) {
-        j += 2;
-        while (j < s.size() && std::isdigit((unsigned char)s[j])) j++;
+      if (std::count(s.begin() + (long)i, s.begin() + (long)j, '.') > 1 && err.empty()) err = "'" + s.substr(i, j - i) + "' is not a number";
+      if (j < s.size() && (s[j] == 'e' || s[j] == 'E')) { // 1e5, 1e-3, 2E+6: an exponent only with its digits (2e is twice e)
+        size_t k = j + 1;
+        if (k < s.size() && (s[k] == '+' || s[k] == '-')) k++;
+        if (k < s.size() && std::isdigit((unsigned char)s[k])) {
+          j = k;
+          while (j < s.size() && std::isdigit((unsigned char)s[j])) j++;
+        }
       }
       double v = std::atof(s.substr(i, j - i).c_str());
       i = j;
@@ -200,7 +212,7 @@ Bound boundForm(const Expr &e) {
 const int kRuns = 20000;
 
 thread_local int inside = 0, runs = 0; // the forms being worked out now, one inside another, and the runs they have had
-thread_local long outermost = 0;       // a number for each outermost one
+thread_local long long outermost = 0;  // a number for each outermost one
 
 double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
   // what stands before the expression is read outside the name's scope: the ends of a range are not in it
@@ -210,7 +222,8 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
   const size_t slot = ctx.locals.size() - 1; // by place: a form inside this one grows the list
   const Expr &body = *e.args.back();
   auto at = [&](double v) {
-    if (++runs > kRuns) return NaN;
+    if (runs >= kRuns) { runs = kRuns + 1; return NaN; } // spent: counted no further, so it cannot run over
+    runs++;
     ctx.locals[slot].second = v;
     return eval(body, ctx, depth);
   };
@@ -218,28 +231,31 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
   switch (form) {
   case Bound::Sum:
   case Bound::Prod: { // every whole number from a to b; none when b is below a
-    if (!std::isfinite(a) || !std::isfinite(b) || std::round(b) - std::round(a) >= kRuns) break;
+    const double first = std::round(a), last = std::round(b);
+    if (!std::isfinite(a) || !std::isfinite(b) || last - first >= kRuns) break;
     out = form == Bound::Sum ? 0 : 1;
-    for (double k = std::round(a); k <= std::round(b); k++) out = form == Bound::Sum ? out + at(k) : out * at(k);
+    // counted by how many there are: past 2^53 a number plus one is itself, and a loop over the numbers never ends
+    for (int i = 0, n = last < first ? 0 : (int)(last - first) + 1; i < n && runs <= kRuns; i++)
+      out = form == Bound::Sum ? out + at(first + i) : out * at(first + i);
     break;
   }
   case Bound::Iter: { // x <- expression, b times, from a: Newton's steps, a loan's months, a chain's days
     if (!std::isfinite(b) || b < 0 || std::round(b) > kRuns) break;
     out = a;
-    for (double k = 0; k < std::round(b); k++) out = at(out);
+    for (int k = 0, n = (int)std::round(b); k < n && runs <= kRuns; k++) out = at(out);
     break;
   }
   case Bound::Integral: { // Simpson's rule on 200 strips, as integral(f, a, b) of a drawn curve
     if (!std::isfinite(a) || !std::isfinite(b)) break;
-    const int n = 200;
+    const int n = inside > 1 ? 40 : 200; // inside another form 40: an area under an area, or a root of one, keeps to the runs
     const double h = (b - a) / n;
     out = at(a) + at(b);
     for (int i = 1; i < n; i++) out += at(a + i * h) * (i % 2 ? 4 : 2);
     out *= h / 3;
     break;
   }
-  case Bound::Deriv: { // the slope at a: a central difference, as deriv(f, x)
-    const double h = 1e-4;
+  case Bound::Deriv: { // the slope at a: a central difference, as deriv(f, x), its step in proportion far from zero
+    const double h = 1e-4 * std::fmax(1.0, std::fabs(a));
     out = (at(a + h) - at(a - h)) / (2 * h);
     break;
   }
@@ -251,13 +267,17 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
       double hi = a + (b - a) * i / cuts, fhi = at(hi);
       if (flo == 0) out = lo;
       else if (fhi == 0) out = hi;
-      else if (!std::isnan(flo) && !std::isnan(fhi) && (flo < 0) != (fhi < 0)) {
-        for (int k = 0; k < 60; k++) {
-          double mid = (lo + hi) / 2, fmid = at(mid);
-          if (std::isnan(fmid)) { lo = hi = NaN; break; }
-          if ((fmid < 0) == (flo < 0)) { lo = mid; flo = fmid; } else hi = mid;
+      else if (std::isfinite(flo) && std::isfinite(fhi) && (flo < 0) != (fhi < 0)) {
+        double l = lo, h = hi, fl = flo; // the halving's own ends: the look along the range goes on from where it was
+        for (int k = 0; k < 60 && !std::isnan(l); k++) {
+          double mid = (l + h) / 2, fmid = at(mid);
+          if (std::isnan(fmid)) l = NaN;
+          else if ((fmid < 0) == (fl < 0)) { l = mid; fl = fmid; }
+          else h = mid;
         }
-        out = (lo + hi) / 2;
+        // across a pole or a jump the sign changes too (1/(x - 1.5)): at a zero the expression shrinks to nothing as the
+        // ends close in, there it does not
+        if (double r = (l + h) / 2; std::fabs(at(r)) <= 1e-3 * std::fmax(std::fabs(flo), std::fabs(fhi))) out = r;
       }
       lo = hi; flo = fhi;
     }
@@ -268,17 +288,19 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
     if (!std::isfinite(a) || !std::isfinite(b)) break;
     const double sign = form == Bound::ArgMin ? 1 : -1;
     const int looks = 128;
+    // where the expression has no value it is never the least: the search keeps out of there (sqrt(1 - x) past 1)
+    auto high = [&](double x) { double v = sign * at(x); return std::isnan(v) ? std::numeric_limits<double>::infinity() : v; };
     int best = 0;
-    double least = sign * at(a);
+    double least = high(a);
     for (int i = 1; i <= looks; i++)
-      if (double v = sign * at(a + (b - a) * i / looks); v < least || std::isnan(least)) { least = v; best = i; }
-    if (std::isnan(least)) break;
+      if (double v = high(a + (b - a) * i / looks); v < least) { least = v; best = i; }
+    if (std::isinf(least) && least > 0) break;
     double lo = a + (b - a) * std::max(best - 1, 0) / looks, hi = a + (b - a) * std::min(best + 1, looks) / looks;
     const double g = (std::sqrt(5.0) - 1) / 2;
-    double c = hi - g * (hi - lo), d = lo + g * (hi - lo), fc = sign * at(c), fd = sign * at(d);
+    double c = hi - g * (hi - lo), d = lo + g * (hi - lo), fc = high(c), fd = high(d);
     for (int k = 0; k < 60; k++) {
-      if (fc < fd) { hi = d; d = c; fd = fc; c = hi - g * (hi - lo); fc = sign * at(c); }
-      else { lo = c; c = d; fc = fd; d = lo + g * (hi - lo); fd = sign * at(d); }
+      if (fc <= fd) { hi = d; d = c; fd = fc; c = hi - g * (hi - lo); fc = high(c); } // level ground: the first place
+      else { lo = c; c = d; fc = fd; d = lo + g * (hi - lo); fd = high(d); }
     }
     out = (lo + hi) / 2;
     break;
@@ -292,7 +314,7 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
 
 } // namespace
 
-long boundRun() { return inside > 0 ? outermost : 0; }
+long long boundRun() { return inside > 0 ? outermost : 0; }
 
 ExprPtr parseExpr(const std::string &src, std::string &err) {
   Parser p{src};

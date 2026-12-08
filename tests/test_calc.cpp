@@ -256,6 +256,51 @@ TEST_CASE("an expression that would hold the stage up, or take its stack, is not
   CHECK(value("-(-(-(2)))") == -2);
 }
 
+TEST_CASE("what two readings of this code found: forms that never ended, numbers misread, values that were wrong") {
+  CHECK(std::isfinite(value("sum(k, 2^53 - 2, 2^53 + 2, 1)"))); // past 2^53 a number plus one is itself: the loop ran for ever
+  CHECK(std::isinf(fn("choose", {2e7, 1e7}))); // and is not worked out ten million steps past what a double holds
+  std::string err, towers = "2", chain = "1", terms = "1";
+  for (int i = 0; i < 100000; i++) { towers += "^2"; chain += "+1"; }
+  parseExpr(towers, err);
+  CHECK(err == "nested too deeply"); // a power is one level down each time: it took the stack
+  parseExpr(chain, err);
+  CHECK(err == "too long"); // and a sum of a hundred thousand terms is a tree that deep
+  for (int i = 0; i < 60; i++) terms += " + 1";
+  CHECK(value(terms) == 61); // what anyone writes out is read
+  // an exponent has its sign and its digits, or it is no exponent
+  CHECK(value("1e+5") == 100000);
+  CHECK(value("1e-3") == Approx(0.001));
+  CHECK(value("2E3") == 2000);
+  Stage s;
+  s.vars = {{"p", 3}};
+  CHECK(value("2e-p", &s) == Approx(2 * M_E - 3)); // twice e, less p
+  parseExpr("1.2.3", err);
+  CHECK(err == "'1.2.3' is not a number");
+  // eigenvalues that are equal are eigenvalues
+  CHECK(fn("eig1", {0.3, 0, 0, 0.3}) == Approx(0.3));
+  CHECK(fn("eig2", {0.3, 0, 0, 0.3}) == Approx(0.3));
+  CHECK(fn("eig1", {2, 1, 0, 2}) == 2);
+  CHECK(fn("eig1", {2, 0, 0, 3}) == 3);
+  CHECK(std::isnan(fn("eig1", {0, -1, 1, 0}))); // a quarter turn has none
+  // the chance of at most k: no count, no chance; no such distribution, none either
+  CHECK(std::isnan(fn("binomcdf", {NAN, 10, 0.5})));
+  CHECK(std::isnan(fn("binomcdf", {3, -5, 0.5})));
+  CHECK(std::isnan(fn("poissoncdf", {INFINITY, -5})));
+  CHECK(fn("binomcdf", {INFINITY, 10, 0.5}) == Approx(1));
+  CHECK(fn("mod", {-1e-20, 3}) == 0); // a hair below nothing is not the divisor
+  CHECK(std::isnan(fn("gcd", {500000000.4, 2}))); // a fraction is no whole number, however large the number
+  // least and most: never where the expression has no value, and on level ground the first place
+  CHECK(value("argmin(x, 0, 2, sqrt(1 - x))") == Approx(1).epsilon(1e-3));
+  CHECK(value("argmin(x, 2, 5, 7)") == Approx(2).epsilon(1e-6));
+  // a zero is where the expression comes to nothing: not a pole, not a jump, and the look goes on past both
+  CHECK(std::isnan(value("root(x, 1, 2, 1/(x - 1.5))")));
+  CHECK(value("root(x, 0, 3, if(x < 1, 1/(x - 0.5), x - 2))") == Approx(2));
+  // an area under an area, and the root of one: forms inside forms keep to the runs they share
+  CHECK(value("integral(x, 0, 1, integral(y, 0, 1, x*y))") == Approx(0.25));
+  CHECK(value("root(c0, 0, 10, integral(x, 0, c0, 1) - 7)") == Approx(7));
+  CHECK(value("deriv(x, 1000000, x^2)") == Approx(2000000).epsilon(1e-9)); // a step in proportion, far from zero
+}
+
 // ---- each
 TEST_CASE("each: one line for every whole number of the range, the name written in") {
   Script s;
@@ -337,4 +382,49 @@ TEST_CASE("each: rows of columns, a limit said aloud, and what is not a range is
     CHECK(whole.steps[i].main.id == parts.steps[i].main.id);
     CHECK(whole.steps[i].main.uid == parts.steps[i].main.uid);
   }
+}
+
+TEST_CASE("each: a comment after it, values written with spaces, rows of one kind, writing left alone, and what it cannot make is said") {
+  Script note; // a comment after the line is no part of the lines made: they keep their one kind and their empty name
+  REQUIRE(note.parse("each k in 1..2: mark b{k} dot x={k} y=2   # two dots\n"));
+  REQUIRE(note.steps.size() == 2);
+  CHECK(note.steps[1].main.category == "b");
+  REQUIRE(findProp(note.steps[1].main.props, "label"));
+  CHECK(findProp(note.steps[1].main.props, "label")->str.empty());
+  Script spaced; // an expression written with spaces is one value, not words that look like a category
+  REQUIRE(spaced.parse("each k in 1..3: mark v{k} box value={k + 1}\neach k in 1..3: mark w{k} dot x={k} y={min(k, 4) + nothing}\n"));
+  CHECK(spaced.steps[0].main.category == "v");
+  CHECK(spaced.steps[3].main.category == "w");
+  Script rows; // rows of columns are one kind whatever the row, and a row may be as long as its number
+  REQUIRE(rows.parse("each r in 1..12: each c in 1..3: mark g{r}_{c} dot x={c} y={r}\neach r in 1..3: each c in 1..{r}: mark t{r}_{c} dot x={c} y={r}\n"));
+  REQUIRE(rows.steps.size() == 36 + 6);
+  CHECK(rows.steps[0].main.category == "g");
+  CHECK(rows.steps[35].main.category == "g");
+  CHECK(rows.steps[41].main.category == "t");
+  Script full; // more than the stage holds: cut, and said, never the inner line handed on as it was written
+  REQUIRE(full.parse("each r in 1..20: each c in 1..30: mark g{r}_{c} dot cell x={c} y={r}\n"));
+  CHECK(full.steps.size() == 400);
+  REQUIRE(full.steps[0].main.notes.size() == 1);
+  CHECK(full.steps[0].main.notes[0] == "each: only the first 400 lines are made");
+  Script deep, ends; // four deep, and ends that are no whole numbers: said in words, not "unknown verb"
+  deep.parse("each a in 1..2: each b in 1..2: each c in 1..2: each d in 1..2: mark m{a}{b}{c}{d} dot x={a} y={b}\n");
+  REQUIRE(deep.errors.size() == 1);
+  CHECK(deep.errors[0].find("three deep at most") != std::string::npos);
+  ends.parse("each k in 1..n: mark d{k} dot x={k} y=1\n");
+  REQUIRE(ends.errors.size() == 1);
+  CHECK(ends.errors[0].find("both ends whole numbers") != std::string::npos);
+  Script writing; // formulas and sliders made many times over are not a kind to colour alike, and a slider keeps its name
+  REQUIRE(writing.parse("each k in 1..2: mark t{k} tex tex=\"x_{k}\"\neach k in 1..2: mark w{k} param value={k} set=learner\n"));
+  CHECK(writing.steps[0].main.category.empty());
+  CHECK(!findProp(writing.steps[0].main.props, "label"));
+  CHECK(!findProp(writing.steps[2].main.props, "label"));
+  Script named; // an id that begins with a kind's name does not make that name a category
+  REQUIRE(named.parse("each k in 1..2: mark dot{k} dot x={k} y=1\n"));
+  CHECK(named.steps[0].main.category == "item");
+  CHECK(named.steps[0].main.notes.empty());
+  Script cue; // the cue written inside the line, and either way round with `with`
+  REQUIRE(cue.parse("Say: \"They |come|come.\"\neach k in 1..2: @come mark p{k} dot x={k} y=1\n"));
+  CHECK(cue.steps[1].main.category == "p");
+  Script braces; // thirty thousand brackets inside each other are refused, not followed down (it took the stack)
+  CHECK(!braces.parse("each k in 1..1: mark a{k} dot x=" + std::string(30000, '{') + "k" + std::string(30000, '}') + " y=1\n"));
 }

@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <regex>
+#include <set>
 #include <sstream>
 
 namespace mk {
@@ -719,7 +720,7 @@ static std::string withNumber(const std::string &inner, const std::string &name,
 
 // One made line: every {…} of the template with the name written in. `inFormula`: the text is from inside a
 // formula's own brackets
-static std::string eachLine(const std::string &tmpl, const std::string &name, long long v, bool inFormula = false) {
+static std::string eachLine(const std::string &tmpl, const std::string &name, long long v, bool inFormula = false, int deep = 0) {
   std::string out;
   size_t quote = std::string::npos; // where the quoted value being read began
   for (size_t i = 0; i < tmpl.size(); i++) {
@@ -742,7 +743,8 @@ static std::string eachLine(const std::string &tmpl, const std::string &name, lo
     // A formula's \val{…} holds such an expression, not more formula
     const bool value = i >= 4 && tmpl.compare(i - 4, 4, "\\val") == 0;
     std::string inner = tmpl.substr(i + 1, j - i - 2);
-    if (inner.find('{') != std::string::npos) inner = eachLine(inner, name, v, formula && !value);
+    // (as deep as anyone writes: thirty thousand brackets inside each other are left as they are, for the parser to refuse)
+    if (inner.find('{') != std::string::npos && deep < 16) inner = eachLine(inner, name, v, formula && !value, deep + 1);
     bool alone = trim(inner) == name;
     // with the name written in, plain arithmetic is a number already: written out, so the stage has it as data
     // (`x={k/10}` is x=0.3, `label="2^{7 - k}"` reads 2^4); anything that still names a thing stays an expression
@@ -768,53 +770,94 @@ static std::string eachLine(const std::string &tmpl, const std::string &name, lo
 }
 
 // A mark made many times over is one kind of thing: with no category of its own it gets its id's stem (`d` of
-// d{k}), and with no label an empty one, so the stage does not write d1, d2, … beside each
+// d{k}), and with no label an empty one, so the stage does not write d1, d2, … beside each. Not for writing or a
+// slider: a formula in a kind's colour is no formula's ink, and a slider with an empty name has none.
 static std::string asOneKind(const std::string &tmpl) {
-  std::vector<std::string> words; // a quoted value stays whole
+  // rows of columns: decided here, from the id as it is written (g of g{r}_{c}), so every row is the same kind
+  static const std::regex rows(R"(^(each\s+[A-Za-z_]\w*\s+in\s+[^:]+:\s*)(.+)$)", std::regex::icase);
+  if (std::smatch m; std::regex_match(tmpl, m, rows)) return std::string(m[1]) + asOneKind(m[2]);
+  std::vector<std::string> words; // a quoted value stays whole, and so does what stands in brackets (`{k + 1}`)
   for (size_t i = 0; i < tmpl.size();) {
     if (std::isspace((unsigned char)tmpl[i])) { i++; continue; }
     size_t j = i;
-    for (bool quoted = false; j < tmpl.size() && (quoted || !std::isspace((unsigned char)tmpl[j])); j++) quoted ^= tmpl[j] == '"';
+    bool quoted = false;
+    for (int depth = 0; j < tmpl.size() && (quoted || depth > 0 || !std::isspace((unsigned char)tmpl[j])); j++) {
+      char c = tmpl[j];
+      if (c == '"') quoted = !quoted;
+      else if (!quoted) depth += (c == '{' || c == '[' || c == '(') ? 1 : (c == '}' || c == ']' || c == ')') ? -1 : 0;
+    }
     words.push_back(tmpl.substr(i, j - i));
     i = j;
   }
-  if (words.size() < 3 || lower(words[0]) != "mark" || words[2].find('=') != std::string::npos) return tmpl; // no mark with a kind
+  size_t at = 0; // a cue or `with` stands before it
+  while (at < words.size() && (words[at][0] == '@' || lower(words[at]) == "with")) at++;
+  if (words.size() < at + 3 || lower(words[at]) != "mark") return tmpl;
+  auto bare = [&](size_t i) { return words[i].find('=') == std::string::npos && words[i][0] != '"'; };
+  size_t kind = 0; // the first bare word that is a kind; another bare word is a category
+  for (size_t i = at + 2; i < words.size() && !kind; i++) if (bare(i) && isMarkKind(lower(words[i]))) kind = i;
+  static const std::set<std::string> written = {"tex", "card", "code", "array", "table", "param"};
+  if (!bare(at + 2) || (kind && written.count(lower(words[kind])))) return tmpl; // a re-mark, or writing
   bool hasCategory = false, hasLabel = false;
-  for (size_t i = 3; i < words.size(); i++) {
-    hasCategory = hasCategory || (words[i].find('=') == std::string::npos && words[i][0] != '"');
+  for (size_t i = at + 2; i < words.size(); i++) {
+    hasCategory = hasCategory || (bare(i) && i != kind);
     hasLabel = hasLabel || startsWith(words[i], "label=");
   }
   std::string stem;
-  for (char c : words[1]) { if (!wordChar(c)) break; stem += c; }
-  if (!hasCategory) words.insert(words.begin() + 3, stem.empty() ? "item" : stem);
+  for (char c : words[at + 1]) { if (!wordChar(c)) break; stem += c; }
+  if (stem.empty() || isMarkKind(lower(stem))) stem = "item"; // `dot{k}`: a kind's name is no category
   if (!hasLabel) words.push_back("label=\"\"");
+  if (!hasCategory) words.insert(words.begin() + (long)kind + 1, stem); // (with no kind word, the bare word is the category)
   std::string out;
   for (auto &w : words) out += (out.empty() ? "" : " ") + w;
   return out;
 }
 
+// A line without its trailing comment, by the tokenizer's rule: a # that begins a word, outside quotes and brackets
+static std::string uncommented(const std::string &line) {
+  int depth = 0;
+  bool quoted = false;
+  for (size_t i = 0; i < line.size(); i++) {
+    char c = line[i];
+    if (c == '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (c == '{' || c == '[' || c == '(') depth++;
+    else if (c == '}' || c == ']' || c == ')') depth--;
+    else if (c == '#' && depth == 0 && (i == 0 || std::isspace((unsigned char)line[i - 1]))) return line.substr(0, i);
+  }
+  return line;
+}
+
 // The lines an `each` line stands for. False when the line is no `each` over a range of whole numbers (then it is
 // read as it is written). `note`: what was left out, for whoever wrote it.
-static bool eachLines(const std::string &line, std::vector<std::string> &out, std::string &note, int nested = 0) {
-  static const std::regex form(R"(^((?:@\S+\s+)?(?:with\s+)?)each\s+([A-Za-z_]\w*)\s+in\s+(-?\d{1,9})\s*\.\.\s*(-?\d{1,9})\s*:\s*(.+)$)",
+static bool eachLines(const std::string &written, std::vector<std::string> &out, std::string &note, int nested = 0) {
+  static const std::regex form(R"(^((?:(?:@\S+|with)\s+){0,2})each\s+([A-Za-z_]\w*)\s+in\s+(-?\d{1,9})\s*\.\.\s*(-?\d{1,9})\s*:\s*(.+)$)",
                                std::regex::icase);
+  static const std::regex meant(R"(^(?:(?:@\S+|with)\s+){0,2}each\s.*$)", std::regex::icase);
+  const std::string line = trim(uncommented(written)); // a comment after it is no part of the lines it makes
   std::smatch m;
-  if (!std::regex_match(line, m, form)) return false;
+  if (!std::regex_match(line, m, form)) {
+    if (!std::regex_match(line, meant)) return false;
+    note = "each: written `each k in 1..40: line`, both ends whole numbers"; // 1..n, a missing colon: said, not "unknown verb"
+    return true;
+  }
+  if (nested > 2) { note = "each: three deep at most"; return true; }
   const std::string prefix = m[1], name = m[2], body = trim(m[5]);
   const long long from = std::stoll(m[3]), to = std::stoll(m[4]), step = to >= from ? 1 : -1, count = (to - from) * step + 1;
   const std::string lo = lower(body);
   if (startsWith(lo, "say:") || startsWith(lo, "say ")) { note = "each: a sentence is said once; `each` makes things"; return true; }
   if (count > kEachMost) note = "each: " + std::string(m[3]) + ".." + std::string(m[4]) + " is " + std::to_string(count) + " lines, only the first " + std::to_string(kEachMost) + " are made";
-  const std::string tmpl = asOneKind(body);
+  const std::string tmpl = asOneKind(body), full = "each: only the first " + std::to_string(2 * kEachMost) + " lines are made";
   for (long long k = 0, v = from; k < count && k < kEachMost; k++, v += step) {
+    if ((int)out.size() >= 2 * kEachMost) { note = full; break; } // rows of columns filled it
     std::string made = eachLine(tmpl, name, v), inner;
-    if (nested < 2 && startsWith(lower(made), "each ") && (int)out.size() < 2 * kEachMost) { // rows of columns
-      std::vector<std::string> rows;
-      if (eachLines(made, rows, inner, nested + 1)) {
-        for (auto &r : rows) if ((int)out.size() < 2 * kEachMost) out.push_back(prefix + r); else note = "each: only the first " + std::to_string(2 * kEachMost) + " lines are made";
-        if (note.empty()) note = inner;
-        continue;
+    std::vector<std::string> rows;
+    if (startsWith(lower(made), "each ") && eachLines(made, rows, inner, nested + 1)) { // rows of columns
+      for (auto &r : rows) {
+        if ((int)out.size() >= 2 * kEachMost) { note = full; break; }
+        out.push_back(prefix + r);
       }
+      if (note.empty()) note = inner;
+      continue;
     }
     out.push_back(prefix + made);
   }
@@ -861,11 +904,11 @@ bool Script::append(const std::string &text) {
         steps.back().withs.push_back(ln);
         continue;
       }
-      if (ln.deferred.empty()) { // what selects a view for the lines written after it, as the stage does when it runs
-        if (ln.verb == Verb::SCENE) view_.clear();
-        else if (ln.verb == Verb::SCHEMA && !ln.id.empty()) view_ = ln.id;
-        else if (ln.verb == Verb::SCHEMA && !view_.empty()) view_ = "main";
-      }
+      // What selects a view for the lines written after it. A cued `schema` line counts: the lines under it are
+      // written for its view, whichever word each of them waits for
+      if (ln.verb == Verb::SCENE) view_.clear();
+      else if (ln.verb == Verb::SCHEMA && !ln.id.empty()) view_ = ln.id;
+      else if (ln.verb == Verb::SCHEMA && !view_.empty()) view_ = "main";
       Step s;
       s.hook = ln.deferred;
       s.main = ln;
