@@ -131,6 +131,12 @@ check "pasted from inside a checkout of the repository, it updates all the same"
 out=$(cd "$BOX/checkout" && run --check)
 check "and --check there says the Dan that is here, not that it does not start" "$(echo "$out" | grep -q 'Dan 2.3.0 is in .* newest version' && echo ok)" "$out"
 
+# ---- an address of its own for the releases (whoever tries a release before it is out): said, with the way back
+publish 2.4.0; out=$(run --check)
+check "told to look somewhere other than GitHub, it says where, and how to look on GitHub again" "$(echo "$out" | grep -qF "Looking for releases in file://$REL, not on GitHub" && echo "$out" | grep -qF 'unset DAN_RELEASES' && echo "$out" | grep -q 'Version 2.4.0 is out' && echo ok)" "$out"
+out=$(env HOME="$FAKE_HOME" https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 DAN_APP_DIR="$APPS" DAN_NO_OPEN=1 DAN_ARCH=arm64 DAN_MACOS=14.2 bash "$ROOT/install.sh" --check 2>&1); code=$?
+check "with no such address it says nothing of where it looks (the network is closed to it here: a proxy nobody is at)" "$( [ $code != 0 ] && echo "$out" | grep -q 'could not be reached' && ! echo "$out" | grep -q 'Looking for releases' && echo ok)" "$out"
+
 # ---- how the two are written
 check "each is one function called on its last line (a download cut short runs nothing)" "$( [ "$(tail -n 1 "$ROOT/install.sh")" = 'main "$@"' ] && [ "$(tail -n 1 "$ROOT/tools/release/site-install.sh")" = 'main "$@"' ] && echo ok)"
 check "the installer never names the learner's folder to change it" "$( ! grep -v '^#' "$ROOT/install.sh" | grep -q 'Application Support' && echo ok)"

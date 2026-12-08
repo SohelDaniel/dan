@@ -22,7 +22,8 @@
 # download cut short runs nothing.
 set -euo pipefail
 
-RELEASES="${DAN_RELEASES:-https://github.com/SohelDaniel/dan/releases}"
+GITHUB="https://github.com/SohelDaniel/dan/releases"
+RELEASES="${DAN_RELEASES:-$GITHUB}"
 PAGE="https://danielsohel.com/dan"
 LINE="curl -fsSL https://danielsohel.com/dan/install.sh | bash"
 APP="Dan.app"
@@ -110,6 +111,12 @@ main() {
   if [ "$arch" = x86_64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then arch=arm64; fi # an Apple chip, in a Terminal run through Rosetta
 
   # ---- which release is the newest?
+  # Whoever tries a release before it is out points DAN_RELEASES at it, and a terminal keeps that until it is
+  # closed: the next paste there would answer for those releases, and nothing would say so.
+  if [ "$RELEASES" != "$GITHUB" ]; then
+    say "Looking for releases in $RELEASES, not on GitHub (DAN_RELEASES is set)."
+    say "To look on GitHub again:  unset DAN_RELEASES"
+  fi
   if ! MANIFEST=$(fetch "$RELEASES/latest/download/latest.txt" 2>/dev/null); then
     fail "the list of releases could not be reached. Check the connection and paste the line again."
   fi

@@ -27,7 +27,8 @@ function Install-Dan {
   param([switch]$Force, [switch]$Check, [switch]$NoOpen, [switch]$Remove)
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
-  $releases = if ($env:DAN_RELEASES) { $env:DAN_RELEASES } else { 'https://github.com/SohelDaniel/dan/releases' }
+  $github = 'https://github.com/SohelDaniel/dan/releases'
+  $releases = if ($env:DAN_RELEASES) { $env:DAN_RELEASES } else { $github }
   $page = 'https://danielsohel.com/dan'
   $line = 'irm https://danielsohel.com/dan/install.ps1 | iex'
   $state = @{ Work = ''; Lock = ''; Dest = ''; Old = ''; New = ''; Changed = $false }
@@ -129,6 +130,12 @@ function Install-Dan {
     }
 
     # ---- which release is the newest?
+    # Whoever tries a release before it is out points DAN_RELEASES at it, and a PowerShell window keeps that until
+    # it is closed: the next paste there would answer for those releases, and nothing would say so.
+    if ($releases -ne $github) {
+      Say "Looking for releases in $releases, not on GitHub (DAN_RELEASES is set)."
+      Say 'To look on GitHub again:  Remove-Item Env:DAN_RELEASES'
+    }
     $state.Work = Join-Path ([IO.Path]::GetTempPath()) ('dan-install.' + [IO.Path]::GetRandomFileName())
     New-Item -ItemType Directory -Force $state.Work | Out-Null
     $work = $state.Work

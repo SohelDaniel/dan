@@ -172,6 +172,21 @@ Set-Content "$rel\latest\download\install.ps1" ((Get-Content -Raw "$root\install
 $out = Pasted 'Get-Content -Raw $env:DAN_SITE | iex'
 Check 'an installer cut short is not run' ($out -match 'not the installer' -and $out -match 'still here') $out
 
+# ---- an address of its own for the releases (whoever tries a release before it is out): said, with the way back
+function Bare { # the installer told of no address, as a friend runs it, and the network closed to it: a proxy nobody is at
+  Told
+  Remove-Item Env:DAN_RELEASES; $env:HTTPS_PROXY = 'http://127.0.0.1:9'
+  $out = & $cmd /c "$shell -NoProfile -ExecutionPolicy Bypass -File `"$root\install.ps1`" $args 2>&1" | Out-String
+  $script:code = $LASTEXITCODE
+  Remove-Item Env:HTTPS_PROXY
+  $out
+}
+Publish 2.3.0
+$out = Run -Check
+Check 'told to look somewhere other than GitHub, it says where, and how to look on GitHub again' ($out -match 'Looking for releases in file:///\S+, not on GitHub' -and $out -match 'Remove-Item Env:DAN_RELEASES' -and $out -match 'Version 2\.3\.0 is out') $out
+$out = Bare -Check
+Check 'with no such address it says nothing of where it looks' ($code -ne 0 -and $out -match 'could not be reached' -and $out -notmatch 'Looking for releases') $out
+
 # ---- taking it off
 Publish 2.3.0
 $out = Run -Remove
