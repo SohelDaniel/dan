@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+// How often Dan was downloaded, as far as anybody can tell. GitHub keeps one number for each file of each release
+// and nothing else counts anything: `tutor release status` prints what this file makes of those numbers, and
+// `tutor release snapshot` (run once a day by `tutor release daily on`) writes the day's numbers down, because
+// GitHub keeps no history of them.
+//
+// What the number is (measured 2026-12-08, research_notes/sharing-and-accounts/notes.md, section 7): a request
+// that reached GitHub's redirect to the file, whether or not the file was then fetched; one address asking again
+// soon after is counted once; it shows some minutes late. So it is an upper bound on downloads and says nothing
+// of people. The developer's own checks of a release with the real line are in it too, which is what `mine.tsv`
+// is for: what is left when those are taken away is the nearest thing there is to "by others".
+//
+// Three files in one folder (docs/downloads, which the public repository ignores), tabs between the fields:
+//   counts.tsv    day tag system app line list     a row whenever a release's numbers for a system have changed
+//   traffic.tsv   day views visitors clones cloners   the repository page's days (GitHub forgets them after 14)
+//   mine.tsv      when tag system n who note       this Mac's own fetches of the app, one row a sitting
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+// Which file of a release is which. `app` is the download itself, `line` the installer (fetched each time the
+// install line is run, whatever comes of it), `list` what the installer and "Check for updates" both read.
+export const SYSTEMS = {
+  mac: { name: 'the Mac', app: (f) => f.endsWith('.tar.gz'), line: 'install.sh', list: 'latest.txt' },
+  windows: { name: 'Windows', app: (f) => f.endsWith('.zip'), line: 'install.ps1', list: 'latest-windows.txt' },
+};
+const COUNTS = ['day', 'tag', 'system', 'app', 'line', 'list'];
+const TRAFFIC = ['day', 'views', 'visitors', 'clones', 'cloners'];
+const MINE = ['when', 'tag', 'system', 'n', 'who', 'note'];
+const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+
+// a table as rows, and a row as its line; a line that starts with # is a comment
+export const table = (text, cols) => String(text ?? '').split(/\r?\n/).filter((l) => l && !l.startsWith('#'))
+  .map((l) => Object.fromEntries(l.split('\t').map((v, i) => [cols[i], v]).filter(([k]) => k)));
+const lineOf = (row, cols) => cols.map((c) => String(row[c] ?? '').replace(/[\t\r\n]/g, ' ')).join('\t');
+const num = (v) => (/^\d+$/.test(String(v)) ? Number(v) : null); // a count, or null for one nobody wrote down
+const newestFirst = (a, b) => { const x = TAG.exec(a).slice(1).map(Number), y = TAG.exec(b).slice(1).map(Number); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; };
+
+// GitHub's list of releases as one row for each release and system that has a file there.
+export function counted(releases) {
+  const rows = [];
+  for (const r of releases ?? []) {
+    if (r.draft || !TAG.test(r.tag_name ?? '')) continue;
+    for (const [system, s] of Object.entries(SYSTEMS)) {
+      const files = (r.assets ?? []).filter((a) => s.app(a.name) || a.name === s.line || a.name === s.list);
+      const sum = (is) => files.filter((a) => is(a.name)).reduce((n, a) => n + (Number(a.download_count) || 0), 0);
+      if (files.length) rows.push({ tag: r.tag_name, system, app: sum(s.app), line: sum((f) => f === s.line), list: sum((f) => f === s.list) });
+    }
+  }
+  return rows;
+}
+
+// The newest row kept for each release and system.
+export function standing(history) {
+  const last = new Map();
+  for (const r of history) last.set(r.tag + ' ' + r.system, r);
+  return [...last.values()].filter((r) => TAG.test(r.tag) && SYSTEMS[r.system] && num(r.app) !== null)
+    .map((r) => ({ ...r, app: num(r.app), line: num(r.line), list: num(r.list) })).sort((a, b) => newestFirst(a.tag, b.tag));
+}
+
+// What a day's reading adds to the history: a row for each release and system whose numbers are not the last kept.
+export function added(history, now, day) {
+  const last = new Map(history.map((r) => [r.tag + ' ' + r.system, r]));
+  return now.filter((r) => { const was = last.get(r.tag + ' ' + r.system); return !was || ['app', 'line', 'list'].some((k) => num(was[k]) !== r[k]); })
+    .map((r) => ({ day, ...r }));
+}
+
+// On which days the app's number grew, newest first: [{ day, more: [{ system, tag, n }] }]. A release's first
+// row counts from nothing: the daily reading meets a release on its first day.
+export function lately(history, days = 3) {
+  const last = new Map(), by = new Map();
+  for (const r of history) {
+    const key = r.tag + ' ' + r.system, app = num(r.app);
+    if (app === null || !TAG.test(r.tag)) continue;
+    const n = app - (last.get(key) ?? 0);
+    last.set(key, app);
+    if (n > 0) { const d = by.get(r.day) ?? new Map(); by.set(r.day, d.set(key, (d.get(key) ?? 0) + n)); }
+  }
+  return [...by].sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, days)
+    .map(([day, more]) => ({ day, more: [...more].map(([key, n]) => ({ tag: key.split(' ')[0], system: key.split(' ')[1], n })) }));
+}
+
+// How many of a system's downloads were anybody else's: [at least, at most]. A row of mine.tsv is one sitting
+// (fetches made minutes apart from this Mac): GitHub counted it at least once and at most as often as it fetched.
+export function others(rows, mine) {
+  let least = 0, most = 0;
+  for (const r of rows) {
+    const sittings = mine.filter((m) => m.tag === r.tag && m.system === r.system && num(m.n) > 0);
+    least += Math.max(0, r.app - sittings.reduce((n, m) => n + num(m.n), 0));
+    most += Math.max(0, r.app - sittings.length);
+  }
+  return [least, most];
+}
+
+// The Dan installed on this Mac is the developer's own: its download is written down once for each version.
+export function ownRow(mine, version, when) {
+  const tag = 'v' + version;
+  if (!TAG.test(tag) || mine.some((m) => m.who === 'own' && m.system === 'mac' && m.tag === tag)) return null;
+  return { when, tag, system: 'mac', n: 1, who: 'own', note: 'the Dan in /Applications' };
+}
+
+// A check of a release with the real line, to be written down: the row, or { error } in words.
+export function mineRow({ version, system, n, note, when, history }) {
+  const tag = 'v' + String(version ?? '').replace(/^v/, '');
+  if (!TAG.test(tag)) return { error: `${version ?? 'nothing'} is not a version (1.2.3)` };
+  if (!SYSTEMS[system]) return { error: `the system is mac or windows, not ${system ?? 'nothing'}` };
+  if (!/^[1-9]\d?$/.test(String(n))) return { error: `how many times the app was fetched is a number from 1 to 99, not ${n ?? 'nothing'}` };
+  if (history.length && !history.some((r) => r.tag === tag && r.system === system)) return { error: `no release ${tag} has been counted for ${SYSTEMS[system].name}` };
+  return { when, tag, system, n: Number(n), who: 'check', note: note ?? '' };
+}
+
+// The repository page's days, with what GitHub says now laid over what was kept (it corrects its newest days).
+export function trafficWith(kept, views, clones) {
+  const by = new Map(kept.map((r) => [r.day, { ...r }]));
+  const put = (day, more) => by.set(day, { day, views: 0, visitors: 0, clones: 0, cloners: 0, ...by.get(day), ...more });
+  for (const v of views?.views ?? []) put(v.timestamp.slice(0, 10), { views: v.count, visitors: v.uniques });
+  for (const c of clones?.clones ?? []) put(c.timestamp.slice(0, 10), { clones: c.count, cloners: c.uniques });
+  return [...by.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+}
+
+const range = (a, b) => (a === b ? String(a) : `${a} to ${b}`);
+// What `tutor release status` prints. `taken`: the last reading ({ day, page: { views, visitors } }) or null;
+// `daily`: 'on' or 'off'; `today`: the day it is.
+export function report({ history, mine, taken, daily, today }) {
+  const now = standing(history);
+  if (!now.length) return ['downloads: nothing has been counted yet'];
+  const out = ['downloads, as GitHub counts them (requests, some minutes behind; they say nothing of who):'];
+  for (const [system, s] of Object.entries(SYSTEMS)) {
+    const rows = now.filter((r) => r.system === system);
+    if (!rows.length) continue;
+    const all = rows.reduce((n, r) => n + r.app, 0), [least, most] = others(rows, mine);
+    out.push(`  ${(s.name + ':').padEnd(9)}${String(all).padStart(4)} in all, ${range(least, most)} by others (this Mac's own checks and updates: ${range(all - most, all - least)})`);
+  }
+  const tags = [...new Set(now.map((r) => r.tag))], shown = tags.slice(0, 3);
+  const said = (r) => `${SYSTEMS[r.system].name} ${r.app}${r.line === null ? '' : `, the line ${r.line}`}`;
+  for (const tag of shown) out.push(`  ${tag.padEnd(8)} ${now.filter((r) => r.tag === tag).map(said).join('; ')}`);
+  const older = now.filter((r) => !shown.includes(r.tag));
+  if (older.length) out.push(`  earlier  ${Object.entries(SYSTEMS).map(([system, s]) => [s.name, older.filter((r) => r.system === system)]).filter(([, rows]) => rows.length)
+    .map(([name, rows]) => `${name} ${rows.reduce((n, r) => n + r.app, 0)} over ${rows.length} release${rows.length === 1 ? '' : 's'}`).join('; ')}`);
+  const grew = (more) => Object.entries(SYSTEMS).map(([system, s]) => [s.name, more.filter((m) => m.system === system)]).filter(([, of]) => of.length)
+    .map(([name, of]) => `${name} +${of.reduce((n, m) => n + m.n, 0)} (${of.length === 1 ? of[0].tag : of.map((m) => `${m.tag} +${m.n}`).join(', ')})`).join('; ');
+  for (const [i, d] of lately(history).entries()) out.push(`  ${i ? '        ' : 'lately  '} ${d.day}: ${grew(d.more)}`);
+  if (taken?.page) out.push(`  the repository's page: ${taken.page.views} views by ${taken.page.visitors} visitors in the 14 days before ${taken.day}`);
+  const stale = taken && today && (Date.parse(today) - Date.parse(taken.day)) / 86400000 > 2;
+  out.push(`  the daily count is ${daily === 'on' ? 'on' : 'off (tutor release daily on)'}${taken ? `, last taken ${taken.day}` : ', never taken'}${daily === 'on' && stale ? ": it has not run for days (tutor release snapshot says why)" : ''}`);
+  return out;
+}
+
+// ---- the files and GitHub
+
+const here = (dir, name) => path.join(dir, name);
+const read = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+const HEADS = { 'counts.tsv': COUNTS, 'traffic.tsv': TRAFFIC, 'mine.tsv': MINE };
+function append(dir, name, rows) {
+  if (!rows.length) return;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = here(dir, name), head = fs.existsSync(file) ? '' : '# ' + HEADS[name].join('\t') + '\n';
+  fs.appendFileSync(file, head + rows.map((r) => lineOf(r, HEADS[name])).join('\n') + '\n');
+}
+export const kept = (dir) => ({ history: table(read(here(dir, 'counts.tsv')), COUNTS), traffic: table(read(here(dir, 'traffic.tsv')), TRAFFIC), mine: table(read(here(dir, 'mine.tsv')), MINE) });
+const viaGh = (what) => JSON.parse(execFileSync('gh', ['api', what], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }));
+
+// One reading, written down: the counts that changed, the page's days, this Mac's own Dan if it is a new one.
+// `api(path)` answers GitHub's API (a test stands in for it). The traffic is the owner's to read: without it
+// the counts are still taken.
+export function snapshot({ dir, repo, day, when, installed, stamp, api = viaGh }) {
+  const releases = api(`repos/${repo}/releases?per_page=100`);
+  let views = null, clones = null;
+  try { views = api(`repos/${repo}/traffic/views`); clones = api(`repos/${repo}/traffic/clones`); } catch { /* not this account's to see */ }
+  const was = kept(dir), rows = added(was.history, counted(releases), day);
+  append(dir, 'counts.tsv', rows);
+  if (views) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(here(dir, 'traffic.tsv'), '# ' + TRAFFIC.join('\t') + '\n' + trafficWith(was.traffic, views, clones).map((r) => lineOf(r, TRAFFIC)).join('\n') + '\n');
+  }
+  const own = installed ? ownRow(was.mine, installed, when) : null;
+  if (own && rows.concat(was.history).some((r) => r.tag === own.tag && r.system === 'mac')) append(dir, 'mine.tsv', [own]);
+  const taken = { day, added: rows.length, page: views ? { views: views.count, visitors: views.uniques } : null };
+  if (stamp) { fs.mkdirSync(path.dirname(stamp), { recursive: true }); fs.writeFileSync(stamp, JSON.stringify(taken) + '\n'); }
+  return taken;
+}
+
+// ---- the command:  downloads.mjs status|snapshot|mine … --repo OWNER/NAME --dir DIR [--stamp FILE] [--installed VERSION] [--daily on|off]
+function main(argv) {
+  const opt = {}, words = [];
+  for (let i = 0; i < argv.length; i++) { if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? ''; else words.push(argv[i]); }
+  const [what, ...rest] = words, at = new Date(), two = (n) => String(n).padStart(2, '0');
+  const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`, when = `${day} ${two(at.getHours())}:${two(at.getMinutes())}`;
+  const take = () => snapshot({ dir: opt.dir, repo: opt.repo, day, when, installed: opt.installed, stamp: opt.stamp });
+  if (what === 'snapshot') {
+    try { const t = take(); console.log(`${when}  ${t.added ? `${t.added} count${t.added === 1 ? '' : 's'} changed` : 'nothing new'}`); } catch (e) {
+      console.log(`${when}  GitHub did not say (is gh signed in?): ${String(e.stderr || e.message).trim().split('\n')[0]}`);
+      return 1;
+    }
+  } else if (what === 'status') {
+    let failed = false;
+    try { take(); } catch { failed = true; }
+    let taken = null;
+    try { taken = JSON.parse(read(opt.stamp)); } catch { /* never taken */ }
+    for (const l of report({ ...kept(opt.dir), taken, daily: opt.daily, today: day })) console.log(l);
+    if (failed) console.log('  (GitHub did not say just now, so this is the last reading kept: is gh signed in?)');
+  } else if (what === 'mine') {
+    const row = mineRow({ version: rest[0], system: rest[1], n: rest[2], note: rest.slice(3).join(' '), when, history: kept(opt.dir).history });
+    if (row.error) { console.error(`release: ${row.error}\n  tutor release mine VERSION mac|windows HOW-MANY ["what it was"]`); return 1; }
+    append(opt.dir, 'mine.tsv', [row]);
+    console.log(`written down: ${row.n} fetch${row.n === 1 ? '' : 'es'} of ${row.tag} for ${SYSTEMS[row.system].name} were this Mac's own`);
+  } else { console.error('downloads.mjs status|snapshot|mine'); return 1; }
+  return 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));

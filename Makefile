@@ -131,6 +131,7 @@ test: $(UNIT)
 	node tests/opening.mjs
 	node tests/hear.mjs
 	node tests/update.mjs
+	node tests/downloads.mjs
 	$(INSTALL_TEST)
 	node tests/claude-session.mjs
 	node tests/usage.mjs

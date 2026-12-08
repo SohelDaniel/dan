@@ -1,0 +1,132 @@
+// How often Dan was downloaded (tools/release/downloads.mjs): GitHub's list of releases read as counts, what a
+// day's reading adds to the history, what is left when this Mac's own checks are taken away, the report, and
+// the files, over a stand-in for GitHub in a scratch folder. And that `tutor release` has the commands.
+//   node tests/downloads.mjs        (make test runs it; nothing is asked of the network)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { counted, standing, added, lately, others, ownRow, mineRow, trafficWith, report, snapshot, kept, table, SYSTEMS } from '../tools/release/downloads.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let failed = 0;
+const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// ---- GitHub's releases as counts
+const file = (name, n) => ({ name, download_count: n });
+const release = (tag, mac, windows, more = {}) => ({ tag_name: tag, ...more, assets: [
+  ...(mac ? [file(`Dan-${tag.slice(1)}-macos-arm64.tar.gz`, mac[0]), file('install.sh', mac[1]), file('latest.txt', mac[2])] : []),
+  ...(windows ? [file(`Dan-${tag.slice(1)}-windows-x64.zip`, windows[0]), file('install.ps1', windows[1]), file('latest-windows.txt', windows[2])] : []) ] });
+const github = [release('v1.1.0', [3, 2, 4], [2, 3, 2]), release('v1.0.2', [6, 6, 6], null), release('v9.9.9', [50, 50, 50], null, { draft: true }),
+  { tag_name: 'nightly', assets: [file('Dan-nightly.tar.gz', 7)] }];
+const now = counted(github);
+check('each release has a row for each system that has a file there', same(now, [
+  { tag: 'v1.1.0', system: 'mac', app: 3, line: 2, list: 4 }, { tag: 'v1.1.0', system: 'windows', app: 2, line: 3, list: 2 },
+  { tag: 'v1.0.2', system: 'mac', app: 6, line: 6, list: 6 }]), now);
+check('a draft and a tag that is no version are not counted', !now.some((r) => r.tag === 'v9.9.9' || r.tag === 'nightly'), now);
+const carried = counted([{ tag_name: 'v1.2.0', assets: [file('Dan-1.2.0-macos-arm64.tar.gz', 1), file('install.sh', 1), file('latest.txt', 1), file('install.ps1', 4), file('latest-windows.txt', 5)] }]);
+check("a release for the Mac alone still counts Windows' installer and list, which it carries", same(carried[1], { tag: 'v1.2.0', system: 'windows', app: 0, line: 4, list: 5 }), carried);
+check('nothing from GitHub reads as nothing', same(counted(undefined), []) && same(counted([{ tag_name: 'v1.0.0' }]), []));
+
+// ---- a day's reading against the history
+const day1 = added([], now, '2026-12-07');
+check('a first reading writes every row down, with its day', day1.length === 3 && day1.every((r) => r.day === '2026-12-07'), day1);
+check('the same numbers again add nothing', same(added(day1, now, '2026-12-08'), []));
+const grown = now.map((r) => (r.tag === 'v1.1.0' && r.system === 'mac' ? { ...r, app: 5, line: 3 } : r));
+const day2 = added(day1, grown, '2026-12-08');
+check('only what changed is written down', day2.length === 1 && day2[0].app === 5 && day2[0].system === 'mac' && day2[0].tag === 'v1.1.0', day2);
+const asKept = table(day1.concat(day2).map((r) => [r.day, r.tag, r.system, r.app, r.line, r.list].join('\t')).join('\n'), ['day', 'tag', 'system', 'app', 'line', 'list']);
+check('read back from its file (all text), the history still knows what changed', same(added(asKept, grown, '2026-12-09'), []) && added(asKept, now, '2026-12-09').length === 1);
+const half = [{ day: '2026-12-06', tag: 'v1.0.2', system: 'mac', app: '6', line: '6', list: '-' }];
+check('a number nobody wrote down is not taken for a count', added(half, now, '2026-12-08').some((r) => r.tag === 'v1.0.2') && standing(half)[0].list === null, standing(half));
+const stand = standing(asKept);
+check('what stands is the newest row of each, newest release first', stand.length === 3 && stand[0].tag === 'v1.1.0' && stand.find((r) => r.system === 'mac' && r.tag === 'v1.1.0').app === 5 && stand[2].tag === 'v1.0.2', stand);
+check('1.10.0 is newer than 1.9.0', standing([{ day: 'd', tag: 'v1.9.0', system: 'mac', app: '1', line: '1', list: '1' }, { day: 'd', tag: 'v1.10.0', system: 'mac', app: '1', line: '1', list: '1' }])[0].tag === 'v1.10.0');
+
+// ---- when it grew
+const days = lately(asKept);
+check('the days the app was fetched, newest first, a release counted from nothing on its first day',
+  same(days[0], { day: '2026-12-08', more: [{ tag: 'v1.1.0', system: 'mac', n: 2 }] }) && days[1].day === '2026-12-07' && days[1].more.length === 3 && days[1].more.find((m) => m.tag === 'v1.0.2').n === 6, days);
+check('a day on which only the installer was fetched is no day of downloads', lately(asKept.concat([{ day: '2026-12-09', tag: 'v1.1.0', system: 'mac', app: '5', line: '9', list: '9' }]))[0].day === '2026-12-08');
+check('only the newest few days are told', lately(asKept, 1).length === 1);
+
+// ---- by others: what is left without this Mac's own
+const sit = (tag, system, n, who = 'check') => ({ when: '2026-12-07 20:00', tag, system, n: String(n), who, note: '' });
+const mac = stand.filter((r) => r.system === 'mac'); // v1.1.0: 5, v1.0.2: 6
+check('with nothing of this Mac written down, every download is somebody else\'s', same(others(mac, []), [11, 11]));
+check('one fetch of this Mac is one download less', same(others(mac, [sit('v1.1.0', 'mac', 1)]), [10, 10]));
+check('a sitting of three fetches was counted once at least and three times at most', same(others(mac, [sit('v1.1.0', 'mac', 3)]), [8, 10]));
+check('two sittings are two at least', same(others(mac, [sit('v1.1.0', 'mac', 3), sit('v1.1.0', 'mac', 1, 'own')]), [7, 9]));
+check('more written down than GitHub counted is nobody else, never less than nobody', same(others(mac, [sit('v1.1.0', 'mac', 9), sit('v1.0.2', 'mac', 1)]), [5, 9]));
+check("another system's sittings, or another release's, take nothing away", same(others(mac, [sit('v1.1.0', 'windows', 2), sit('v0.9.0', 'mac', 2)]), [11, 11]));
+
+// ---- this Mac's own Dan, and a check written down
+check('a Dan installed here is written down once for its version', ownRow([], '1.1.0', 'now')?.who === 'own' && ownRow([sit('v1.1.0', 'mac', 1, 'own')], '1.1.0', 'now') === null && ownRow([sit('v1.1.0', 'mac', 2)], '1.1.0', 'now') !== null);
+check('what is no version is no Dan (a build from the repository says "dev")', ownRow([], 'dev', 'now') === null && ownRow([], '', 'now') === null);
+const m = mineRow({ version: '1.1.0', system: 'windows', n: '2', note: 'the real line, twice', when: '2026-12-08 02:10', history: asKept });
+check('a check is written down as a sitting', m.tag === 'v1.1.0' && m.n === 2 && m.who === 'check' && m.when === '2026-12-08 02:10' && mineRow({ version: 'v1.1.0', system: 'mac', n: 1, history: asKept }).tag === 'v1.1.0', m);
+check('and refused in words: no version, no such system, no number, a release nobody counted',
+  /not a version/.test(mineRow({ version: '1.1', system: 'mac', n: 1, history: [] }).error) && /mac or windows/.test(mineRow({ version: '1.1.0', system: 'linux', n: 1, history: [] }).error)
+  && /1 to 99/.test(mineRow({ version: '1.1.0', system: 'mac', n: '0', history: [] }).error) && /1 to 99/.test(mineRow({ version: '1.1.0', system: 'mac', n: 'two', history: [] }).error)
+  && /no release v1.0.2 .* Windows/.test(mineRow({ version: '1.0.2', system: 'windows', n: 1, history: asKept }).error));
+
+// ---- the repository page's days
+const views = { count: 14, uniques: 9, views: [{ timestamp: '2026-12-05T00:00:00Z', count: 1, uniques: 1 }, { timestamp: '2026-12-06T00:00:00Z', count: 11, uniques: 6 }] };
+const clones = { count: 5, uniques: 2, clones: [{ timestamp: '2026-12-06T00:00:00Z', count: 5, uniques: 2 }] };
+const t = trafficWith([{ day: '2026-11-20', views: '3', visitors: '2', clones: '0', cloners: '0' }, { day: '2026-12-06', views: '4', visitors: '3', clones: '0', cloners: '0' }], views, clones);
+check('a day GitHub has forgotten is kept, and a day it corrects takes the new numbers', t.length === 3 && t[0].day === '2026-11-20' && t[0].views === '3' && same(t[2], { day: '2026-12-06', views: 11, visitors: 6, clones: 5, cloners: 2 }), t);
+
+// ---- the report
+const text = report({ history: asKept, mine: [sit('v1.1.0', 'mac', 3), sit('v1.1.0', 'windows', 1)], taken: { day: '2026-12-08', page: { views: 14, visitors: 9 } }, daily: 'on', today: '2026-12-08' }).join('\n');
+check('each system: all, by others, this Mac\'s own', /the Mac: +11 in all, 8 to 10 by others \(this Mac's own checks and updates: 1 to 3\)/.test(text) && /Windows: +2 in all, 1 by others \(this Mac's own checks and updates: 1\)/.test(text), text);
+check('each release with its systems, the line beside the app', /v1\.1\.0 +the Mac 5, the line 3; Windows 2, the line 3/.test(text) && /v1\.0\.2 +the Mac 6, the line 6/.test(text), text);
+check('when it grew, the page, and the daily count', /lately +2026-12-08: the Mac \+2 \(v1\.1\.0\)/.test(text) && /14 views by 9 visitors/.test(text) && /daily count is on, last taken 2026-12-08$/.test(text), text);
+check('a day on which several releases grew gives each system its sum and the releases beside it', /2026-12-07: the Mac \+9 \(v1\.1\.0 \+3, v1\.0\.2 \+6\); Windows \+2 \(v1\.1\.0\)/.test(text), text);
+const many = ['v1.0.0', 'v1.0.1', 'v1.0.2', 'v1.0.3', 'v1.1.0'].map((tag, i) => ({ day: '2026-12-07', tag, system: 'mac', app: String(i + 1), line: '1', list: '1' }));
+const long = report({ history: many, mine: [], taken: null, daily: 'off', today: '2026-12-08' }).join('\n');
+check('older releases are folded into one line', /v1\.1\.0/.test(long) && /v1\.0\.2/.test(long) && !/^  v1\.0\.1 /m.test(long) && /earlier +the Mac 3 over 2 releases/.test(long), long);
+check('off and never taken are said, with the way to turn it on', /daily count is off \(tutor release daily on\), never taken/.test(long), long);
+check('a daily count that is on and has not run for days says so', /has not run for days/.test(report({ history: many, mine: [], taken: { day: '2026-12-01', page: null }, daily: 'on', today: '2026-12-08' }).join('\n'))
+  && !/has not run/.test(report({ history: many, mine: [], taken: { day: '2026-12-07', page: null }, daily: 'on', today: '2026-12-08' }).join('\n')));
+check('nothing counted yet is said so', same(report({ history: [], mine: [], taken: null, daily: 'off', today: '2026-12-08' }), ['downloads: nothing has been counted yet']));
+
+// ---- the files, over a stand-in for GitHub
+const box = fs.mkdtempSync(path.join(os.tmpdir(), 'dan-downloads-test.'));
+const dir = path.join(box, 'downloads'), stamp = path.join(box, 'cache', 'taken.json');
+let answers = { releases: github, views, clones }, asked = [];
+const api = (what) => { asked.push(what); if (/releases/.test(what)) return answers.releases; if (!answers.views) throw new Error('403'); return /views/.test(what) ? answers.views : answers.clones; };
+const first = snapshot({ dir, repo: 'someone/dan', day: '2026-12-07', when: '2026-12-07 11:00', installed: '1.1.0', stamp, api });
+check('a reading asks GitHub for the releases and the page, of the repository named', asked.length === 3 && asked.every((a) => a.startsWith('repos/someone/dan/')), asked);
+check('and writes the counts, the page\'s days, this Mac\'s own Dan and when it was taken', first.added === 3 && kept(dir).history.length === 3 && kept(dir).traffic.length === 2
+  && same(kept(dir).mine.map((r) => [r.tag, r.system, r.n, r.who]), [['v1.1.0', 'mac', '1', 'own']]) && JSON.parse(fs.readFileSync(stamp, 'utf8')).page.visitors === 9, kept(dir));
+check('each file starts with a line that names its fields', ['counts.tsv', 'traffic.tsv', 'mine.tsv'].every((f) => fs.readFileSync(path.join(dir, f), 'utf8').startsWith('# ')));
+const again = snapshot({ dir, repo: 'someone/dan', day: '2026-12-08', when: '2026-12-08 11:00', installed: '1.1.0', stamp, api });
+check('read again with nothing new, nothing is added and the day it was taken moves on', again.added === 0 && kept(dir).history.length === 3 && kept(dir).mine.length === 1 && JSON.parse(fs.readFileSync(stamp, 'utf8')).day === '2026-12-08');
+answers = { releases: [release('v1.1.0', [4, 2, 4], [2, 3, 2])], views: null };
+const blind = snapshot({ dir, repo: 'someone/dan', day: '2026-12-09', when: '2026-12-09 11:00', installed: '2.0.0', stamp, api });
+check('an account that may not see the page\'s traffic still has its counts taken, and the days kept stay', blind.added === 1 && blind.page === null && kept(dir).traffic.length === 2 && kept(dir).history.at(-1).app === '4', kept(dir));
+check('a Dan of a version no release was counted for is not written down', kept(dir).mine.length === 1);
+let threw = false;
+try { snapshot({ dir, repo: 'someone/dan', day: '2026-12-10', when: 'w', stamp, api: () => { throw new Error('gh: not signed in'); } }); } catch { threw = true; }
+check('when GitHub does not answer, nothing is written and the day it was last taken stands', threw && kept(dir).history.length === 4 && JSON.parse(fs.readFileSync(stamp, 'utf8')).day === '2026-12-09');
+
+// ---- as a command, where GitHub is not asked: a check written down, and one refused
+const cli = (...args) => { try { return { code: 0, out: execFileSync(process.execPath, [path.join(root, 'tools/release/downloads.mjs'), ...args, '--dir', dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; } catch (e) { return { code: e.status, out: String(e.stderr) }; } };
+const wrote = cli('mine', '1.1.0', 'windows', '2', 'the real line in a scratch profile');
+check('`mine` writes a sitting down and says so', wrote.code === 0 && /2 fetches of v1\.1\.0 for Windows/.test(wrote.out) && same(kept(dir).mine.at(-1).note, 'the real line in a scratch profile') && kept(dir).mine.at(-1).who === 'check', wrote);
+const refused = cli('mine', '1.1.0', 'linux', '2');
+check('and refuses what it cannot count, with how it is written', refused.code === 1 && /mac or windows/.test(refused.out) && /tutor release mine VERSION/.test(refused.out) && kept(dir).mine.length === 2, refused);
+fs.rmSync(box, { recursive: true, force: true });
+
+// ---- `tutor release` has it
+const tool = fs.readFileSync(path.join(root, 'tools/release.sh'), 'utf8');
+check('the release tool has the commands: status prints it, snapshot, mine, daily', ['snapshot) counted snapshot', 'mine) shift; counted mine', 'daily) shift; daily'].every((c) => tool.includes(`  ${c}`))
+  && tool.includes('tools/release/downloads.mjs') && /\n  counted status\n\}/.test(tool));
+check('what is kept lies in a folder the public repository ignores', /^\/docs\/downloads\/$/m.test(fs.readFileSync(path.join(root, '.gitignore'), 'utf8')) && tool.includes('docs/downloads'));
+check('the daily job is written for the Mac it is turned on at: no home folder is named in the tool', !/\/Users\/[a-z]/i.test(tool) && !/\/Users\/[a-z]/i.test(fs.readFileSync(path.join(root, 'tools/release/downloads.mjs'), 'utf8')));
+check('both systems are named', Object.keys(SYSTEMS).join() === 'mac,windows');
+
+console.log(failed ? `\n${failed} FAILED` : '\ndownloads: all ok');
+process.exit(failed ? 1 : 0);

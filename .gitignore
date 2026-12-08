@@ -52,6 +52,8 @@ chat/mcp/mcp.json
 /docs/plan-one-app.md
 /docs/plan-app-courses.md
 /.notes.git/
+# what `tutor release snapshot` writes down each day: the download counts as they were, and the developer's own checks
+/docs/downloads/
 # Windows build output
 *.exe
 app/dan.res

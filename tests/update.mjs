@@ -50,7 +50,7 @@ check_("Windows' list is read whole too", windowsList.version === '1.2.0' && win
 const ps1 = fs.readFileSync(path.join(root, 'install.ps1'), 'utf8'), sh = fs.readFileSync(path.join(root, 'install.sh'), 'utf8');
 check_('the installers read the lists the app asks, and say the lines the app shows',
   ps1.includes('/latest/download/latest-windows.txt') && ps1.includes(COMMANDS.windows) && sh.includes('/latest/download/latest.txt') && sh.includes(COMMANDS.mac)
-  && FEEDS.windows.startsWith(/\$releases = .*'(https:[^']+)'/.exec(ps1)?.[1] ?? 'none'));
+  && FEEDS.windows.startsWith(/\$github = '(https:[^']+)'/.exec(ps1)?.[1] ?? 'none') && FEEDS.mac.startsWith(/^GITHUB="(https:[^"]+)"/m.exec(sh)?.[1] ?? 'none'));
 const r2 = await check({ version: '1.2.0', installed: true, fetch: net(text) });
 check_('the newest install is told so', r2.state === 'current' && r2.latest === '1.2.0', r2);
 const r3 = await check({ version: '1.3.0', installed: true, fetch: net(text) });

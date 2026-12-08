@@ -2,6 +2,9 @@
 # Dan as an app anyone can install with one line: this builds the package, tries it, and publishes it.
 #
 #   tools/release.sh status                    what is published, what has been committed since, how often each release was fetched
+#   tools/release.sh snapshot                  write today's download counts down (GitHub keeps no history of them)
+#   tools/release.sh daily on|off              have that done once a day by itself, on this Mac
+#   tools/release.sh mine VERSION mac|windows N ["what"]   N fetches of that release's app were this Mac's own check
 #   tools/release.sh deps                      fetch what the package brings along (Node, Python, raylib): 57 MB, once
 #   tools/release.sh build VERSION ["notes"]   the package in build/release/out: the app as a .tar.gz, latest.txt, install.sh
 #   tools/release.sh build --local             the same from what this Mac has (Homebrew's raylib, its node and python):
@@ -342,17 +345,55 @@ publish() {
 # the installs and updates of a version; the installer's own is how often the line was run. Both hold this Mac's
 # tries of the real line and anybody's download from the release's page too. Nothing in Dan reports anything: this
 # is all there is to count. What was seen is remembered, so the next look can say what is new.
-downloads() {
-  local seen=$REPO/.tutor_cache/release-downloads.tsv rows tag app line was n day
-  rows=$(gh api "repos/$GITHUB/releases?per_page=100" --jq '.[] | [.tag_name, ([.assets[] | select(.name | endswith(".tar.gz")) | .download_count] | add // 0), ([.assets[] | select(.name == "install.sh") | .download_count] | add // 0), ([.assets[] | select(.name | endswith(".zip")) | .download_count] | add // "-"), ([.assets[] | select(.name == "install.ps1") | .download_count] | add // "-")] | @tsv' 2>/dev/null || true)
-  if [[ -z "$rows" ]]; then print "downloads: GitHub did not say (is gh signed in?)"; return; fi
-  print "downloads, as GitHub counts them:"
-  print -r -- "$rows" | while IFS=$'\t' read -r tag app line winapp winline; do
-    was=$(awk -F'\t' -v t=$tag '$2 == t { n = $3; d = $1 } END { if (d != "") print n " " d }' $seen 2>/dev/null || true)
-    n=${was%% *}; day=${was##* }
-    print "  $tag: the app fetched $app times$([[ -n "$was" && $app != $n ]] && print -n " ($(( app - n )) more than on $day)"), the line run $line times$([[ $winline != - ]] && print -n "; for Windows $([[ $winapp != - ]] && print -n "the app $winapp times, ")the line $winline times")"
-    [[ -n "$was" && $app == $n ]] || { mkdir -p ${seen:h}; print -r -- "$(date +%Y-%m-%d)"$'\t'"$tag"$'\t'"$app"$'\t'"$line" >> $seen }
-  done
+# How often Dan was downloaded, and when (tools/release/downloads.mjs). GitHub keeps one growing number for each
+# file of a release and no history, so each reading is written down in docs/downloads (the developer's own, which
+# the public repository ignores), and this Mac's own checks of a release are taken away from what is shown.
+KEPT=${DAN_DOWNLOADS:-$REPO/docs/downloads}
+AGENT=com.danielsohel.dan.downloads
+daily_is() { if launchctl print gui/$UID/$AGENT >/dev/null 2>&1; then print on; else print off; fi }
+counted() {
+  local what=$1; shift
+  node $REPO/tools/release/downloads.mjs $what "$@" --repo $GITHUB --dir $KEPT --stamp $REPO/.tutor_cache/downloads-taken.json \
+    --installed "$(cat /Applications/Dan.app/Contents/Resources/home/VERSION 2>/dev/null || true)" --daily $(daily_is)
+}
+# The reading taken once a day without anybody asking: a job of this user's that macOS starts each day at 11:00
+# (or when the Mac next wakes) and at login. It is written here for this Mac: where the repository lies, and
+# where gh and node are.
+xml() { local t=$1; t=${t//&/&amp;}; t=${t//</&lt;}; print -rn -- ${t//>/&gt;} } # text as a property list holds it
+daily() {
+  local file=~/Library/LaunchAgents/$AGENT.plist log=$REPO/.tutor_cache/downloads.log
+  case "${1:-}" in
+    on)
+      (( $+commands[gh] && $+commands[node] )) || die "the daily count needs gh and node on the PATH"
+      mkdir -p ${file:h} ${log:h}
+      local -aU dirs=(${commands[gh]:h} ${commands[node]:h} /usr/bin /bin /usr/sbin /sbin)
+      cat > $file <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$AGENT</string>
+  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$(xml $REPO/tools/release.sh)</string><string>snapshot</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(xml ${(j.:.)dirs})</string></dict>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>0</integer></dict>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>$(xml $log)</string>
+  <key>StandardErrorPath</key><string>$(xml $log)</string>
+</dict></plist>
+EOF
+      launchctl bootout gui/$UID/$AGENT 2>/dev/null || true
+      local try; for try in 1 2 3 4 5; do launchctl bootstrap gui/$UID $file 2>/dev/null && break; sleep 1; done # an old one takes a moment to go
+      [[ $(daily_is) == on ]] || die "macOS did not take the job ($file)"
+      print "the daily count is on: read each day at 11:00 or when this Mac next wakes, and once now. To end it: tutor release daily off"
+      ;;
+    off)
+      launchctl bootout gui/$UID/$AGENT 2>/dev/null || true
+      rm -f $file
+      print "the daily count is off (what was counted stays in ${KEPT#$REPO/})"
+      ;;
+    "") print "the daily count is $(daily_is)"; if [[ -f $log ]]; then tail -n 3 $log; fi ;;
+    *) die "daily on, daily off, or daily by itself to ask" ;;
+  esac
 }
 
 status() {
@@ -364,14 +405,17 @@ status() {
     if (( n == 0 )); then print "nothing has been committed since: friends have what is here"
     else print "$n commits since, not in friends' hands yet:"; (cd $REPO && git log --oneline "$last..HEAD" | head -20); fi
   else print "its tag is not in this checkout: git fetch --tags"; fi
-  downloads
+  counted status
 }
 
 case "${1:-}" in
   status) status ;;
+  snapshot) counted snapshot ;;
+  mine) shift; counted mine "$@" ;;
+  daily) shift; daily "$@" ;;
   deps) deps ;;
   build) shift; build "$@" ;;
   try) try ;;
   publish) shift; publish "$@" ;;
-  *) sed -n '2,13p' $0 | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,16p' $0 | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
