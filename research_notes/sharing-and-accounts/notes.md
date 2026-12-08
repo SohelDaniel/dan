@@ -98,3 +98,85 @@ also the natural place for anything paid later.
    server you run for as long as Dan has users.
 
 Each step is useful if the next never happens.
+
+## 7. Counting downloads, a second look (2026-12-08)
+
+Asked again, by itself: "do I have a way of tracking how many people downloaded it, either on Windows or Mac?"
+Research, an audit of the count there is, and a plan. Nothing was built. Figures are GitHub's as read that
+night; what GitHub's counter does was measured here where it says so, and is otherwise a search summary.
+
+### What there is
+
+One instrument: GitHub's `download_count`, a number on each file of each release, which `tutor release status`
+prints. Nothing else counts anything. The website is served by GitHub Pages, which gives its owner no log, and
+its pages carry no analytics (looked for in the site's source). The app reports nothing. GitHub also shows the
+repository page's visits for the last 14 days (views, unique visitors, where they came from, clones).
+
+Each release file answers a different question:
+
+| file | a fetch of it means |
+|---|---|
+| the archive (`Dan-V-macos-arm64.tar.gz`, `Dan-V-windows-x64.zip`) | Dan was downloaded: a first install or an update |
+| the installer (`install.sh`, `install.ps1`) | the line was run, whatever came of it: install, update, "already the newest", a check |
+| the list (`latest.txt`, `latest-windows.txt`) | the same, and also each press of "Check for updates" in the app |
+
+Read that night, over all releases: the Mac's archive 23 times over six releases, Windows' 6 times over two.
+
+### What the audit found
+
+1. **It counts fetches, not people, and has no memory.** One number per file, ever growing: no unique
+   downloaders, no dates. A trend exists only if somebody writes the number down over time (search summary;
+   several third-party tools exist only to do that).
+2. **The developer's own checks are a large part of it.** Each release is tried with the real line from the
+   real website, two to six fetches each. Of the Mac's 23 archive fetches about 10 were those checks and 3 the
+   author's own Dan being updated: about 10 fetches by anybody else, spread over six versions. Of Windows' 6,
+   4 were checks. A person who updates is counted once a version, so those 10 are somewhere between five people
+   and ten; the count cannot say.
+3. **The counter runs behind, and cannot be read minutes after the event.** A status read right after three
+   runs of the Windows line showed the installer at 0; a day later it showed 3. Three whole fetches of one old
+   release's list made for this audit had not moved its number some minutes later (the result is in the
+   handoff's entry of this date). So a number read on a release's first evening is too low.
+4. **The numbers do not always add up.** For one release the fetches known to have happened (three checks and
+   one update) are four and the counter says three. On one release's first day the archive had been fetched
+   three times by others and the installer once: something took the archive without running the line (the
+   release's page, or a program that collects new releases). Neither was run down to its cause.
+5. **What `status` remembers of earlier looks is in a cache folder** (`.tutor_cache/release-downloads.tsv`), on
+   one Mac, written only when somebody runs it. Clearing the cache loses the only history there is.
+6. **The repository's own traffic is not a count of users.** 14 views by 9 visitors in 14 days, and 359 clones
+   by 86 "unique cloners", which for a repository this small are programs: public repositories are cloned
+   wholesale by crawlers (GitHub's community forum: six or seven unique cloners on nearly every public
+   repository is common). GitHub keeps this for 14 days only.
+
+So the answer to "how many people" is: the count there is gives an upper bound on downloads by others, per
+system and version, a day late, and nothing about people, first installs against updates, or whether Dan was
+opened.
+
+### What would answer more, lightest first
+
+| step | answers | costs | touches |
+|---|---|---|---|
+| 1. Make the count there is honest: a snapshot a day into a file that is kept (with the 14-day traffic), totals per system, the developer's checks left out or subtracted | how many fetches by others, and when | a small change to the release tool and a daily job on one Mac | nothing a friend sees |
+| 2. First installs told from updates, counted by GitHub: two small marker files on each release for each system, and the installer fetches the one that applies | how many new installs, how many updates, per system | two files a release, a few lines in each installer, a sentence on the page | the installer asks GitHub for one more small file; nobody new sees anything, and no server is run |
+| 3. Installs that are alive: the app says once a version that it was opened, to a counter that keeps only numbers | how many Dans are in use | an endpoint that must stay up, a switch, the page's promise rewritten | "Nothing is sent to me": only as a choice made at the first start |
+| 4. Who | names | asking (the poll has an optional email); accounts only as the price of a feature (section 4) | everything |
+
+Step 2 is the find of this look. An installer that counts usually reports to a server of the developer's
+(search summary: one project's installer posts system, architecture and version to its own address, with a
+variable that switches it off). Dan's installer already fetches three files of the release from GitHub, and
+GitHub already counts each file: a fourth, tiny one named for what happened (`first-install` or `update`, per
+system) turns that counter into the answer, with no endpoint, no address of the author's in the path, and no
+new party seeing anything. A run that is a test (it names its own folder for the app) fetches no marker, so
+the developer's checks stay out of it. Its limits are the counter's own: a day late, and a program that takes
+every file of a release bumps both markers (seen as both rising together with no archive fetched).
+
+**View.** For now the question has an answer, `tutor release status`, and it is small enough to read by hand:
+a handful of people on the Mac, one or two on Windows. Build step 1 when the number is wanted as a history,
+step 2 when it starts to matter how many are new; step 3 only when strangers install Dan, and then as a
+choice. With users known by name, asking is still more exact than any counter.
+
+Sources (search summaries, not opened): GitHub's REST reference for release assets
+(docs.github.com/en/rest/releases/assets); "Beyond GitHub stars: tracking real adoption"
+(dev.to/davidb31); the `counted` package's description (npmjs.com/package/counted); GitHub community thread
+"7 unique cloners for my repo?" (github.community/t/7-unique-cloners-for-my-repo/123766); the Agent Vault
+installer's beacon (a pull request, Infisical/agent-vault #95); curl's maintainer on what a project cannot
+measure (daniel.haxx.se/blog/2025/06/05).
