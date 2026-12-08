@@ -146,8 +146,11 @@ void Engine::camApply(Rectangle area) {
       double x, y;
       if (!target.empty() && camPoint(target, ln.props, x, y)) { T.cx = x; T.cy = y; }
       const Value *vx = findProp(ln.props, "x"), *vy = findProp(ln.props, "y");
-      if (target.empty() && vx) T.cx = num(*vx);
-      if (target.empty() && vy) T.cy = num(*vy);
+      for (auto [v, c] : {std::pair{vx, &T.cx}, {vy, &T.cy}}) { // a place that is no number is no place to look at
+        if (!target.empty() || !v) continue;
+        if (double at = num(*v); std::isfinite(at)) *c = at;
+        else warn("camera: " + v->markup() + " is not a number");
+      }
       if (const Value *z = findProp(ln.props, "zoom")) {
         double zz = num(*z);
         if (std::isfinite(zz) && zz > 0) T.z = zz;

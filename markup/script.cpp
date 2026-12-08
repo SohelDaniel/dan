@@ -181,6 +181,28 @@ static bool splitKV(const std::string &t, std::string &k, std::string &v) {
   return true;
 }
 
+// Two properties with no space between them (`y=0.5label="a peak"`). After a number the second is read as its own
+// and the writer is told; after anything else nobody can say where one ends, and the line is not read. Either way
+// no value is left holding a quote, which a readback could not write (axiom 6).
+static bool unglue(std::vector<std::string> &toks, std::vector<std::string> &notes, std::string &err) {
+  for (size_t i = 0; i < toks.size(); i++) {
+    std::string k, v;
+    if (!splitKV(toks[i], k, v) || v.empty() || v.find('"') == std::string::npos) continue;
+    if (v[0] == '"' || v[0] == '\'' || v[0] == '[' || v[0] == '{' || v[0] == '(') continue;
+    size_t eq = v.find("=\""), key = eq;
+    while (eq != std::string::npos && key > 0 && (std::isalpha((unsigned char)v[key - 1]) || v[key - 1] == '_')) key--;
+    double d;
+    if (eq == std::string::npos || key == eq || !parseNumber(v.substr(0, key), d)) {
+      err = "'" + toks[i] + "': a quote in the middle of a value (is a space missing between two properties?)";
+      return false;
+    }
+    notes.push_back("'" + toks[i] + "' is read as two properties: a space was missing after " + v.substr(0, key));
+    toks.insert(toks.begin() + i + 1, v.substr(key));
+    toks[i] = k + "=" + v.substr(0, key);
+  }
+  return true;
+}
+
 // cue names match case-insensitively: a sentence may start with |Level| for @level
 static std::string cueName(std::string s) {
   for (auto &c : s) c = (char)std::tolower((unsigned char)c);
@@ -606,6 +628,7 @@ static bool parseLine(const std::string &rawIn, int lineNo, Line &ln, std::strin
   auto toks = tokenize(raw, err);
   if (!err.empty()) return false;
   if (toks.empty()) { err = "empty line"; return false; }
+  if (!unglue(toks, ln.notes, err)) return false;
   std::string verb = lower(toks[0]);
   // "mark w arrow a -> b ..." means a link (a relation between two things): read it as one
   if (verb == "mark" && std::any_of(toks.begin() + 1, toks.end(), [](const std::string &t) { return isArrowTok(t); })) verb = "link";

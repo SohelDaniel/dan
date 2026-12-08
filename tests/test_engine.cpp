@@ -2837,3 +2837,17 @@ TEST_CASE("cue: a cued line written after un-cued lines that change the same thi
   CHECK(timed.readback(false).find("items=[0, 6, 6, 0]") != std::string::npos);
 }
 
+
+TEST_CASE("camera: a turn, a tilt or a place that is no number leaves the view as it is, and everything in it its place") {
+  Engine e(instant());
+  played(e, "schema space x=[-2,2] y=[-2,2] z=[-2,2]\nmark p dot x=1 y=0.5 z=1 label=\"p\"\n"
+            "camera orbit=slowly tilt=inf zoom={nothing}\ncamera orbit=60\n");
+  CHECK(finiteInk(e)); // taken as numbers they left the view nowhere, and every box in it without a place
+  CHECK(hasLint(e, "camera: orbit=slowly is not a number"));
+  CHECK(hasLint(e, "camera: tilt=inf is not a number"));
+  CHECK(hasLint(e, "camera: zoom={nothing} is not a number"));
+  Engine flat(instant());
+  played(flat, "schema axes x=[0,4] y=[0,4]\nmark q dot x=1 y=1 label=\"q\"\ncamera x=left y=2 zoom=2\n");
+  CHECK(finiteInk(flat));
+  CHECK(hasLint(flat, "camera: left is not a number"));
+}

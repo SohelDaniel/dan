@@ -486,9 +486,19 @@ void Engine::doSpaceCamera(const Line &ln) {
     to.phi = o.phi;
     absolute = true;
   }
-  if (const Value *o = findProp(ln.props, "orbit")) to.theta += num(*o) * viz::kDeg;
-  if (const Value *t = findProp(ln.props, "tilt")) to.phi = viz::clampTilt(to.phi - num(*t) * viz::kDeg); // tilt up: look more from above
-  if (const Value *z = findProp(ln.props, "zoom")) to.zoom = std::clamp(num(*z), 0.3, 20.0);
+  // a turn, a tilt or a zoom that is no number (`orbit=slowly`, a name nothing has, inf) leaves the camera as it
+  // is: taken as a number it left the view nowhere, and everything in it without a place for the rest of the scene
+  auto amount = [&](const char *key, double &by) {
+    const Value *v = findProp(ln.props, key);
+    if (!v) return false;
+    by = num(*v);
+    if (!std::isfinite(by)) warn(std::string("camera: ") + key + "=" + v->markup() + " is not a number");
+    return std::isfinite(by);
+  };
+  double by;
+  if (amount("orbit", by)) to.theta += by * viz::kDeg;
+  if (amount("tilt", by)) to.phi = viz::clampTilt(to.phi - by * viz::kDeg); // tilt up: look more from above
+  if (amount("zoom", by)) to.zoom = std::clamp(by, 0.3, 20.0);
   if (const Value *on = findProp(ln.props, "on")) {
     V3 p;
     Mark *t = mark(baseId(on->type == Value::STR ? on->str : on->markup()));
