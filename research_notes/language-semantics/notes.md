@@ -178,6 +178,89 @@ reads; how many formula steps are false today (a sample checked by hand); how ma
 from others on the stage; how often a rotation was morphed entry by entry. These say which of 2, 3 and 4
 pays first.
 
+## 8. A second look: as fluent as text, as reliable as now? (2026-12-08)
+
+The question, put again and wider: not formulas or graphs in particular. Is there a mathematical way for
+pictures to come out as fluently and as freely as a language model writes text, while everything stays as
+reliable as it is and keeps the axioms? "Even if there is a way, or no, there isn't."
+
+**Read in the code.** The engine's freedom is its vocabulary: about 330 places in `markup/*.cpp` ask which
+kind a thing is, over 54 kinds (a pattern count). A new kind of thing is new code in layout, drawing,
+placement, the pointer, the hand and the checker. 3D is the exception and the model: a thing in space is
+described once, in data units (`spaceShape`: strokes, triangles, points), everything reaches the screen
+through one mapping (`Space::project`), and names, the checker, pointing and notes work on the result; a new
+3D kind needs nothing else. The prompt is 105,227 characters, 26,246 of them the language reference: the
+tutor learns Dan afresh in every chat. In 176 kept answers 32 kinds were used; 7 answers switched a plane's
+axes off to have a free canvas.
+
+**What others show** (search summaries).
+- Models that emit the picture itself are fluent and not reliable. Benchmarks of text-to-video for teaching
+  (EduAIGV-1k, PhyEduVideo, EduVideoBench, 2026): smooth and coherent, weak on whether the concept and the
+  notation are right; one misplaced element spoils a correct video. Models that emit SVG tokens
+  (StarVector, OmniSVG) are judged by likeness, not by meaning.
+- A rare language is written badly; a familiar one compiled to it is written well. SPEAC (Mora et al.,
+  NeurIPS 2024): design an intermediate language the model already writes well, compile it to the target,
+  repair what falls outside: better validity than fine-tuning or retrieval, meaning kept.
+- Guarantees can be enforced while a model writes, where one controls the sampling: type-constrained
+  decoding (Mündler et al., PLDI 2025) cut compile errors by more than half; 94% of those errors were types,
+  not syntax. Not available through Claude Code.
+- Freedom from few parts. Vega-Lite: four composition operators (layer, concatenate, facet, repeat) that
+  nest; Wilkinson's algebra behind the grammar of graphics (not found in this search). Haskell's `diagrams`
+  (Yorgey, "Monoids: Theme and Variations", 2012): diagrams form a monoid, and each carries an envelope, a
+  function saying how far it reaches in any direction, so any two can be set side by side without
+  coordinates, whatever they are.
+
+**The answer.** No, in one sense: no algebra makes a model emit pictures as it emits words and be reliable.
+What is fluent there is fluent because nothing is promised. Yes, in another: what makes text fluent can be
+rebuilt for Dan, and each part of it is mathematics.
+
+1. **Few parts, free combination, every combination valid (closure).** Sentences are free because grammar
+   is closed under combination. For pictures: a few primitives and a few operations each of which keeps
+   the axioms, so reliability is shown once for an operation and holds for whatever is composed. Today it
+   is shown once for each kind.
+2. **One description of a thing, everything else derived from it.** A thing is its shape as mathematics in
+   world units: a curve `x(t), y(t)`, a region `f(x, y) ≤ 0`, a surface. From that alone the engine finds
+   bounds, overlaps, where a name goes, the pointer's way, what the hand is on, how it turns into another
+   shape. This is 3D's design applied to everything. The tutor can then invent a thing by writing its
+   mathematics, and still never gives a pixel.
+3. **Everything that places or moves is a map, and maps compose.** A schema is a map from the world to the
+   stage; a camera, the learner's closer look, a matrix, a complex function, polar or logarithmic
+   coordinates are maps. "Put this through that function" becomes one verb for any thing and any function.
+   The axioms read as properties of maps: Structure, the map is fixed for the script; Continuity, a change
+   is a continuous path from one map to another; Decodability, the map can be inverted; Zero, nothing on
+   the stage that is not the image of a declared thing.
+4. **The model's mother tongue.** Fluency is having read a language at scale. The tutor has read almost no
+   Dan and all of mathematics. So the free part of the language should be mathematics as it is already
+   written (functions, equations, sets, maps), and the words of Dan's own few. SPEAC's finding, and a
+   shorter prompt besides.
+5. **Prefix by prefix.** Text is good at every prefix. Dan is too (`make append`). Whatever is added keeps
+   it: no solver whose answer for earlier lines changes when later lines arrive.
+
+Reliability under more freedom: every value has a type (number, vector, map, shape, set), a combination
+that means nothing is refused in words, and a part made ahead is checked and repaired before it is shown,
+where there is time.
+
+**Where the wall is.**
+- Freedom becomes "whatever can be written as mathematics and relations". That is 3Blue1Brown's whole
+  medium; it is not a drawing of a heart or a rocket. For those: a curated set of symbols, or letting the
+  model draw a symbol's inside as a sealed glyph the engine places. The second bends "never gives pixels"
+  and Zero; not now.
+- Structure (graphs, arrays, timelines) is not made freer by this. It stays the schemas'.
+- It is a re-founding of the engine's core, not a feature: done kind by kind with the golden baselines
+  held to the digit, as the Windows port was, or not at all.
+- It does not by itself teach better. It pays where a lesson could not show what it meant.
+
+**How it joins sections 4 and 5.** That plan makes the engine know the mathematics of the content (truth).
+This one makes the engine's own representation mathematical, so vocabulary stops being the limit
+(freedom). They stand on the same two things: the axioms as tested laws, and a value kernel with vectors,
+functions and maps.
+
+**Before anything: measure the ceiling.** Nobody knows how often the tutor wants a picture Dan cannot say:
+it stays inside the vocabulary it is given. A test with its bar written first: the 44 broad questions,
+answered as a storyboard in free words ("what would you show"), each shot then sorted into: sayable today;
+sayable with maps and shapes by equation; needs a drawing. If the middle share is small, this is not worth
+a re-founding.
+
 ## Sources
 
 - TheoremExplainAgent: https://arxiv.org/abs/2502.19400
@@ -195,3 +278,9 @@ pays first.
 - Bujack et al.: https://arxiv.org/abs/2603.16873
 - g9: https://github.com/bijection/g9 ; Sketch-n-Sketch: https://arxiv.org/abs/1507.02988
 - egg: https://arxiv.org/abs/2004.03082 ; the Schwartz-Zippel lemma: https://en.wikipedia.org/wiki/Schwartz%E2%80%93Zippel_lemma
+- EduVQA / EduAIGV-1k: https://arxiv.org/abs/2603.03066 ; PhyEduVideo: https://arxiv.org/abs/2601.00943 ; EduVideoBench: https://arxiv.org/abs/2605.26918
+- StarVector: https://arxiv.org/abs/2312.11556 ; OmniSVG: https://arxiv.org/abs/2504.06263 ; SGP-GenBench: https://arxiv.org/abs/2509.05208
+- SPEAC: https://arxiv.org/abs/2406.03636
+- Type-constrained code generation: https://arxiv.org/abs/2504.09246
+- Vega-Lite, composition: https://vega.github.io/vega-lite/docs/composition.html
+- diagrams, the manual: https://projects.haskell.org/diagrams/doc/manual.html ; Yorgey's paper: https://core.ac.uk/download/76383233.pdf
