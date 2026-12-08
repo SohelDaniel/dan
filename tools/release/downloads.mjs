@@ -2,7 +2,7 @@
 // How often Dan was downloaded, as far as anybody can tell. GitHub keeps one number for each file of each release
 // and nothing else counts anything: `tutor release status` prints what this file makes of those numbers, and
 // `tutor release snapshot` (run once a day by `tutor release daily on`) writes the day's numbers down, because
-// GitHub keeps no history of them.
+// GitHub keeps no history of them. `tutor release page` is the same numbers as a page (downloads-page.mjs).
 //
 // What the number is (measured 2026-12-08, research_notes/sharing-and-accounts/notes.md, section 7): a request
 // that reached GitHub's redirect to the file, whether or not the file was then fetched; one address asking again
@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { page } from './downloads-page.mjs'; // the two name each other: neither uses the other before it is asked for something
 
 // Which file of a release is which. `app` is the download itself, `line` the installer (fetched each time the
 // install line is run, whatever comes of it), `list` what the installer and "Check for updates" both read.
@@ -120,6 +121,25 @@ export function trafficWith(kept, views, clones) {
   return [...by.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 
+// The app's downloads added up over the releases as the days went: [{ day, mac, windows }], a row for each day
+// a reading changed a count, and one for `today` (a count holds until the next reading changes it).
+export function series(history, today) {
+  const last = new Map(), out = [];
+  const total = (system) => [...last].reduce((n, [key, app]) => n + (key.endsWith(' ' + system) ? app : 0), 0);
+  const close = (day) => out.push({ day, ...Object.fromEntries(Object.keys(SYSTEMS).map((s) => [s, total(s)])) });
+  let day = null;
+  for (const r of [...history].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+    const app = num(r.app);
+    if (app === null || !TAG.test(r.tag) || !SYSTEMS[r.system]) continue;
+    if (day !== null && r.day !== day) close(day);
+    day = r.day;
+    last.set(r.tag + ' ' + r.system, app);
+  }
+  if (day !== null) close(day);
+  if (today && out.length && out.at(-1).day < today) out.push({ ...out.at(-1), day: today });
+  return out;
+}
+
 const range = (a, b) => (a === b ? String(a) : `${a} to ${b}`);
 // What `tutor release status` prints. `taken`: the last reading ({ day, page: { views, visitors } }) or null;
 // `daily`: 'on' or 'off'; `today`: the day it is.
@@ -182,7 +202,7 @@ export function snapshot({ dir, repo, day, when, installed, stamp, api = viaGh }
   return taken;
 }
 
-// ---- the command:  downloads.mjs status|snapshot|mine … --repo OWNER/NAME --dir DIR [--stamp FILE] [--installed VERSION] [--daily on|off]
+// ---- the command:  downloads.mjs status|snapshot|mine|page … --repo OWNER/NAME --dir DIR [--stamp FILE] [--installed VERSION] [--daily on|off] [--out FILE]
 function main(argv) {
   const opt = {}, words = [];
   for (let i = 0; i < argv.length; i++) { if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? ''; else words.push(argv[i]); }
@@ -206,7 +226,15 @@ function main(argv) {
     if (row.error) { console.error(`release: ${row.error}\n  tutor release mine VERSION mac|windows HOW-MANY ["what it was"]`); return 1; }
     append(opt.dir, 'mine.tsv', [row]);
     console.log(`written down: ${row.n} fetch${row.n === 1 ? '' : 'es'} of ${row.tag} for ${SYSTEMS[row.system].name} were this Mac's own`);
-  } else { console.error('downloads.mjs status|snapshot|mine'); return 1; }
+  } else if (what === 'page') { // the same numbers as a page to look at, written to --out
+    if (!opt.out) { console.error('downloads.mjs page --out FILE'); return 1; }
+    try { take(); } catch { /* the page is then the last reading kept */ }
+    let taken = null;
+    try { taken = JSON.parse(read(opt.stamp)); } catch { /* never taken */ }
+    fs.mkdirSync(path.dirname(opt.out), { recursive: true });
+    fs.writeFileSync(opt.out, page({ ...kept(opt.dir), taken, daily: opt.daily, today: day }));
+    console.log(`the downloads as a page: ${opt.out}`);
+  } else { console.error('downloads.mjs status|snapshot|mine|page'); return 1; }
   return 0;
 }
 

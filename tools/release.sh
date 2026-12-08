@@ -2,6 +2,7 @@
 # Dan as an app anyone can install with one line: this builds the package, tries it, and publishes it.
 #
 #   tools/release.sh status                    what is published, what has been committed since, how often each release was fetched
+#   tools/release.sh page                      the same counts as a page with a chart, opened in the browser (a file on this Mac)
 #   tools/release.sh snapshot                  write today's download counts down (GitHub keeps no history of them)
 #   tools/release.sh daily on|off              have that done once a day by itself, on this Mac
 #   tools/release.sh mine VERSION mac|windows N ["what"]   N fetches of that release's app were this Mac's own check
@@ -410,6 +411,7 @@ status() {
 
 case "${1:-}" in
   status) status ;;
+  page) counted page --out $REPO/.tutor_cache/downloads.html && { [[ -n ${DAN_NO_OPEN:-} ]] || open $REPO/.tutor_cache/downloads.html; } ;;
   snapshot) counted snapshot ;;
   mine) shift; counted mine "$@" ;;
   daily) shift; daily "$@" ;;
@@ -417,5 +419,5 @@ case "${1:-}" in
   build) shift; build "$@" ;;
   try) try ;;
   publish) shift; publish "$@" ;;
-  *) sed -n '2,16p' $0 | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,17p' $0 | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

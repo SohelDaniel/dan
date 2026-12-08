@@ -13,7 +13,7 @@
 #   tutor log             follow the background tutor's output
 #   tutor usage           what the tutor's calls to Claude have taken, and the weekly meter as Claude reports it
 #   tutor release status  what friends have (the app the install line gives them), what has been committed since,
-#                         and how often each release was fetched;
+#                         and how often each release was fetched (tutor release page: the same as a page with a chart);
 #                         tutor release publish 1.2.0 "what changed" builds, tries and publishes the next (tools/release.sh)
 #   tutor write [f.dan]   a playground: an editor in the browser, the stage beside it; what you type plays as you type
 #   tutor mcp install     Claude Code and the Claude desktop app get the tutor as tools (show, ask, stage)

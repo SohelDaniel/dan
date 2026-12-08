@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { counted, standing, added, lately, others, ownRow, mineRow, trafficWith, report, snapshot, kept, table, SYSTEMS } from '../tools/release/downloads.mjs';
+import { counted, standing, added, lately, others, ownRow, mineRow, trafficWith, report, snapshot, kept, table, series, SYSTEMS } from '../tools/release/downloads.mjs';
+import { page, chart } from '../tools/release/downloads-page.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -118,11 +119,39 @@ const wrote = cli('mine', '1.1.0', 'windows', '2', 'the real line in a scratch p
 check('`mine` writes a sitting down and says so', wrote.code === 0 && /2 fetches of v1\.1\.0 for Windows/.test(wrote.out) && same(kept(dir).mine.at(-1).note, 'the real line in a scratch profile') && kept(dir).mine.at(-1).who === 'check', wrote);
 const refused = cli('mine', '1.1.0', 'linux', '2');
 check('and refuses what it cannot count, with how it is written', refused.code === 1 && /mac or windows/.test(refused.out) && /tutor release mine VERSION/.test(refused.out) && kept(dir).mine.length === 2, refused);
+
+// ---- the same numbers as a page
+const past = [
+  { day: '2026-12-06', tag: 'v1.0.0', system: 'mac', app: '4', line: '4', list: '5' },
+  { day: '2026-12-07', tag: 'v1.0.0', system: 'mac', app: '6', line: '5', list: '6' },
+  { day: '2026-12-07', tag: 'v1.1.0', system: 'mac', app: '3', line: '2', list: '4' },
+  { day: '2026-12-07', tag: 'v1.1.0', system: 'windows', app: '2', line: '3', list: '2' },
+  { day: '2026-12-09', tag: 'v1.1.0', system: 'windows', app: '5', line: '6', list: '4' }];
+const byDay = series(past, '2026-12-10');
+check('the days add each system up over its releases, and the last count runs on to today', same(byDay, [
+  { day: '2026-12-06', mac: 4, windows: 0 }, { day: '2026-12-07', mac: 9, windows: 2 }, { day: '2026-12-09', mac: 9, windows: 5 }, { day: '2026-12-10', mac: 9, windows: 5 }]), byDay);
+check('rows out of order and rows that are no count change nothing', same(series([past[4], ...past.slice(0, 4), { day: '2026-12-08', tag: 'nightly', system: 'mac', app: '9' }, { day: '2026-12-08', tag: 'v1.1.0', system: 'mac', app: '' }], '2026-12-10'), byDay));
+const drawn = chart(byDay);
+check('the chart has a line and a name with its number for each system, and each day has its place', (drawn.svg.match(/<path class="line /g) ?? []).length === 2
+  && drawn.svg.includes('>Mac 9<') && drawn.svg.includes('>Windows 5<') && drawn.at.length === 4 && drawn.at[0].x < drawn.at[3].x && drawn.at[1].windows === 2, drawn.at);
+check('a system nobody downloaded for has no line', same(chart(series(past.slice(0, 2), '2026-12-08')).systems, ['mac']));
+const sittings = [{ when: '2026-12-07 10:00', tag: 'v1.1.0', system: 'mac', n: '2', who: 'check', note: '' }];
+const shown = page({ history: past, mine: sittings, traffic: [{ day: '2026-12-08', views: '3', visitors: '2', clones: '40', cloners: '9' }], taken: { day: '2026-12-10', page: { views: 14, visitors: 9 } }, daily: 'on', today: '2026-12-10' });
+check('the page says what status says: each system in all and by others, the page views, the daily count', /<span>Mac<\/span><b>9<\/b><span>7 to 8 by others/.test(shown) && /<span>Windows<\/span><b>5<\/b><span>5 by others/.test(shown)
+  && shown.includes('<b>14</b><span>views by 9 visitors') && shown.includes('a reading each day by itself'), shown.slice(0, 400));
+check('it has the chart, the same as a table, the days it grew and each release', shown.includes('<svg') && shown.includes('The same as a table') && shown.includes('<td>2026-12-09</td><td></td><td>+3</td><td>v1.1.0</td>')
+  && shown.includes('<tr><td>v1.1.0</td><td>3</td><td>2</td><td>5</td><td>6</td></tr>') && shown.includes('<tr><td>v1.0.0</td><td>6</td><td>5</td><td></td><td></td></tr>'));
+check('it is one file that asks the network for nothing', !/(src|href)=|https?:|@import|url\(/.test(shown));
+check('with nothing counted it says so', page({ history: [], mine: [], taken: null, daily: 'off', today: '2026-12-10' }).includes('Nothing has been counted yet'));
+const file2 = path.join(box, 'page', 'downloads.html');
+const paged = cli('page', '--out', file2, '--repo', 'someone/dan', '--stamp', stamp, '--daily', 'off');
+check('`page` writes the file and says where, also when GitHub does not answer', paged.code === 0 && paged.out.includes(file2) && fs.readFileSync(file2, 'utf8').includes('<svg'), paged);
+
 fs.rmSync(box, { recursive: true, force: true });
 
 // ---- `tutor release` has it
 const tool = fs.readFileSync(path.join(root, 'tools/release.sh'), 'utf8');
-check('the release tool has the commands: status prints it, snapshot, mine, daily', ['snapshot) counted snapshot', 'mine) shift; counted mine', 'daily) shift; daily'].every((c) => tool.includes(`  ${c}`))
+check('the release tool has the commands: status prints it, page, snapshot, mine, daily', ['page) counted page --out', 'snapshot) counted snapshot', 'mine) shift; counted mine', 'daily) shift; daily'].every((c) => tool.includes(`  ${c}`))
   && tool.includes('tools/release/downloads.mjs') && /\n  counted status\n\}/.test(tool));
 check('what is kept lies in a folder the public repository ignores', /^\/docs\/downloads\/$/m.test(fs.readFileSync(path.join(root, '.gitignore'), 'utf8')) && tool.includes('docs/downloads'));
 check('the daily job is written for the Mac it is turned on at: no home folder is named in the tool', !/\/Users\/[a-z]/i.test(tool) && !/\/Users\/[a-z]/i.test(fs.readFileSync(path.join(root, 'tools/release/downloads.mjs'), 'utf8')));
