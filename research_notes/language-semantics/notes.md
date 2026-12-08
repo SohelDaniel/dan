@@ -14,8 +14,10 @@ developer's Mac; no lesson's content is quoted.
   a least-squares problem under separation constraints (VPSC, `markup/place/qp.*`); an exact checker finds
   the overlaps nobody asked for. The founding rule, "Claude never gives pixels", is kept by solving.
 - **A value is one real number.** `markup/expr.*`: numbers, names, a thing's property, + - * / ^, fifteen
-  one-argument functions, `atan2`, `min`, `max`, `clamp`. No vector, no matrix, no derivative, nothing that
-  solves. A vector is two numbers (`dx=`, `dy=`), a matrix a list of four.
+  one-argument functions, `atan2`, `min`, `max`, `clamp`; and, asked of the stage, a curve's value `f(x)`, its
+  slope `deriv(f, x)` and area `integral(f, a, b)`, and counts over a property written as plain numbers
+  (`mean(score)`). No vector, no matrix, nothing that solves. (Corrected 2026-12-08: this first said "no
+  derivative"; `deriv` and `integral` over a path were there.) A vector is two numbers (`dx=`, `dy=`), a matrix a list of four.
 - **A formula is a picture of algebra.** `tex="…"` goes to MathJax and comes back as glyph outlines. When a
   formula changes, the k-th glyph with a given character is paired with the k-th such glyph of the new one
   (`markup/render.cpp`). Nothing knows that `2(x+3)` and `2x+6` are the same thing, and nothing checks that
@@ -46,7 +48,13 @@ developer's Mac; no lesson's content is quoted.
 | values spoken off the stage (`{expr}` in a Say) | 166 in 1,807 spoken lines |
 | polygons and angles given by points | 10 (5 typed as numbers, 5 computed) |
 | learner sliders | 46 |
-| python blocks | 0 |
+| python blocks | about 19 of 180 answers (see the correction under the table) |
+
+**Corrected 2026-12-08.** "python blocks: 0" was a count of the text ```` ```python ```` in the kept turn
+files, which never hold it: the server runs a block and writes its results into the scene before the scene is
+kept. Counted by what a block's `each` line leaves behind (twelve or more numbered marks of one stem with an empty
+label), about 19 of 180 kept answers used one, all of them simulations and samples: the probability lessons. On
+Windows there are no python blocks at all.
 
 So: three answers in four carry a formula and it changes more than twice on average; linear algebra is a
 large share (vectors, matrices); figures built from typed coordinates are rare. A cheap pattern match, not a
@@ -260,6 +268,35 @@ it stays inside the vocabulary it is given. A test with its bar written first: t
 answered as a storyboard in free words ("what would you show"), each shot then sorted into: sayable today;
 sayable with maps and shapes by equation; needs a drawing. If the middle share is small, this is not worth
 a re-founding.
+
+## 9. A third look: other subjects, and the first piece built (2026-12-08)
+
+The user's question: is the plan valid for probability, numerical algorithms and computer organization (their
+courses), for later courses, and for friends in other fields.
+
+**What each subject asks of a value**, read against section 5's list:
+
+| subject | what a lesson states | what the engine had | what was missing |
+|---|---|---|---|
+| probability | samples of a process, counts of them, a chance by formula, "what if p were different" | plain-number counts; python blocks for samples (not on Windows, not live) | draws the stage makes, chance functions, counts over computed values |
+| numerical methods | step n of an iteration, a root, a minimum, an error that shrinks | `deriv`, `integral` over a path | `iter`, `root`, `argmin`, sums over an index |
+| computer organization | a bit pattern, a width, overflow, masks and shifts, another base | nothing | bit functions, `signed`/`unsigned`, a number written in a base |
+| linear algebra (most of the kept lessons) | a determinant, eigenvalues, a product | four numbers typed in | `det`, `eig1`/`eig2`, `dot`, `norm` (vectors and matrices as values: still open) |
+| other fields (economics, chemistry, statistics) | mostly the same three: a rule, many cases of it, a count | | the same |
+
+So the order in section 5 was wrong for this learner: item 2's scalar half (rules the stage computes) comes
+first, and it is what the three courses share. It is built, on the branch `values`: `markup/calc.*`, bound forms
+in `markup/expr.*`, `each k in A..B:` in the parser, counts over computed values. What it deliberately is not:
+vectors and matrices as values, formulas as trees, `claim` lines (items 2's other half, 3 and 4). Those stand as
+written.
+
+**What the build taught about the plan.** (1) The parser is the right place for "many of one kind": the engine
+never learns of `each`, so the readback, the checker and streaming needed nothing. (2) Random data has to be a
+pure function of an index, or a slider cannot move a simulation and two runs differ. (3) A count must not count
+the thing that shows it, and counts in a circle need a rule, or a scene costs minutes. (4) The tutor says wrong
+things about random data unless what it says is read off the stage (`{mode(total)}`): that is `claim` in small,
+and argues for item 3 next. (5) An array's items cannot be live expressions (twenty places read them): the
+natural picture for bits and registers is the next engine piece.
 
 ## Sources
 

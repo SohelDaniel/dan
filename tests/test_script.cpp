@@ -186,3 +186,22 @@ TEST_CASE("a cue keeps its word when nothing before it changes the same thing, a
   CHECK(early.steps[2].lostCue.empty());
 }
 
+
+TEST_CASE("two properties with no space between them: read as two after a number and said so, not read after anything else") {
+  Script s;
+  REQUIRE(s.parse("mark p dot x=1.57 y=0.5label=\"a peak\"\n"));
+  const Line &l = s.steps[0].main;
+  REQUIRE(findProp(l.props, "y"));
+  CHECK(findProp(l.props, "y")->type == Value::NUM);
+  CHECK(findProp(l.props, "y")->num == 0.5);
+  REQUIRE(findProp(l.props, "label"));
+  CHECK(findProp(l.props, "label")->str == "a peak");
+  REQUIRE(l.notes.size() == 1);
+  CHECK(l.notes[0].find("read as two properties") != std::string::npos);
+  Script word, stray; // where the first value ends nobody can say: a value never holds a quote, which no readback could write
+  CHECK(!word.parse("mark p dot color=bluelabel=\"a peak\"\n"));
+  CHECK(!stray.parse("mark p dot label=a\"b\"\n"));
+  Script fine; // what is quoted, listed or worked out holds what it likes
+  REQUIRE(fine.parse("mark a array items=[\"x=1\",\"y\"] label=\"k=2\"\nmark f tex tex=\"a=\\text{b}\"\nmark v label w={2 + 3}\n"));
+  for (auto &st : fine.steps) CHECK(st.main.notes.empty());
+}

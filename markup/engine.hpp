@@ -479,6 +479,7 @@ private:
   // ---- runtime
   void analyze(bool fresh);                 // prescan + static lint over the whole script
   void execStep(size_t idx);
+  std::string viewWritten(const Step &s) const; // the view a step was written under, as the stage has it now
   void execLine(const Line &ln);
   void updateProps(Obj &o, const Props &props);
   void doMark(const Line &ln);

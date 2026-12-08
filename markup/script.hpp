@@ -96,6 +96,9 @@ struct Step {
   // place instead (`after` is that earlier line's number)
   std::string lostCue;
   int after = 0;
+  // The named view in force where the step is written ("" before any): a line that waits for a word is made
+  // there, whichever view the lines after it have selected by the time the word comes
+  std::string view;
 };
 
 struct Script {
@@ -111,6 +114,7 @@ struct Script {
   void numberFrom(int uid) { nextUid_ = uid; }
 private:
   int lines_ = 0, nextUid_ = 0;
+  std::string view_;            // the named view the lines read so far leave selected
 };
 
 bool isMarkKind(const std::string &k);
