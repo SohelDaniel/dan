@@ -147,3 +147,42 @@ TEST_CASE("a path of its own is still a curve: fn=, xt= yt=, numbers, one end, i
   for (int i = 0; i < 5; i++) CHECK_MESSAGE(s.steps[i].main.verb == Verb::MARK, "line " << i + 1);
   CHECK(s.steps[5].main.id == "path"); // a lone word before the ends is the link's id, as before
 }
+
+// ---- a cued line after an un-cued line that changes the same thing keeps its written place
+static const char *kLate = "mark s label text=\"window\" at=a[0]\nSay: \"Slide again, and then it is |flat|flat.\"\n"
+                           "mark s at=a[2]\n@flat mark s at=a[3]\nwith mark o items=[0,6,6,0]\n";
+
+TEST_CASE("a cue written after an un-cued line of its sentence that changes the same thing loses its word, however the script arrives") {
+  Script whole;
+  REQUIRE(whole.parse(kLate));
+  REQUIRE(whole.steps.size() == 4);
+  CHECK(whole.steps[3].hook.empty()); // it runs in its written place: after `mark s at=a[2]`
+  CHECK(whole.steps[3].lostCue == "flat");
+  CHECK(whole.steps[3].after == 3);
+  CHECK(whole.steps[3].withs.size() == 1);
+  std::string text = kLate;
+  for (size_t cut = text.find('\n'); cut != std::string::npos; cut = text.find('\n', cut + 1)) { // cut after any line
+    Script parts;
+    parts.parse(text.substr(0, cut + 1));
+    parts.append(text.substr(cut + 1));
+    REQUIRE(parts.steps.size() == 4);
+    CHECK_MESSAGE(parts.steps[3].lostCue == "flat", "cut at " << cut);
+    CHECK_MESSAGE(parts.steps[3].hook.empty(), "cut at " << cut);
+  }
+}
+
+TEST_CASE("a cue keeps its word when nothing before it changes the same thing, and when the next sentence is the one that says it") {
+  Script s; // another thing changed first; the earlier line cued too; a pointing, which leaves nothing behind
+  REQUIRE(s.parse("Say: \"Now it is |flat|flat.\"\nmark t label text=\"other\"\n@flat mark s at=a[3]\n"
+                  "Say: \"|One|One and |two|two.\"\n@One mark s at=a[1]\n@two mark s at=a[2]\n"
+                  "Say: \"It is |here|here.\"\nindicate s\n@here mark s at=a[4]\n"));
+  for (auto &st : s.steps) CHECK_MESSAGE(st.lostCue.empty(), "line " << st.main.lineNo);
+  CHECK(s.steps[2].hook == "flat");
+  CHECK(s.steps[5].hook == "two");
+  CHECK(s.steps[8].hook == "here");
+  Script early; // written a beat early: the sentence before does not say it, so it waits for the one that does
+  REQUIRE(early.parse("Say: \"First.\"\nmark s at=a[2]\n@flat mark s at=a[3]\nSay: \"Now it is |flat|flat.\"\n"));
+  CHECK(early.steps[2].hook == "flat");
+  CHECK(early.steps[2].lostCue.empty());
+}
+

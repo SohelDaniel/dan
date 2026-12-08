@@ -3,6 +3,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <regex>
 #include <sstream>
 
@@ -620,18 +622,39 @@ static bool parseLine(const std::string &rawIn, int lineNo, Line &ln, std::strin
   return it->second(r);
 }
 
-// A line tagged @score whose sentence never speaks |score| would wait for the sentence to end; glue the
-// cue to the word it names instead ("score", "scores"; one word starting with the other, 3+ letters).
-static void glueCue(Line &say, const std::string &cue) {
+// The word of a sentence a cue fires on: the one marked |score|, or, for a line tagged @score whose sentence never
+// marks it, the word that names it ("score", "scores"; one word starting with the other, 3+ letters). Such a line
+// would otherwise wait for the sentence to end: `glueCue` marks that word.
+static bool marksCue(const Line &say, const std::string &cue) {
   auto has = [&](const std::vector<std::string> &hs) { return std::find(hs.begin(), hs.end(), cue) != hs.end(); };
-  if (has(say.trailingHooks)) return;
-  for (auto &w : say.words) if (has(w.hooks)) return;
+  if (has(say.trailingHooks)) return true;
+  for (auto &w : say.words) if (has(w.hooks)) return true;
+  return false;
+}
+static SayWord *namesCue(Line &say, const std::string &cue) {
   for (auto &w : say.words) {
     std::string t;
     for (char c : w.text) if (std::isalpha((unsigned char)c)) t += (char)std::tolower((unsigned char)c);
     const std::string &shorter = t.size() < cue.size() ? t : cue, &longer = t.size() < cue.size() ? cue : t;
-    if (t == cue || (shorter.size() >= 3 && longer.compare(0, shorter.size(), shorter) == 0)) { w.hooks.push_back(cue); return; }
+    if (t == cue || (shorter.size() >= 3 && longer.compare(0, shorter.size(), shorter) == 0)) return &w;
   }
+  return nullptr;
+}
+static void glueCue(Line &say, const std::string &cue) {
+  if (marksCue(say, cue)) return;
+  if (SayWord *w = namesCue(say, cue)) w->hooks.push_back(cue);
+}
+
+// What a line writes: the thing it marks or changes ("a[3]" is a), the camera for a camera line; "" for a line
+// that leaves nothing behind (a sentence, a pointing, a wait)
+static std::string written(const Line &ln) {
+  if (ln.verb == Verb::CAMERA) return "camera ";
+  if (ln.verb != Verb::MARK && ln.verb != Verb::MORPH && ln.verb != Verb::GROUP && ln.verb != Verb::LINK) return "";
+  return ln.id.substr(0, ln.id.find('['));
+}
+static void eachOf(const Step &s, const std::function<void(const Line &)> &fn) {
+  fn(s.main);
+  for (auto &w : s.withs) fn(w);
 }
 
 bool Script::parse(const std::string &text) {
@@ -659,7 +682,8 @@ bool Script::append(const std::string &text) {
     }
     if (ln.with) {
       if (steps.empty()) { errors.push_back("line " + std::to_string(lineNo) + ": 'with' has nothing before it"); continue; }
-      if (!ln.deferred.empty() && ln.deferred != steps.back().hook) {
+      const Step &joins = steps.back();
+      if (!ln.deferred.empty() && ln.deferred != (joins.lostCue.empty() ? joins.hook : joins.lostCue)) {
         errors.push_back("line " + std::to_string(lineNo) + ": 'with' line has a different @hook than the line it joins");
       }
       steps.back().withs.push_back(ln);
@@ -670,11 +694,27 @@ bool Script::append(const std::string &text) {
     s.main = ln;
     steps.push_back(s);
   }
-  Line *say = nullptr; // the sentence the new lines belong to: the last Say before each
-  for (size_t i = first; i-- > 0 && !say;) if (steps[i].main.verb == Verb::SAY) say = &steps[i].main;
-  for (size_t i = first; i < steps.size(); i++)
-    if (steps[i].main.verb == Verb::SAY) say = &steps[i].main;
-    else if (say && !steps[i].hook.empty()) glueCue(*say, steps[i].hook);
+  // Each new cued line is tied to its sentence: the last Say before it. The lines after a sentence that have no
+  // cue run when it ends, in the order written, and a cued one on its word: so a cued line that changes what an
+  // un-cued line before it changes would run first and be undone (`mark s at=a[2]`, then `@flat mark s at=a[3]`:
+  // the picture ended on a[2], and on something else again when the script arrived in pieces). Such a line keeps
+  // its written place. Decided from the lines before it alone, so it is the same however the script arrives.
+  size_t from = first;
+  while (from > 0 && steps[from - 1].main.verb != Verb::SAY) from--;
+  Line *say = from > 0 ? &steps[from - 1].main : nullptr;
+  std::map<std::string, int> plain; // what the un-cued lines since that sentence wrote, and on which line
+  for (size_t i = from; i < steps.size(); i++) {
+    Step &s = steps[i];
+    if (s.main.verb == Verb::SAY) { say = &s.main; plain.clear(); continue; }
+    if (i >= first && say && !s.hook.empty()) {
+      int earlier = 0;
+      if (marksCue(*say, s.hook) || namesCue(*say, s.hook))
+        eachOf(s, [&](const Line &ln) { if (auto p = plain.find(written(ln)); p != plain.end() && !earlier) earlier = p->second; });
+      if (earlier) { s.lostCue = s.hook; s.after = earlier; s.hook.clear(); }
+      else glueCue(*say, s.hook);
+    }
+    if (s.hook.empty()) eachOf(s, [&](const Line &ln) { if (std::string w = written(ln); !w.empty()) plain.emplace(w, ln.lineNo); });
+  }
   return errors.size() == errs;
 }
 

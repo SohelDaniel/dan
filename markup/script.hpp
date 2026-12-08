@@ -91,6 +91,11 @@ struct Step {
   Line main;
   std::vector<Line> withs;      // run alongside main
   std::string hook;             // non-empty: only fires when the voice reaches |hook|
+  // The cue a line was written with and lost: a line before it, of the same sentence and with no cue, changes
+  // the same thing. On its word it would run first and be undone when that line runs, so it keeps its written
+  // place instead (`after` is that earlier line's number)
+  std::string lostCue;
+  int after = 0;
 };
 
 struct Script {

@@ -917,7 +917,10 @@ Rectangle Engine::stageRect() const { return toStage(kStage); }
 // The extent of what was laid out this frame (where things are going, not where they are drawn yet);
 // if it outgrew the stage, the target scale drops so it fits. Axes and planes always fit their area.
 void Engine::fitStage(float dt) {
-  if (isAxes(schemaNow()) || isSpace(schemaNow())) { // a plot always fits its area: full size, or as large as the band above it allows
+  // a plot always fits its area: full size, or as large as the band above it allows. Asked of the stage and not
+  // only of the schema: with named views that are no plots, a schema inferred from the marks may still say
+  // "axes", and the band then sets no limit at all (an infinite scale: every box on the stage lost its place)
+  if (plotOnStage() && (isAxes(schemaNow()) || isSpace(schemaNow()))) {
     zoomFresh_ = false;
     zoomSettle_ = 0;
     zoomT_ = bandFit();

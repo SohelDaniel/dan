@@ -2784,3 +2784,56 @@ TEST_CASE("space: a box given too small for where a number takes a dot moves tha
   again.update(1.f / 60);
   CHECK(again.spaceBoxNow()[2] <= -5.25);
 }
+
+// ---- the stage's scale is a number whatever the script says of its views
+static bool finiteInk(Engine &e) {
+  for (auto &i : e.picture().ink)
+    if (!std::isfinite(i.box.x + i.box.y + i.box.w + i.box.h)) return false;
+  return true;
+}
+
+TEST_CASE("layout: a named view that is no plot, holding a curve, leaves every box its place and its size") {
+  // a part played by itself: `schema slice` picks a view an earlier part made, the curve makes the schema read as axes
+  const char *scene = "schema slice\nmark e tex tex=\"t = 2\"\nmark par path fn={x^2 - x} label=\"the curve\"\n";
+  Engine now(instant()), timed(live());
+  played(now, scene);
+  CHECK(finiteInk(now));
+  CHECK(inkBox(now, "e").width > 20); // not shrunk to nothing by a scale without end
+  initFonts();
+  REQUIRE(timed.loadText(scene));
+  run(timed, 2);
+  CHECK(finiteInk(timed));
+  CHECK(inkBox(timed, "e").width > 20);
+}
+
+// ---- the lines of a sentence leave the picture as they are written, whole, in pieces or live
+static const char *kWindow = "mark a array items=[2,2,2,8,8,8] label=\"input\"\nmark o array items=[\"?\",\"?\",\"?\",\"?\"] label=\"output\"\n"
+                             "mark s label text=\"window\" at=a[0]\nSay: \"Slide again, still six, and then it is |flat|flat.\"\n"
+                             "mark s at=a[2]\nmark o items=[0,6,6,\"?\"]\n@flat mark s at=a[3]\nwith mark o items=[0,6,6,0]\n"
+                             "Say: \"The output is done.\"\n";
+
+TEST_CASE("cue: a cued line written after un-cued lines that change the same things is not undone by them") {
+  Engine whole(instant());
+  played(whole, kWindow);
+  std::string end = whole.readback(false);
+  CHECK(end.find("at=\"a[3]\"") != std::string::npos); // the last line written is where the window is
+  CHECK(end.find("items=[0, 6, 6, 0]") != std::string::npos);
+  CHECK(hasLint(whole, "hook: @flat on line 7 changes what line 5 changes")); // and the tutor is told
+  std::string text = kWindow;
+  for (size_t cut = text.find('\n'); cut != std::string::npos && cut + 1 < text.size(); cut = text.find('\n', cut + 1)) {
+    Engine parts(instant()); // as the chat sends it: some lines, then the rest
+    initFonts();
+    REQUIRE(parts.loadText(text.substr(0, cut + 1)));
+    parts.runToEnd();
+    parts.appendText(text.substr(cut + 1));
+    parts.runToEnd();
+    for (int i = 0; i < 5; i++) parts.update(1.f / 60);
+    CHECK_MESSAGE(parts.readback(false) == end, "cut after " << cut << " characters");
+  }
+  Engine timed(live()); // and on a stage that takes its time: the window ends where the last line put it
+  REQUIRE(timed.loadText(kWindow));
+  runOut(timed);
+  CHECK(timed.readback(false).find("at=\"a[3]\"") != std::string::npos);
+  CHECK(timed.readback(false).find("items=[0, 6, 6, 0]") != std::string::npos);
+}
+

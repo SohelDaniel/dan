@@ -375,6 +375,11 @@ void Engine::analyze(bool fresh) {
       warn("hook: @" + st.hook + " on line " + std::to_string(st.main.lineNo) + " sits before the sentence that says |" +
            st.hook + "| (line " + std::to_string(script_.steps[next].main.lineNo) + "): it fires there; put it after that line");
   }
+  // a cued line that changes what an un-cued line before it, of the same sentence, changes: it kept its place
+  for (auto &st : script_.steps)
+    if (!st.lostCue.empty())
+      warn("hook: @" + st.lostCue + " on line " + std::to_string(st.main.lineNo) + " changes what line " + std::to_string(st.after) +
+           " changes, and that line has no cue: it runs when the sentence ends, so this one runs after it and not on its word. Cue both, in the order they happen");
   for (auto &[line, id] : pointed)
     if (!defined.count(baseId(id)) && !categories.count(id)) warn("say: line " + std::to_string(line) + " points at [" + id + "], which is never marked");
   eachLine(script_, [&](const Line &ln) {
