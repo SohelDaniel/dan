@@ -1,0 +1,10 @@
+[
+  {"id": "lln", "type": "process", "q": "why does the average of many dice rolls settle near 3.5?"},
+  {"id": "binom", "type": "process", "q": "if I flip a coin 10 times, how likely are exactly 5 heads, and what changes if the coin is biased?"},
+  {"id": "newton", "type": "process", "q": "how does Newton's method find a root, and does the starting point matter?"},
+  {"id": "bisect", "type": "process", "q": "how does the bisection method find a root?"},
+  {"id": "overflow", "type": "process", "q": "what happens when you add 1 to 127 in an 8-bit signed integer?"},
+  {"id": "pow2", "type": "process", "q": "how can you tell whether a number is a power of two using bit operations?"},
+  {"id": "eigen", "type": "control", "q": "what is an eigenvector?"},
+  {"id": "bubble", "type": "control", "q": "how does bubble sort work?"}
+]

@@ -575,7 +575,7 @@ Say what a value is and the stage computes it, live: move a number it leans on a
 - Draws: `rand(i)` in 0 to 1, `randint(a, b, i)`, `coin(p, i)` (1 with chance p), `randn(i)`. Draw number i is the same number whenever it is asked, so a picture never reshuffles; one more index is another stream (`randint(1,6,k,2)`: the second die of roll k). A draw follows what it is given: slide `p` and the same flips come up heads more often.
 - Forms that bring a name of their own: `sum(k, 1, n, 1/k^2)`, `prod(k, 1, n, k)`, `root(x, 0, 3, x^2 - 2)` (where it crosses zero in that stretch), `argmin(x, a, b, …)` `argmax`, `iter(x, x0, n, x - f(x)/deriv(f, x))` (a rule applied n times from x0: step n of an iteration), `integral(t, a, b, …)`, `deriv(t, at, …)`.
 - Small linear algebra: `det(a, b, c, d)` (by rows; nine numbers for 3 by 3), `eig1(a, b, c, d)` `eig2` (the larger and the smaller eigenvalue), `dot(x1, y1, x2, y2)`, `norm(x, y)`.
-- A count over a property (`mean(total)`, `mode`, `sd`, `count` …) reads values the stage worked out too, and never the thing that shows the count.
+- A count over a property (`mean(total)`, `mode`, `sd`, `count` …) reads values the stage worked out too. It counts the things: not a label that stands at a value, not a slider, not the thing that shows the count.
 
 `each k in 1..40: line` writes the line once for every whole number from 1 to 40 with the number filled in: in an id (`r{k}`, `h{k-1}`), a value (`x={k/10}`), an expression (`total={randint(1,6,k)}`), a name inside one (`{h{k}.height - mean(height)}`). At most 200 lines. Cued (`@word each …`) they all arrive on that word; an `each` in an `each` makes rows of columns. The things are one kind, so one colour, and carry no names unless the line gives a label.
 
@@ -587,6 +587,7 @@ Say: "After {count(total)} rolls the tallest pile is at {mode(total)}."         
 
 mark p param value=0.5 range=[0,1] set=learner label="chance of heads"
 each g in 1..120: mark g{g} dot game heads={sum(i, 1, 10, coin(p, i, g))}        # 120 games of ten flips: slide p and the piles move
+each k in 1..100: mark q{k} dot sofar x={k} y={sum(i, 1, k, randint(1,6,i))/k}      # the average after k rolls: a running total is a sum up to k
 
 each k in 0..4: mark s{k} dot step x={iter(x, x0, k, x - (x^2 - 2)/(2x))} y=0     # Newton's steps from x0: move x0 and they all re-flow
 each k in 0..3: mark c{k} box bit value={bit(unsigned(a + b, 4), 3 - k)} label="2^{3 - k}"   # the bits of a sum, live

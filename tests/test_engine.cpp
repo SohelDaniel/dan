@@ -2939,6 +2939,12 @@ TEST_CASE("a count reads what the engine works out, and never the thing that sho
   CHECK(valueOf(plain, "avg", "score") == 66);
   CHECK(valueOf(plain, "n", "k") == 2);
   CHECK(valueOf(plain, "s", "k2") == 132);
+  Engine noted(instant()); // a note that stands at a value and a slider are not samples (a real answer said "161 games")
+  played(noted, "schema numberline prop=heads range=[0,10] bin=1\nmark heads param value=4 label=\"a slider\"\n"
+                "each g in 1..6: mark g{g} dot game heads={g}\nmark five label heads=5 label=\"exactly 5\"\n"
+                "mark n label w={count(heads)}\nmark m label w2={mean(heads)}\n");
+  CHECK(valueOf(noted, "n", "w") == 6);
+  CHECK(valueOf(noted, "m", "w2") == doctest::Approx(3.5));
   Engine modes(instant());
   played(modes, "mark x1 dot t v=3\nmark x2 dot t v=5\nmark x3 dot t v=5\nmark x4 dot t v=7\nmark x5 dot t v=3\n"
                 "mark m label w={mode(v)}\nmark va label w2={variance(v)}\n");

@@ -868,9 +868,8 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
   if (agg.count(name) && args.size() == 1 && args[0]->kind == Expr::VAR) {
     const std::string &prop = args[0]->name;
     // Values that are worked out count too (a score that is a draw, a sum of two dice). A thing whose own value
-    // is a count of this very property (`score={mean(score)}`: the marker at the mean) is not one of the things
-    // counted; a count over another property is read (how far each height lies from the mean height). What has no
-    // value is left out.
+    // is a count of this very property is not one of the things counted, nor is a label or a slider; a count over
+    // another property is read (how far each height lies from the mean height). What has no value is left out.
     static thread_local Counting c;
     out = NAN;
     if (c.knot) return true;
@@ -885,6 +884,8 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
         Mark *m = mark(id);
         const Value *v = m ? findProp(m->props, prop) : nullptr;
         if (!v || (v->type != Value::NUM && v->type != Value::EXPR)) continue;
+        // the things are counted, not a note that stands at a value ("exactly 5" beside the pile) nor a slider
+        if (std::string kind = effectiveKind(*m); kind == "label" || kind == "param" || isAnnotationKind(kind)) continue;
         if (c.knot || ++c.read > kCountMost) break;
         if (double x = v->type == Value::NUM ? v->num : num(*v, depth); std::isfinite(x)) read.push_back(x);
       }
