@@ -1154,11 +1154,26 @@ float Engine::entranceDelay() {
   return std::min(1.f, kStagger * staggerN_++);
 }
 
+// The view a step was written under, as the stage has it now. A line written before any named view belongs to
+// "main" once the unnamed schema has become that view.
+std::string Engine::viewWritten(const Step &s) const {
+  auto has = [&](const std::string &id) { return std::any_of(views_.begin(), views_.end(), [&](const View &v) { return v.id == id; }); };
+  if (s.view.empty()) return has("main") ? "main" : "";
+  return has(s.view) ? s.view : curView_;
+}
+
 void Engine::execStep(size_t idx) {
   const Step &s = script_.steps[idx];
   if (s.main.verb == Verb::SAY) sayStep_ = idx;
+  // A line that waits for a word is made in the view it was written under. Its word comes while the sentence
+  // before it is spoken, so the view selected then is the one from before that sentence: `schema rolls`, a cued
+  // dot, `schema run`, a cued point put both among whatever was selected last, and the dot had no place there.
+  bool elsewhere = !s.hook.empty() && s.main.verb != Verb::SCHEMA;
+  std::string selected = curView_;
+  if (elsewhere) curView_ = viewWritten(s);
   execLine(s.main);
   for (auto &w : s.withs) execLine(w);
+  if (elsewhere) curView_ = selected;
 }
 
 // What a line makes new for the sentence it belongs to. A re-mark that only recolours or refills cells of an array

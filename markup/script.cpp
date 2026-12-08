@@ -684,6 +684,7 @@ bool Script::parse(const std::string &text) {
   steps.clear();
   errors.clear();
   lines_ = 0;
+  view_.clear();
   return append(text);
 }
 
@@ -712,9 +713,15 @@ bool Script::append(const std::string &text) {
       steps.back().withs.push_back(ln);
       continue;
     }
+    if (ln.deferred.empty()) { // what selects a view for the lines written after it, as the stage does when it runs
+      if (ln.verb == Verb::SCENE) view_.clear();
+      else if (ln.verb == Verb::SCHEMA && !ln.id.empty()) view_ = ln.id;
+      else if (ln.verb == Verb::SCHEMA && !view_.empty()) view_ = "main";
+    }
     Step s;
     s.hook = ln.deferred;
     s.main = ln;
+    s.view = view_;
     steps.push_back(s);
   }
   // Each new cued line is tied to its sentence: the last Say before it. The lines after a sentence that have no

@@ -88,6 +88,39 @@ TEST_CASE("an unnamed schema followed by named ones is the view 'main': its thin
   CHECK(apart);
 }
 
+// Two views, and things that come on a word in each (a pile of rolls beside their running average). The word is
+// said before the lines after the sentence run, so until 2026-12-08 every cued thing was made in the view selected
+// before the sentence: the dots of one view lay among the other's points, with no place there.
+TEST_CASE("a line that waits for a word is made in the view it is written under, whichever is selected when the word comes") {
+  const std::string scene = "schema rolls numberline prop=face range=[0.5,6.5] bin=1\n"
+                            "schema run axes x=[0,10] y=[1,6]\n"
+                            "mark a dot avg x=1 y=3 label=\"\"\n"
+                            "Say: \"Now roll |more|two more.\"\n"
+                            "schema rolls\n@more mark s0 dot roll face=5 label=\"\"\n"
+                            "schema run\n@more mark q0 dot avg x=2 y=4 label=\"\"\n";
+  auto under = [](const std::string &rb, const std::string &thing) { // the view whose line the thing is read back under
+    size_t at = rb.find("mark " + thing + " "), view = at == std::string::npos ? at : rb.rfind("\nschema ", at);
+    return view == std::string::npos ? std::string() : rb.substr(view + 8, rb.find_first_of(" \n", view + 8) - view - 8);
+  };
+  Engine whole(instant());
+  std::string rb = played(whole, scene).readback();
+  CHECK(under(rb, "s0") == "rolls");
+  CHECK(under(rb, "q0") == "run");
+  CHECK(under(rb, "a") == "run");
+  Engine pieces(instant()); // and the same when the script arrives a line at a time
+  initFonts();
+  REQUIRE(pieces.loadText(""));
+  for (size_t at = 0, end; (end = scene.find('\n', at)) != std::string::npos; at = end + 1) REQUIRE(pieces.appendText(scene.substr(at, end - at + 1)));
+  pieces.runToEnd();
+  for (int i = 0; i < 5; i++) pieces.update(1.f / 60);
+  CHECK(pieces.readback() == rb);
+  // written before any named view, a cued thing belongs to the unnamed schema's view once that has become "main"
+  Engine first(instant());
+  rb = played(first, "schema plane x=[-3,3] y=[-3,3]\nSay: \"A |p|point, then a network.\"\n@p mark p dot x=1 y=1\nschema net graph\nmark n box label=\"n\"\n").readback();
+  CHECK(under(rb, "p") == "main");
+  CHECK(under(rb, "n") == "net");
+}
+
 TEST_CASE("annotations on neighbouring things don't land on each other") {
   Engine e(instant());
   played(e, "mark t table rows=[[H,4,4],[O,2,2]] cols=[atom,left,right]\nmark k1 check of=t[0] label=\"balanced\"\nmark k2 check of=t[1] label=\"O matches\"\n");
