@@ -5,6 +5,7 @@
 #include "../markup/calc.hpp"
 #include "../markup/expr.hpp"
 #include "../markup/script.hpp"
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
@@ -17,10 +18,11 @@ namespace {
 // a stage of plain numbers, and one curve: f(x) = x² - 2, read with x set as the engine reads a path
 struct Stage : EvalCtx {
   std::map<std::string, double> vars;
+  std::set<std::string> moving; // on their way from one whole number to another: read as the nearer where one is wanted
   bool var(const std::string &n, double &out) override {
     auto it = vars.find(n);
     if (it == vars.end()) return false;
-    out = it->second;
+    out = whole && moving.count(n) ? std::round(it->second) : it->second;
     return true;
   }
   bool member(const std::string &, const std::string &, double &) override { return false; }
@@ -302,6 +304,34 @@ TEST_CASE("what two readings of this code found: forms that never ended, numbers
 }
 
 // ---- each
+TEST_CASE("a number is read as a whole number only where a function takes one: its own arguments, through sums and what hands numbers on") {
+  Stage s;
+  s.vars = {{"b", 2.37}, {"t", 0.45}, {"p", 0.3}};
+  s.moving = {"b", "t", "p"};
+  CHECK(value("bit(b, 0)", &s) == 0);            // 2, which is even
+  CHECK(value("unsigned(5 + b, 4)", &s) == 7);
+  CHECK(value("b + 0", &s) == 2.37);             // any number will do here
+  CHECK(value("bit(floor(t * 8), 0)", &s) == 1); // floor takes any number: 3.6 is 3; a t read as 0 would say 0
+  CHECK(value("binompmf(1, 2, p)", &s) == doctest::Approx(0.42)); // the count and the trials are whole numbers, the chance is not
+  CHECK(value("choose(4, min(b, 9))", &s) == 6); // the smaller of two hands its numbers on
+  CHECK(value("sin(min(b, 9))", &s) == doctest::Approx(std::sin(2.37)));
+  CHECK(value("sum(i, 1, 2 * b, i)", &s) == 10); // a sum runs between whole numbers: to 4, never to the 5 that 4.74 rounds to
+  CHECK(value("sum(i, 1, 2, b)", &s) == doctest::Approx(4.74)); // what it adds up is any number
+  CHECK(value("iter(x, 0, b, x + 1)", &s) == 2);
+  CHECK(value("bit(if(b > 2.2, b, 9), 0)", &s) == 0); // the test reads 2.37, the branch taken is the whole number asked for
+  CHECK(value("randint(1, 6, b)", &s) == value("randint(1, 6, 2)")); // which draw is a whole number
+  CHECK(value("coin(p, b)", &s) == value("coin(0.3, 2)"));
+  CHECK(s.whole == false); // and afterwards the stage is read as before
+
+  std::string err;
+  std::vector<std::string> names;
+  exprWholeNames(*parseExpr("choose(n, 2) + sin(x) + bit(a + b, 3 - k) + binompmf(j, m, p) + floor(t) + sum(i, 1, top, q)", err), names);
+  std::sort(names.begin(), names.end());
+  CHECK(names == std::vector<std::string>{"a", "b", "j", "k", "m", "n", "top"});
+  CHECK(calc::wholeArgs("coin") == 6);  // coin(p, i, stream): not the chance
+  CHECK(calc::wholeArgs("sqrt") == 0);
+}
+
 TEST_CASE("each: one line for every whole number of the range, the name written in") {
   Script s;
   REQUIRE(s.parse("each k in 1..4: mark d{k} dot roll x={k} y={k^2 + 2k} z={k/10} w={k^2 + a} label=\"n = {k}, 2^{5 - k}\"\n"));

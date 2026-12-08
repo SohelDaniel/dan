@@ -25,10 +25,12 @@ static void rangeOf(const Mark &m, double value, double &lo, double &hi) {
   if (hi <= lo) hi = lo + 1;
 }
 
-// ...and its stops: about a hundred
+// ...and its stops: about a hundred, or the whole numbers when the number is a count (something reads it as a
+// whole number: at 2.3 coins choose(n, 2) has no value)
 void Engine::sliderRange(const Mark &m, double &lo, double &hi, double &step) {
   rangeOf(m, num(m, "value"), lo, hi);
   step = std::pow(10, std::floor(std::log10((hi - lo) / 100)));
+  if (step < 1 && readWhole(m.id)) step = 1;
 }
 
 // one row, centred under the stage: name, track, value
@@ -75,9 +77,9 @@ void Engine::pointer(Vector2 p, bool down) {
   for (auto &c : cs) {
     Mark *m = mark(c.id);
     if (c.id != dragging_ || !m) continue;
-    double t = std::clamp((p.x - c.track.x) / c.track.width, 0.f, 1.f);
-    double step = std::pow(10, std::floor(std::log10((c.hi - c.lo) / 100))); // about a hundred stops
-    double v = std::round((c.lo + t * (c.hi - c.lo)) / step) * step;
+    double t = std::clamp((p.x - c.track.x) / c.track.width, 0.f, 1.f), lo, hi, step;
+    sliderRange(*m, lo, hi, step);
+    double v = std::clamp(std::round((lo + t * (hi - lo)) / step), std::ceil(lo / step), std::floor(hi / step)) * step;
     for (size_t i = 0; i < actives_.size();) // the learner's hand wins over a morph in flight
       if (actives_[i].id == c.id) actives_.erase(actives_.begin() + (long)i);
       else i++;

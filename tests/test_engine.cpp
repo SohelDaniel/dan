@@ -3174,3 +3174,94 @@ TEST_CASE("a slope field's formula is its own: a name some sum outside runs thro
   CHECK(valueOf(e, "ref", "v") == doctest::Approx(1 - std::exp(-2.0)).epsilon(0.01));
   CHECK(valueOf(e, "out", "v") == doctest::Approx(valueOf(e, "ref", "v"))); // it was 4.32: the field folded with the sum's k
 }
+
+// what an expression is on this stage at this moment
+static double asked(Engine &e, const std::string &src) {
+  std::string err;
+  ExprPtr x = parseExpr(src, err);
+  REQUIRE_MESSAGE(err.empty(), src << ": " << err);
+  return eval(*x, e);
+}
+
+TEST_CASE("a whole number on its way to another is a whole number where one is wanted: its bits never read \"?\"") {
+  Engine e(live());
+  timed(e, "mark a param value=5 label=\"a\"\nmark b param value=2 label=\"b\"\nmark t param value=0 label=\"t\"\n"
+           "mark p param value=0 label=\"p\"\nmark h param value=2 label=\"h\"\n"
+           "each k in 0..3: mark c{k} box value={bit(unsigned(a + b, 4), 3 - k)} label=\"\"\n"
+           "morph b.value -> 3 2s\nwith morph t.value -> 1 2s\nwith morph p.value -> 1 2s\nwith morph h.value -> 2.5 2s\n");
+  int moving = 0;
+  for (int i = 0; i < 900 && !(asked(e, "b") >= 3); i++) { // b is nothing until its line has run
+    e.update(1.f / 60);
+    const double b = asked(e, "b"), near = std::round(b);
+    if (b < 2.05 || b > 2.95) continue;
+    moving++;
+    CHECK(asked(e, "unsigned(a + b, 4)") == 5 + near); // 7, then 8: what the stage writes for b meanwhile
+    for (int k = 0; k < 4; k++) CHECK(asked(e, "c" + std::to_string(k)) == (((int)(5 + near) >> (3 - k)) & 1));
+    CHECK(e.valueShown("bin(a + b, 4)") == (near == 2 ? "0111" : "1000"));
+    CHECK(e.valueShown("a + b") == (near == 2 ? "7" : "8")); // beside a b written as 2 or 3: never "5 + 2 = 7.46"
+    CHECK(e.valueShown("t * 8") != e.valueShown("t"));       // a clock nothing reads as a whole number: 8t is no count
+    CHECK(asked(e, "sum(i, 1, 2 * b, i)") == (near == 2 ? 10 : 21)); // to 4 or to 6, never to 5
+    CHECK(asked(e, "b * 2") == doctest::Approx(2 * b));              // where any number will do it is the number it is
+    // a clock is no count: under floor() it is read as it is, though it goes from 0 to 1
+    CHECK(asked(e, "bit(floor(t * 8), 0)") == ((int)std::floor(asked(e, "t") * 8) & 1));
+    // a chance on its way from 0 to 1: the count and the trials are whole numbers, the chance never
+    const double p = asked(e, "p");
+    CHECK(asked(e, "binompmf(1, 2, p)") == doctest::Approx(2 * p * (1 - p)));
+    CHECK(std::isnan(asked(e, "bit(h, 0)"))); // on its way to a half it is no whole number, and has no bits
+  }
+  CHECK(moving > 20);
+  runOut(e);
+  CHECK(asked(e, "unsigned(a + b, 4)") == 8);
+  CHECK(std::isnan(asked(e, "bit(h, 0)"))); // nor standing at one
+  CHECK(e.valueShown("bin(h, 4)") == "?");
+}
+
+TEST_CASE("a learner's slider over a count stops at whole numbers; over any other number it stops where it did") {
+  auto stops = [](const std::string &scene, const std::string &id) {
+    Engine e(instant());
+    played(e, scene);
+    std::set<double> at;
+    for (float x = 0; x < 1280; x += 2) { e.pointer({x, 700}, true); at.insert(asked(e, id)); }
+    e.pointer({1279, 700}, false);
+    return at;
+  };
+  auto whole = [](const std::set<double> &at) { return std::all_of(at.begin(), at.end(), [](double v) { return v == std::round(v); }); };
+
+  // read by choose(): at 5.3 things there are no pairs to count
+  auto n = stops("mark n param value=5 range=[1,12] label=\"n\" set=learner\nmark pairs box value={choose(n, 2)} label=\"pairs\"\n", "n");
+  CHECK(whole(n));
+  CHECK(n.size() == 12);
+  // through a thing whose own value is written in terms of it, and in a formula's \val
+  auto a = stops("mark a param value=5 range=[0,8] label=\"a\" set=learner\nmark s param value={a + 2}\nmark top box value={bit(s, 3)} label=\"top bit\"\n", "a");
+  CHECK(whole(a));
+  auto w = stops("mark w param value=3 range=[0,15] label=\"w\" set=learner\nmark f tex tex=\"\\val{bin(w, 4)}\"\n", "w");
+  CHECK(whole(w));
+  CHECK(w.size() == 16);
+  // a steepness, and the chance of a coin though the draws beside it are counted, stop as finely as ever
+  auto k = stops("mark k param value=1 range=[0,2] label=\"k\" set=learner\nmark y box value={k * 2} label=\"y\"\n", "k");
+  CHECK(k.size() > 50);
+  auto p = stops("mark p param value=0.5 range=[0,1] label=\"p\" set=learner\neach i in 1..5: mark c{i} box value={coin(p, i)} label=\"\"\n", "p");
+  CHECK(p.size() > 50);
+}
+
+TEST_CASE("what a count reads is read once for a picture, however many things ask, and afresh for the next") {
+  // 60 rolls, and 60 dots that each stand at their roll's distance from the mean: 60 askers of the same 60 values
+  Engine many(live());
+  timed(many, "schema rolls numberline prop=roll range=[1,6] bin=1\neach k in 1..60: mark r{k} dot roll roll={randint(1, 6, k)}\n"
+              "schema devs numberline prop=dev range=[-3,3] bin=0.5\neach k in 1..60: mark d{k} dot dev dev={r{k}.roll - mean(roll)}\n");
+  runOut(many);
+  CHECK(many.valuesCounted() >= 60);
+  CHECK(many.valuesCounted() <= 2 * 60); // 3600 when every dot had the rolls read for itself
+
+  // the next picture is read afresh: one roll moves the mean, and every distance from it follows on the stage
+  Engine e(live());
+  timed(e, "schema rolls numberline prop=roll range=[0,6]\neach k in 1..4: mark r{k} dot roll roll={k}\n"
+           "schema devs numberline prop=dev range=[-6,6]\neach k in 1..4: mark d{k} dot dev dev={r{k}.roll - mean(roll)}\n"
+           "wait 1s\nmorph r1.roll -> 5 2s\n");
+  for (int i = 0; i < 600 && !(asked(e, "r1.roll") > 1); i++) e.update(1.f / 60); // until the roll starts to move
+  const float was = inkBox(e, "d2").x;
+  CHECK(asked(e, "d2.dev") == doctest::Approx(-0.5).epsilon(0.05));
+  runOut(e);
+  CHECK(asked(e, "mean(roll)") == doctest::Approx(3.5));
+  CHECK(inkBox(e, "d2").x < was - 40); // a whole unit to the left on a line of twelve
+}

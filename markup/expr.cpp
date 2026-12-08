@@ -5,10 +5,13 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <set>
 
 namespace mk {
 
 namespace {
+
+void readAs(Expr &call); // which of its arguments are whole numbers (below): said once, as the call is parsed
 
 struct Parser {
   const std::string &s;
@@ -144,6 +147,7 @@ struct Parser {
           do e->args.push_back(enter() ? compare() : num(0)), deep--; while (eat(','));
           if (!eat(')') && err.empty()) err = "missing ) after arguments of " + name;
         }
+        readAs(*e);
         return e;
       }
       e->kind = Expr::VAR;
@@ -207,6 +211,24 @@ Bound boundForm(const Expr &e) {
   return Bound::None;
 }
 
+// Which of a call's arguments are read as whole numbers. `whole`: the ones a function takes as whole numbers by
+// what it is (calc::wholeArgs), and the ends a sum, a product and a count of steps run between. `same`: the ones
+// read as the call itself is read: what a function hands on (the smaller of two, a remainder), the branches of an
+// if. Anything else reads any number, so floor(t * 8) inside bit() still has its t as it is.
+void readAs(Expr &call) {
+  static const std::set<std::string> passes = {"abs", "min", "max", "mod", "div", "clamp"};
+  const Bound form = boundForm(call);
+  if (call.name == "if" && call.args.size() == 3) call.same = 0b110;
+  else if (form == Bound::Sum || form == Bound::Prod) call.whole = 0b110;
+  else if (form == Bound::Iter) call.whole = 0b100;
+  else if (form != Bound::None) return;
+  else if (passes.count(call.name)) call.same = ~0u;
+  else call.whole = calc::wholeArgs(call.name);
+}
+bool argWhole(const Expr &call, size_t i, bool around) {
+  return i < 32 && ((call.whole >> i & 1) || (around && (call.same >> i & 1)));
+}
+
 // A bound form runs its expression many times, and one may sit inside another: together they get this many runs,
 // then the answer is "not a number". A sum to a million inside a curve would hold the stage up.
 const int kRuns = 20000;
@@ -216,7 +238,8 @@ thread_local long long outermost = 0;  // a number for each outermost one
 
 double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
   // what stands before the expression is read outside the name's scope: the ends of a range are not in it
-  const double a = eval(*e.args[1], ctx, depth), b = form == Bound::Deriv ? 0 : eval(*e.args[2], ctx, depth);
+  auto end = [&](size_t i) { ReadAs as(ctx, argWhole(e, i, false)); return eval(*e.args[i], ctx, depth); };
+  const double a = end(1), b = form == Bound::Deriv ? 0 : end(2);
   if (inside++ == 0) { runs = 0; outermost++; }
   ctx.locals.emplace_back(e.args[0]->name, 0.0);
   const size_t slot = ctx.locals.size() - 1; // by place: a form inside this one grows the list
@@ -369,13 +392,21 @@ double eval(const Expr &e, EvalCtx &ctx, int depth) {
   case Expr::CALL: {
     double v;
     if (e.name == "if" && e.args.size() == 3) { // only the branch taken is read: the other may be nothing yet
-      double c = eval(*e.args[0], ctx, depth + 1);
+      double c;
+      { ReadAs any(ctx, false); c = eval(*e.args[0], ctx, depth + 1); }
       return std::isnan(c) ? NaN : eval(*e.args[c != 0 ? 1 : 2], ctx, depth + 1);
     }
-    if (Bound form = boundForm(e); form != Bound::None) return bound(form, e, ctx, depth + 1);
-    if (ctx.call(e.name, e.args, v, depth + 1)) return v;
+    {
+      ReadAs any(ctx, false); // a form's runs, a curve, a count: what they read is any number
+      if (Bound form = boundForm(e); form != Bound::None) return bound(form, e, ctx, depth + 1);
+      if (ctx.call(e.name, e.args, v, depth + 1)) return v;
+    }
+    const bool around = ctx.whole;
     std::vector<double> a;
-    for (auto &x : e.args) a.push_back(eval(*x, ctx, depth + 1));
+    for (size_t i = 0; i < e.args.size(); i++) {
+      ReadAs as(ctx, argWhole(e, i, around));
+      a.push_back(eval(*e.args[i], ctx, depth + 1));
+    }
     if (builtin(e.name, a, v)) return v;
     return NaN;
   }
@@ -386,6 +417,14 @@ double eval(const Expr &e, EvalCtx &ctx, int depth) {
 void exprNames(const Expr &e, std::vector<std::string> &out) {
   if (e.kind == Expr::VAR || e.kind == Expr::MEMBER || e.kind == Expr::CALL) out.push_back(e.name);
   for (auto &a : e.args) exprNames(*a, out);
+}
+
+void exprWholeNames(const Expr &e, std::vector<std::string> &out, bool whole) {
+  if (e.kind == Expr::VAR || e.kind == Expr::MEMBER) {
+    if (whole) out.push_back(e.name);
+    return;
+  }
+  for (size_t i = 0; i < e.args.size(); i++) exprWholeNames(*e.args[i], out, e.kind == Expr::CALL ? argWhole(e, i, whole) : whole);
 }
 
 bool exprUses(const Expr &e, const std::string &name) {

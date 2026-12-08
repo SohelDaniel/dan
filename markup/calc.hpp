@@ -18,6 +18,10 @@ bool fn(const std::string &name, const std::vector<double> &args, double &out);
 // The i-th draw of stream j: a number in [0, 1) that depends on nothing else
 double uniform(double i, double j = 0);
 
+// Which arguments of a function are whole numbers by what the function is (bit i: argument i): the n of fact(n),
+// both of choose(n, k), the number and the width of unsigned(x, 8), the numbers that say which draw. 0: none
+unsigned wholeArgs(const std::string &name);
+
 // A whole number written in base 2, 8 or 16 with at least `digits` digits ("00001101", "0d"); a negative one as
 // its two's complement pattern of that many digits. "?" for what is not a whole number or does not fit
 std::string inBase(double v, int base, int digits);

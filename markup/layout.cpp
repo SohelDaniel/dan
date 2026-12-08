@@ -86,6 +86,10 @@ float Engine::dotRadius(const Mark &m) {
 std::string Engine::valueText(const Mark &m, const std::string &key) {
   double v = num(m, key);
   if (!std::isfinite(v)) return "?";
+  if (readWhole(m.id)) { // a count on its way to another is written as what reads it takes it for
+    ReadAs count(*this, true);
+    v = arriving(m.id, key, v);
+  }
   std::string s = fmtNum(shownWhole(&m, key) ? std::round(v) : v);
   if (auto u = findProp(m.props, "unit"); u && u->type == Value::STR) {
     if (u->str == "$" || u->str == "€" || u->str == "£") s = u->str + s;
@@ -788,6 +792,12 @@ void Engine::layoutPointers() {
 }
 
 void Engine::layout(float dt) {
+  // one picture: what a count reads is read once for all who ask (Engine::call)
+  struct OnePicture {
+    Engine &e;
+    explicit OnePicture(Engine &of) : e(of) { e.counted_.clear(); e.valuesCounted_ = 0; e.oneLayout_ = true; }
+    ~OnePicture() { e.oneLayout_ = false; e.counted_.clear(); }
+  } picture(*this);
   lastDt_ = dt;
   for (auto &[id, m] : marks_) { m.positioned = false; m.anchorBottom = false; m.direct = false; m.culled = false; }
   computeRanges(dt);

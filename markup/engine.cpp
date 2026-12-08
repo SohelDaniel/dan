@@ -600,6 +600,7 @@ void Engine::reset() {
   bornAt_.clear();
   clock_ = 0;
   lastTex_.clear();
+  countsKnown_ = false;
   labelSlots_.clear();
   linkSlots_.clear();
   audioLog_.clear();
@@ -843,15 +844,26 @@ bool Engine::var(const std::string &name, double &out) {
   if (!m) return false;
   std::string k = magProp(*m);
   if (k.empty()) return false;
-  out = num(*m, k);
+  out = arriving(name, k, num(*m, k));
   return true;
 }
 bool Engine::member(const std::string &id, const std::string &prop, double &out) {
   Obj *o = find(id);
   if (!o) return false;
   bool ok;
-  out = num(*o, prop, &ok);
+  out = arriving(id, prop, num(*o, prop, &ok));
   return ok;
+}
+// A number on its way from one whole number to another, read where a whole number is wanted (the b of bit(b, 0)
+// while b goes from 2 to 3), is the nearer whole number: what the stage writes for it meanwhile. bit(2.37, 0) has
+// no value, and four boxes of bits read "?" for the second their number moved. At rest, or on its way to or from
+// anything else, a number is what it is, and bit() of a half still has no value.
+double Engine::arriving(const std::string &id, const std::string &prop, double v) const {
+  if (!whole) return v;
+  for (auto &a : actives_)
+    if (a.kind == Active::NUM && a.id == id && a.prop == prop && a.from == std::round(a.from) && a.to == std::round(a.to))
+      return std::round(v);
+  return v;
 }
 // One reading of a count (`mean(score)`) with the counts met inside it: the properties being counted, outermost
 // first; the values of each property once they are read (nothing on the stage changes while one expression is
@@ -883,6 +895,12 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
     if (std::find(c.asking.begin(), c.asking.end(), prop) != c.asking.end()) { c.knot = true; return true; }
     const bool outermost = c.asking.empty();
     auto known = c.known.find(prop);
+    // While one picture is laid out nothing on the stage changes, and 200 dots that each stand at their distance
+    // from the mean asked for the same 200 values 200 times a frame (18 ms of a frame's 16). They are read once.
+    // Not as things were (a trail), nor for a layer of a 3D field, nor in a form: those have readings of their own.
+    const bool once = outermost && oneLayout_ && !std::isfinite(histT_) && !hasZ_ && !c.form;
+    if (once && known == c.known.end())
+      if (auto laid = counted_.find(prop); laid != counted_.end()) known = c.known.emplace(prop, laid->second).first;
     if (known == c.known.end()) {
       std::vector<double> read;
       c.asking.push_back(prop);
@@ -895,11 +913,14 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
         static const std::set<std::string> notThings = {"label", "param", "tex", "card", "code"};
         if (std::string kind = effectiveKind(*m); notThings.count(kind) || isAnnotationKind(kind)) continue;
         if (c.knot || ++c.read > kCountMost) break;
+        valuesCounted_++;
         if (double x = v->type == Value::NUM ? v->num : num(*v, depth); std::isfinite(x)) read.push_back(x);
       }
       c.asking.pop_back();
-      if (c.knot || c.read > kCountMost) read.clear();
+      const bool sound = !c.knot && c.read <= kCountMost;
+      if (!sound) read.clear();
       known = c.known.emplace(prop, std::move(read)).first;
+      if (once && sound) counted_[prop] = known->second;
     }
     std::vector<double> vals = known->second;
     if (outermost) { if (c.form) c.knot = false; else c = Counting{}; }
@@ -1228,6 +1249,7 @@ bool Engine::viewToCome(const Step &s) const {
 }
 
 void Engine::execStep(size_t idx) {
+  countsKnown_ = false; // what is written changes: which things are read as whole numbers is asked afresh
   const Step &s = script_.steps[idx];
   if (s.main.verb == Verb::SAY) sayStep_ = idx;
   // A line that waits for a word is made in the view it was written under. Its word comes while the sentence
@@ -2051,6 +2073,7 @@ void Engine::tickActives(float dt) {
       }
     }
     if (k >= 1) {
+      countsKnown_ = false; // a morph may end in an expression, or in a formula with other values in it
       if (a.kind == Active::FLIGHT) {
         revealRef(a.dest);
         Active p;
@@ -2378,18 +2401,59 @@ float Engine::texSize(const Mark &m) {
   return ok && std::isfinite(s) && s > 4 ? (float)s : 38.f;
 }
 
-std::string Engine::texSource(const std::string &raw) {
-  std::string out;
-  size_t i = 0;
-  for (size_t p; (p = raw.find("\\val{", i)) != std::string::npos;) {
-    out += raw.substr(i, p - i);
+// every \val{…} of a formula's source: where it starts, where it ends, and what is inside
+static void eachVal(const std::string &raw, const std::function<void(size_t, size_t, const std::string &)> &seen) {
+  for (size_t p, i = 0; (p = raw.find("\\val{", i)) != std::string::npos;) {
     size_t q = p + 5;
     int depth = 1;
     while (q < raw.size() && depth > 0) { if (raw[q] == '{') depth++; if (raw[q] == '}') depth--; q++; }
-    out += valueText(raw.substr(p + 5, q - p - 6));
+    seen(p, q, raw.substr(p + 5, q - p - 6));
     i = q;
   }
+}
+
+std::string Engine::texSource(const std::string &raw) {
+  std::string out;
+  size_t i = 0;
+  eachVal(raw, [&](size_t from, size_t to, const std::string &inner) {
+    out += raw.substr(i, from - i) + valueText(inner);
+    i = to;
+  });
   return out + raw.substr(i);
+}
+
+const Value &Engine::valExpr(const std::string &inner) {
+  auto it = texExpr_.find(inner);
+  if (it == texExpr_.end()) it = texExpr_.emplace(inner, Value::parse("{" + inner + "}")).first;
+  return it->second;
+}
+
+// Whether the stage reads this thing as a whole number somewhere: named in an argument that is one (choose(n, 2),
+// bit(a + b, 0)) in some thing's value or in a formula's \val{}, also through a thing so read whose own value is
+// written in terms of it. Such a number is a count, and a learner's slider over it stops at whole numbers.
+bool Engine::readWhole(const std::string &id) {
+  if (countsKnown_) return counts_.count(id);
+  std::vector<std::string> names;
+  auto read = [&](const std::vector<Prop> &props) {
+    for (auto &p : props) {
+      if (p.val.type == Value::EXPR && p.val.expr) exprWholeNames(*p.val.expr, names);
+      if (p.val.type == Value::STR)
+        eachVal(p.val.str, [&](size_t, size_t, const std::string &inner) {
+          if (const Value &v = valExpr(inner); v.expr) exprWholeNames(*v.expr, names);
+        });
+    }
+  };
+  for (auto &[_, m] : marks_) read(m.props);
+  for (auto &[_, l] : links_) read(l.props);
+  counts_.clear();
+  for (size_t i = 0; i < names.size() && i < 4096; i++) { // the list grows as the things read lead to others
+    if (!counts_.insert(names[i]).second) continue;
+    Mark *m = mark(names[i]);
+    if (const Value *own = m ? findProp(m->props, magProp(*m)) : nullptr; own && own->type == Value::EXPR && own->expr)
+      exprWholeNames(*own->expr, names, true);
+  }
+  countsKnown_ = true; // until a line changes what is written (execStep, a morph that ends in an expression)
+  return counts_.count(id);
 }
 
 // Whether an expression makes whole numbers out of whole numbers: adding, multiplying, counting, a draw of a die.
@@ -2414,23 +2478,40 @@ bool Engine::shownWhole(const Mark *m, const std::string &key) {
   return !(own && own->type == Value::EXPR && own->expr && !wholeMade(*own->expr));
 }
 
+// An expression over counts and nothing else, which makes whole numbers of whole numbers: the a + b written beside
+// bit(a + b, 0). It is a count too, and is written as one while a or b moves: "5 + 2 = 7.46" stood on the stage
+// for the second that b went from 2 to 3, beside a b written as 2.
+bool Engine::overCounts(const Expr &e) {
+  if (!wholeMade(e)) return false;
+  std::vector<std::string> names;
+  exprNames(e, names);
+  bool any = false;
+  for (auto &n : names) {
+    if (!mark(n)) continue; // a function, pi
+    if (!readWhole(n)) return false;
+    any = true;
+  }
+  return any;
+}
+
 std::string Engine::valueText(const std::string &inner) {
-  auto it = texExpr_.find(inner);
-  if (it == texExpr_.end()) it = texExpr_.emplace(inner, Value::parse("{" + inner + "}")).first;
+  const Value &val = valExpr(inner);
   // bin(13, 8) is 00001101, hex(255) is ff: a number as it is written in another base is writing, not a number
-  if (const Expr *e = it->second.expr.get(); e && e->kind == Expr::CALL && (e->args.size() == 1 || e->args.size() == 2))
+  if (const Expr *e = val.expr.get(); e && e->kind == Expr::CALL && (e->args.size() == 1 || e->args.size() == 2))
     if (int base = e->name == "bin" ? 2 : e->name == "oct" ? 8 : e->name == "hex" ? 16 : 0) {
       Elsewhere own(*this);
+      ReadAs wholeNumbers(*this, true); // both are whole numbers by what the function is
       double digits = e->args.size() == 2 ? eval(*e->args[1], *this) : 1;
       return calc::inBase(eval(*e->args[0], *this), base, std::isfinite(digits) ? (int)std::clamp(digits, 1.0, 64.0) : 1);
     }
-  double v = num(it->second);
+  const Expr *e = val.expr.get();
+  ReadAs counts(*this, e && overCounts(*e));
+  double v = num(val);
   std::string prop = inner;
   Mark *of = nullptr;
   if (size_t dot = inner.find('.'); dot != std::string::npos) { prop = inner.substr(dot + 1); of = mark(inner.substr(0, dot)); }
   else if ((of = mark(inner))) prop = magProp(*of);
   // an expression over it is shown whole only if it makes whole numbers (the mean less a height is -6.67, not 7)
-  const Expr *e = it->second.expr.get();
   return std::isfinite(v) ? fmtNum(shownWhole(of, prop) && (!e || wholeMade(*e)) ? std::round(v) : v) : "?";
 }
 

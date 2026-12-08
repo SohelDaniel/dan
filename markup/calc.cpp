@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <map>
 
 namespace mk::calc {
 
@@ -135,6 +136,16 @@ std::string inBase(double v, int base, int digits) {
   for (; u; u /= (uint64_t)base) s.insert(s.begin(), "0123456789abcdef"[u % (uint64_t)base]);
   if ((int)s.size() < digits) s.insert(0, (size_t)digits - s.size(), '0');
   return s;
+}
+
+unsigned wholeArgs(const std::string &n) {
+  static const std::map<std::string, unsigned> args = {
+    {"gcd", 3}, {"lcm", 3}, {"fact", 1}, {"choose", 3}, {"isprime", 1}, {"band", 3}, {"bor", 3}, {"bxor", 3},
+    {"shl", 3}, {"shr", 3}, {"bit", 3}, {"ones", 1}, {"unsigned", 3}, {"signed", 3}, {"bnot", 3},
+    {"bin", 3}, {"oct", 3}, {"hex", 3}, {"binompmf", 3}, {"binomcdf", 3}, {"poissonpmf", 1}, {"poissoncdf", 1},
+    {"geompmf", 1}, {"rand", 3}, {"randn", 3}, {"randint", 15}, {"coin", 6}};
+  auto it = args.find(n);
+  return it == args.end() ? 0 : it->second;
 }
 
 bool fn(const std::string &n, const std::vector<double> &a, double &out) {

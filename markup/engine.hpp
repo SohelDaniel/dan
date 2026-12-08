@@ -430,6 +430,8 @@ public:
   const std::vector<std::string> &parseErrors() const { return script_.errors; }
   std::vector<std::string> lintMessages() const { return {lint_.begin(), lint_.end()}; }
   double curveAt(const std::string &id, double x) { Mark *m = mark(id); return m ? pathAt(*m, x) : NAN; } // tests
+  std::string valueShown(const std::string &inner) { return valueText(inner); } // tests: a \val{…} as it is written now
+  long valuesCounted() const { return valuesCounted_; } // tests: the values the counts read for the last picture laid out
   const std::string &path() const { return path_; }
   float time() const { return clock_; }
   // (start time, wav file) for every narrated line, so a recording can be given its soundtrack
@@ -666,6 +668,15 @@ private:
   // ---- formulas (tex marks)
   std::string texSource(const std::string &raw);   // \val{expr} -> the value now
   std::string valueText(const std::string &expr);  // a value as shown and spoken: integers stay integers
+  const Value &valExpr(const std::string &inner);  // the expression inside a \val{…}, read once
+  double arriving(const std::string &id, const std::string &prop, double v) const; // a number read as a whole number while it moves between two
+  bool readWhole(const std::string &id);           // the stage reads this thing as a whole number somewhere: a count
+  bool overCounts(const Expr &e);                  // an expression over counts only, that makes whole numbers of them
+  std::set<std::string> counts_;                   // the things so read, worked out once...
+  bool countsKnown_ = false;                       // ...until a line changes what is written
+  std::map<std::string, std::vector<double>> counted_; // a property's values as a count reads them (mean(roll)), kept while one picture is laid out
+  bool oneLayout_ = false;                         // ...which is now
+  long valuesCounted_ = 0;                         // how many values the counts read for that picture
   TexPtr texNow(const Mark &m);                     // current layout (last good one while typesetting)
   float texSize(const Mark &m);                     // font px
   std::map<std::string, TexPtr> lastTex_;

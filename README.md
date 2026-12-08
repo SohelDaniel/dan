@@ -568,7 +568,7 @@ mark t   table cols=3 cells=[step,lo,hi, 1,0,4]                          # first
 
 Say what a value is and the stage computes it, live: move a number it leans on and everything drawn from it follows. Never work a number out yourself when the stage can.
 
-- Whole numbers: `floor(x)` `ceil` `round`, `mod(a, n)` `div(a, n)` `gcd` `lcm` `fact(n)` `choose(n, k)` `isprime(n)`.
+- Whole numbers: `floor(x)` `ceil` `round`, `mod(a, n)` `div(a, n)` `gcd` `lcm` `fact(n)` `choose(n, k)` `isprime(n)`. A count has to be whole: `fact`, `choose`, `gcd`, the bit functions and the number of a draw have no value at 2.5. Morph a count from one whole number to another and they step with it; a slider over a count stops at whole numbers.
 - Tests are 1 or 0: `{x > 2}`, `<` `<=` `>=` `==` `!=`, `and(p, q)` `or` `not`; `if(test, a, b)` picks one.
 - Bits: `band` `bor` `bxor` `shl` `shr`, `bit(n, i)` (bit i, counted from 0), `ones(n)`, and with a width `unsigned(x, 8)` (wraps), `signed(x, 8)` (reads two's complement), `bnot(x, 8)`. `\val{bin(n, 8)}` writes 00001101 (also `oct`, `hex`): show a pattern on the stage, say what it means.
 - Chance: `binompmf(k, n, p)` `binomcdf` `poissonpmf(k, mean)` `poissoncdf` `geompmf(k, p)` `normalpdf(x, mean, sd)` `normalcdf` `exppdf(x, rate)` `expcdf`.

@@ -20,6 +20,9 @@ struct Expr {
   std::string name, member; // VAR: name; MEMBER: name.member; CALL: name(args)
   char op = 0;              // BIN: + - * / ^, and comparisons: < > l (<=) g (>=) = (==) ! (!=)
   std::vector<ExprPtr> args;
+  // CALL, said once when it is parsed: the arguments read as whole numbers (bit i: the n of bit(n, 0)), and those
+  // read as the call itself is (what min, abs or a remainder hand on, the branches of an if)
+  unsigned whole = 0, same = 0;
 };
 
 // The engine resolves names; return false from a hook to fall back to built-ins.
@@ -32,6 +35,9 @@ struct EvalCtx {
   const char *yName = "y";  // "v" for a parametric surface
   // the names bound around what is being read, innermost last: the k of sum(k, 1, n, …)
   std::vector<std::pair<std::string, double>> locals;
+  // Inside an argument that is a whole number by what its function is (the n of bit(n, 0)): the engine reads a
+  // number that is on its way from one whole number to another as the nearer of them
+  bool whole = false;
   virtual ~EvalCtx() = default;
   virtual bool var(const std::string &name, double &out) = 0;
   virtual bool member(const std::string &id, const std::string &prop, double &out) = 0;
@@ -49,6 +55,15 @@ struct Elsewhere {
   Elsewhere &operator=(const Elsewhere &) = delete;
 };
 
+// What is written inside an argument is read as that argument is: as whole numbers, or as any numbers
+struct ReadAs {
+  EvalCtx &ctx;
+  bool kept;
+  ReadAs(EvalCtx &c, bool whole) : ctx(c), kept(c.whole) { c.whole = whole; }
+  ~ReadAs() { ctx.whole = kept; }
+  ReadAs(const ReadAs &) = delete;
+};
+
 ExprPtr parseExpr(const std::string &src, std::string &err);
 // Which outermost bound form is being worked out: a number of its own while one runs, 0 outside any. Its name is
 // hidden from every other thing's value, so nothing it asks of the stage changes from one run to the next.
@@ -56,6 +71,9 @@ long long boundRun();
 double eval(const Expr &e, EvalCtx &ctx, int depth = 0);
 // every identifier the expression mentions (ids of marks it depends on)
 void exprNames(const Expr &e, std::vector<std::string> &out);
+// the names it reads as whole numbers: what stands in an argument that is one (the n and k of choose(n, k), the
+// a and b of bit(a + b, 0)). `whole`: the expression as a whole is read so
+void exprWholeNames(const Expr &e, std::vector<std::string> &out, bool whole = false);
 // whether the expression reads `name` as the outside world's (a name a form binds is its own inside that form)
 bool exprUses(const Expr &e, const std::string &name);
 
