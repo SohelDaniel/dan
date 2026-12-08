@@ -138,10 +138,16 @@ Read that night, over all releases: the Mac's archive 23 times over six releases
    small files). Three whole fetches of one file within seconds, from one address: the number rose by one. A
    request for the headers only (HEAD): by one. A request that stopped at GitHub's redirect and never asked
    for the file: by one. So the count is taken where GitHub hands out the redirect; the same address asking
-   again soon after is not counted again (how long "soon" is was not measured); and a link checker or a
+   again soon after is not counted again (how long "soon" is: under two minutes, below); and a link checker or a
    crawler that only touches the address is a "download". This explains the two places the numbers did not
    add up: for one release four fetches known to have happened read as three (three of them were checks
-   minutes apart), and the installer's count is lower than the runs of the line known to have been made. It
+   minutes apart), and the installer's count is lower than the runs of the line known to have been made.
+   **How long "soon" is** (a second probe the same night, 03:31 to 04:57, again on old releases' small
+   files): two fetches of one file 2 minutes apart raised its number by two (6 to 8), two fetches 20 minutes
+   apart by two (6 to 8), two fetches 70 minutes apart by two (3 to 5). So the window in which a repeated
+   request is not counted is longer than a few seconds and shorter than two minutes. For the explanation
+   just given to hold, two of those three checks must have been less than two minutes apart, which nobody
+   timed; the other reading is that one of the four fetches had not yet shown when the number was read. It
    also means the checks weigh less in the count than their number: of the ten made on the Mac between six
    and ten were counted, so the fetches by anybody else are between 10 and 14 there, and 2 to 4 on Windows.
    One thing is still unexplained: on one release's first day the archive had been asked for three times by

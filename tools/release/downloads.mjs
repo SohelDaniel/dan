@@ -6,7 +6,7 @@
 //
 // What the number is (measured 2026-12-08, research_notes/sharing-and-accounts/notes.md, section 7): a request
 // that reached GitHub's redirect to the file, whether or not the file was then fetched; one address asking again
-// soon after is counted once; it shows some minutes late. So it is an upper bound on downloads and says nothing
+// within seconds is counted once, and two minutes later it is counted again; it shows some minutes late. So it is an upper bound on downloads and says nothing
 // of people. The developer's own checks of a release with the real line are in it too, which is what `mine.tsv`
 // is for: what is left when those are taken away is the nearest thing there is to "by others".
 //
@@ -82,7 +82,8 @@ export function lately(history, days = 3) {
 }
 
 // How many of a system's downloads were anybody else's: [at least, at most]. A row of mine.tsv is one sitting
-// (fetches made minutes apart from this Mac): GitHub counted it at least once and at most as often as it fetched.
+// (fetches made from this Mac within two minutes of each other): GitHub counted it at least once and at most as
+// often as it fetched. Fetches further apart are each counted, so each is a row of its own.
 export function others(rows, mine) {
   let least = 0, most = 0;
   for (const r of rows) {
