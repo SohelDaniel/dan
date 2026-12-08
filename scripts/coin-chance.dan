@@ -1,0 +1,12 @@
+# A simulation that follows a number: the same 120 games at every chance, so the piles slide and never reshuffle.
+title "How does the chance of heads shape ten flips?"
+schema numberline prop=heads range=[0,10] bin=1
+
+mark p param value=0.5 range=[0,1] set=learner label="chance of heads p"
+each g in 1..120: mark g{g} dot game heads={sum(i, 1, 10, coin(p, i, g))}
+mark avg label heads={mean(heads)} color=yellow label="mean"
+mark ex tex tex="10p = \val{10*p} \qquad P(\text{exactly 5}) = \val{binompmf(5, 10, p)}"
+Say: "Each dot is one game of ten flips of a fair coin, and the piles lean on five."
+Say: "Now |tilt|tilt the coin, and every game slides to the right."
+@tilt morph p.value -> 0.8 3s
+Say: "The mean followed to {mean(heads)}, and exactly five heads became rare."

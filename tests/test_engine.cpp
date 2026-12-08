@@ -2,6 +2,7 @@
 // annotations, the learner's sliders. Each case is a bug that once shipped, or a rule the dictionary makes.
 //   make test
 #include "doctest/doctest.h"
+#include "../markup/calc.hpp"
 #include "../markup/engine.hpp"
 #include "../rm/raymanim.hpp"
 #include <sstream>
@@ -2837,3 +2838,179 @@ TEST_CASE("cue: a cued line written after un-cued lines that change the same thi
   CHECK(timed.readback(false).find("items=[0, 6, 6, 0]") != std::string::npos);
 }
 
+
+// ---- what a scene states and the engine works out: each, the draws, counts, the bound forms ----
+
+static const char *kDice = "schema numberline prop=total bin=1\n"
+                           "each k in 1..40: mark r{k} dot roll total={randint(1,6,k) + randint(1,6,k,2)}\n"
+                           "mark avg label total={mean(total)} label=\"mean\"\n"
+                           "Say: \"Forty rolls of two dice, and their mean is {mean(total)}.\"\n";
+
+static double worked(const char *fn, const std::vector<double> &args) {
+  double out = NAN;
+  calc::fn(fn, args, out);
+  return out;
+}
+
+// the scene however it arrives: whole, and cut after each of its lines as the chat sends it
+static void sameInPieces(const std::string &text, const std::string &end) {
+  for (size_t cut = text.find('\n'); cut != std::string::npos && cut + 1 < text.size(); cut = text.find('\n', cut + 1)) {
+    Engine parts(instant());
+    initFonts();
+    REQUIRE(parts.loadText(text.substr(0, cut + 1)));
+    parts.runToEnd();
+    parts.appendText(text.substr(cut + 1));
+    parts.runToEnd();
+    for (int i = 0; i < 5; i++) parts.update(1.f / 60);
+    CHECK_MESSAGE(parts.readback(false) == end, "cut after " << cut << " characters");
+  }
+}
+
+TEST_CASE("each: forty lines from one are the forty written by hand, read back as plain lines, however they arrive") {
+  std::string hand = "schema numberline prop=total bin=1\n";
+  for (int k = 1; k <= 40; k++) {
+    std::string n = std::to_string(k);
+    hand += "mark r" + n + " dot roll total={randint(1,6," + n + ") + randint(1,6," + n + ",2)} label=\"\"\n";
+  }
+  hand += "mark avg label total={mean(total)} label=\"mean\"\nSay: \"Forty rolls of two dice, and their mean is {mean(total)}.\"\n";
+  Engine made(instant()), byHand(instant());
+  played(made, kDice);
+  played(byHand, hand);
+  const std::string end = made.readback(false);
+  CHECK(end == byHand.readback(false));
+  CHECK(end.find("each ") == std::string::npos); // read back as what the stage was given: plain lines (axiom 6)
+  Engine again(instant());
+  played(again, end);
+  CHECK(again.readback(false) == end);
+  double sum = 0;
+  for (int k = 1; k <= 40; k++) {
+    double roll = worked("randint", {1, 6, (double)k}) + worked("randint", {1, 6, (double)k, 2});
+    CHECK(valueOf(made, "r" + std::to_string(k), "total") == roll); // the same roll on every run and every system
+    CHECK((roll >= 2 && roll <= 12));
+    sum += roll;
+  }
+  CHECK(valueOf(made, "avg", "total") == doctest::Approx(sum / 40)); // of the forty rolls: the marker is no forty-first
+  const std::string said = made.spokenLines().back();
+  size_t at = said.find("mean is ");
+  REQUIRE(at != std::string::npos);
+  CHECK(std::strtod(said.c_str() + at + 8, nullptr) == doctest::Approx(sum / 40).epsilon(0.01)); // and it is said
+  for (auto &l : made.lintMessages()) CHECK_MESSAGE(l.find("each") == std::string::npos, l);
+  sameInPieces(kDice, end);
+}
+
+TEST_CASE("each: a cued line makes its things on the word, a name made from the number is asked like any other") {
+  const std::string scene = "mark base param value=160\nSay: \"Four people |row|stand in a row.\"\n"
+                            "@row each k in 1..4: mark h{k} dot person height={base + 10k}\n"
+                            "each k in 2..4: link l{k} arrow h{k-1} -> h{k}\n"
+                            "each k in 1..4: mark o{k} label off={h{k}.height - mean(height)}\n"
+                            "Say: \"The tallest is {maxof(height)}.\"\n";
+  Engine e(instant());
+  played(e, scene);
+  for (auto &l : e.lintMessages()) CHECK_MESSAGE(l.find("link:") == std::string::npos, l); // h1..h4 are there for the links
+  CHECK(valueOf(e, "h3", "height") == 190);
+  CHECK(valueOf(e, "o1", "off") == -15); // 170 against a mean of 185
+  CHECK(valueOf(e, "o4", "off") == 15);
+  CHECK(e.spokenLines().back().find("200") != std::string::npos);
+  sameInPieces(scene, e.readback(false));
+  Engine timed(live()); // on a stage that takes its time the four arrive with the word, not before
+  REQUIRE(timed.loadText(scene));
+  timed.update(1.f / 60);
+  CHECK(timed.readback(false).find("mark h1 ") == std::string::npos);
+  runOut(timed);
+  CHECK(timed.readback(false).find("mark h4 ") != std::string::npos);
+}
+
+TEST_CASE("a count reads what the engine works out, and never the thing that shows the count") {
+  Engine e(instant());
+  played(e, "mark a param value=1\neach k in 1..5: mark d{k} dot piece v={k^2 + a}\n"
+            "mark avg label v={mean(v)} label=\"mean\"\nmark n label w={count(v)}\nmark all label w2={sum(v)}\n"
+            "mark top label w3={maxof(v)}\nmark spread label w4={sd(v)}\n");
+  CHECK(valueOf(e, "avg", "v") == doctest::Approx(12)); // (1 + 4 + 9 + 16 + 25) / 5 + 1
+  CHECK(valueOf(e, "n", "w") == 5);                     // five pieces: the marker at their mean is not a sixth
+  CHECK(valueOf(e, "all", "w2") == 60);
+  CHECK(valueOf(e, "top", "w3") == 26);
+  CHECK(valueOf(e, "spread", "w4") == doctest::Approx(std::sqrt(74.8)));
+  e.appendText("morph a.value -> 3\n"); // and it follows the number they lean on
+  e.runToEnd();
+  CHECK(valueOf(e, "avg", "v") == doctest::Approx(14));
+  Engine plain(instant()); // numbers written out, as before
+  played(plain, "schema numberline prop=score\nmark ana dot student score=62\nmark ben dot student score=70\n"
+                "mark avg label score={mean(score)} label=\"mean\"\nmark n label k={count(score)}\nmark s label k2={sum(score)}\n");
+  CHECK(valueOf(plain, "avg", "score") == 66);
+  CHECK(valueOf(plain, "n", "k") == 2);
+  CHECK(valueOf(plain, "s", "k2") == 132);
+  Engine modes(instant());
+  played(modes, "mark x1 dot t v=3\nmark x2 dot t v=5\nmark x3 dot t v=5\nmark x4 dot t v=7\nmark x5 dot t v=3\n"
+                "mark m label w={mode(v)}\nmark va label w2={variance(v)}\n");
+  CHECK(valueOf(modes, "m", "w") == 3); // of two piles as tall, the first
+  CHECK(valueOf(modes, "va", "w2") == doctest::Approx(2.24));
+  Engine loop(instant()); // counts that ask each other have no value, and say so instead of hanging
+  played(loop, "each k in 1..150: mark q{k} dot t a={mean(b) + k} b={mean(c) + k} c={mean(d) + k} d={mean(a) + k}\nmark out label w={mean(a)}\n");
+  double v = 0;
+  loop.member("out", "w", v);
+  CHECK(std::isnan(v));
+}
+
+static const char *kCoin = "schema numberline prop=heads range=[0,10] bin=1\n"
+                           "mark p param value=0.5 range=[0,1] set=learner label=\"chance of heads\"\n"
+                           "each g in 1..60: mark g{g} dot game heads={sum(i, 1, 10, coin(p, i, g))}\n"
+                           "mark avg label heads={mean(heads)} label=\"mean\"\n";
+
+TEST_CASE("a number the learner moves reruns a simulation: the same sixty games, more heads at a higher chance") {
+  Engine e(instant());
+  played(e, kCoin);
+  std::vector<double> half;
+  for (int g = 1; g <= 60; g++) half.push_back(valueOf(e, "g" + std::to_string(g), "heads"));
+  CHECK(valueOf(e, "avg", "heads") == doctest::Approx(5).epsilon(0.1)); // 600 fair flips
+  for (auto [chance, mean] : {std::pair{0.8, 8.0}, {1.0, 10.0}, {0.0, 0.0}}) {
+    e.appendText("morph p.value -> " + std::to_string(chance) + "\n");
+    e.runToEnd();
+    CHECK(valueOf(e, "avg", "heads") == doctest::Approx(mean).epsilon(0.1));
+    for (int g = 1; g <= 60; g++) { // a flip that was heads at a lower chance is heads at a higher one
+      double now = valueOf(e, "g" + std::to_string(g), "heads");
+      CHECK((chance >= 0.5 ? now >= half[g - 1] : now <= half[g - 1]));
+    }
+  }
+  Engine again(instant()); // and the same games on every run
+  played(again, kCoin);
+  for (int g = 1; g <= 60; g++) CHECK(valueOf(again, "g" + std::to_string(g), "heads") == half[g - 1]);
+}
+
+TEST_CASE("a number in a base and a bound form are said as they are shown: 127 plus one in eight bits, the root of two") {
+  Engine e(instant());
+  played(e, "mark a param value=100 label=\"a\"\nmark b param value=27 label=\"b\"\n"
+            "Say: \"In eight bits that is {bin(a + b, 8)}, read as {signed(a + b, 8)}.\"\nmorph b.value -> 28\n"
+            "Say: \"One more reads {signed(a + b, 8)}: {bin(a + b, 8)}, or {hex(a + b)} in hex.\"\n"
+            "Say: \"The root of two is near {root(x, 0, 3, x^2 - 2)}, and five steps from one land on {iter(x, 1, 5, x - (x^2 - 2)/(2x))}.\"\n");
+  auto said = e.spokenLines();
+  REQUIRE(said.size() == 3);
+  CHECK(said[0].find("01111111") != std::string::npos);
+  CHECK(said[0].find("127") != std::string::npos);
+  CHECK(said[1].find("-128") != std::string::npos);
+  CHECK(said[1].find("10000000") != std::string::npos);
+  CHECK(said[1].find("80 in hex") != std::string::npos);
+  CHECK(said[2].find("1.41") != std::string::npos);
+  CHECK(said[2].find("land on 1.41") != std::string::npos);
+  for (auto &l : e.lintMessages()) CHECK_MESSAGE(l.find("value:") == std::string::npos, l);
+}
+
+TEST_CASE("a form's own name is its own: a curve asked from inside a sum still reads the stage's number of that name") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,4] y=[0,8]\nmark k param value=2\nmark f path fn={k*x} label=\"f\"\n"
+            "mark out label w={sum(k, 1, 3, f(k))}\nmark own label w2={sum(k, 1, 3, k*k)}\n"
+            "mark slope label w3={deriv(t, 1, f(t)^2)}\nmark least label w4={argmin(t, 0, 4, (f(t) - 3)^2)}\n");
+  CHECK(valueOf(e, "out", "w") == doctest::Approx(12)); // f(1) + f(2) + f(3) with the stage's k = 2, not 1 + 4 + 9
+  CHECK(valueOf(e, "own", "w2") == doctest::Approx(14)); // and here k is the sum's own
+  CHECK(valueOf(e, "slope", "w3") == doctest::Approx(8).epsilon(1e-4)); // (2t)^2 at 1
+  CHECK(valueOf(e, "least", "w4") == doctest::Approx(1.5).epsilon(1e-4));
+  CHECK(valueOf(e, "k") == 2);
+}
+
+TEST_CASE("each: more lines than a stage holds are cut and said so, and a sentence is not made many times") {
+  Engine e(instant());
+  played(e, "each k in 1..500: mark d{k} dot piece v={k}\nmark n label w={count(v)}\n");
+  CHECK(valueOf(e, "n", "w") == 200);
+  CHECK(hasLint(e, "each: 1..500 is 500 lines, only the first 200 are made"));
+  mk::Script s;
+  CHECK(!s.parse("each k in 1..3: Say: \"Number {k}.\"\n"));
+}

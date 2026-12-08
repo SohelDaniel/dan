@@ -694,8 +694,9 @@ static std::string withNumber(const std::string &inner, const std::string &name,
   return out;
 }
 
-// One made line: every {…} of the template with the name written in
-static std::string eachLine(const std::string &tmpl, const std::string &name, long long v) {
+// One made line: every {…} of the template with the name written in. `inFormula`: the text is from inside a
+// formula's own brackets
+static std::string eachLine(const std::string &tmpl, const std::string &name, long long v, bool inFormula = false) {
   std::string out;
   size_t quote = std::string::npos; // where the quoted value being read began
   for (size_t i = 0; i < tmpl.size(); i++) {
@@ -705,17 +706,21 @@ static std::string eachLine(const std::string &tmpl, const std::string &name, lo
     size_t j = i + 1;
     for (int depth = 1; j < tmpl.size() && depth > 0; j++) depth += tmpl[j] == '{' ? 1 : tmpl[j] == '}' ? -1 : 0;
     if (j > tmpl.size() || tmpl[j - 1] != '}') { out += tmpl.substr(i); break; } // never closed: as written
-    std::string inner = tmpl.substr(i + 1, j - i - 2);
-    bool alone = trim(inner) == name;
     // a formula's own brackets stay (x_{12}, \\frac{12}{5}); anywhere else a number alone needs none
-    bool formula = false;
-    if (quote != std::string::npos) {
+    bool formula = inFormula;
+    if (!formula && quote != std::string::npos) {
       std::string before = lower(tmpl.substr(0, quote));
       while (!before.empty() && std::isspace((unsigned char)before.back())) before.pop_back();
       bool morphed = before.size() >= 2 && before.compare(before.size() - 2, 2, "->") == 0 && before.find(".tex") != std::string::npos;
       formula = (before.size() >= 4 && before.compare(before.size() - 4, 4, "tex=") == 0) || morphed ||
                 tmpl.find('\\', quote) < tmpl.find('"', quote + 1);
     }
+    // what stands inside it first: a name made from the number (`{h{k}.height - 160}` asks h3 for its height).
+    // A formula's \val{…} holds such an expression, not more formula
+    const bool value = i >= 4 && tmpl.compare(i - 4, 4, "\\val") == 0;
+    std::string inner = tmpl.substr(i + 1, j - i - 2);
+    if (inner.find('{') != std::string::npos) inner = eachLine(inner, name, v, formula && !value);
+    bool alone = trim(inner) == name;
     // with the name written in, plain arithmetic is a number already: written out, so the stage has it as data
     // (`x={k/10}` is x=0.3, `label="2^{7 - k}"` reads 2^4); anything that still names a thing stays an expression
     std::string filled = alone ? std::to_string(v) : withNumber(inner, name, v);
@@ -732,7 +737,7 @@ static std::string eachLine(const std::string &tmpl, const std::string &name, lo
       if (std::isfinite(x) && std::snprintf(text, sizeof text, "%.12g", x) > 0) { filled = text; }
     }
     bool number = !filled.empty() && filled.find_first_not_of("0123456789.-e+") == std::string::npos && !std::isalpha((unsigned char)filled[0]);
-    if (number && !formula) out += filled;
+    if (number && !formula && !value) out += filled;
     else out += "{" + filled + "}";
     i = j - 1;
   }

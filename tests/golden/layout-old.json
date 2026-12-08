@@ -119,6 +119,12 @@
   "final": 100,
   "maxOverlaps": 0
  },
+ "scripts/coin-chance.dan": {
+  "mean": 98.1,
+  "worst": 61.6,
+  "final": 100,
+  "maxOverlaps": 3
+ },
  "scripts/compound.dan": {
   "mean": 94.6,
   "worst": 74.9,
@@ -142,6 +148,12 @@
   "worst": 70,
   "final": 91.1,
   "maxOverlaps": 1
+ },
+ "scripts/dice-rolls.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
  },
  "scripts/energy.dan": {
   "mean": 100,
@@ -214,6 +226,18 @@
   "worst": 70.8,
   "final": 100,
   "maxOverlaps": 1
+ },
+ "scripts/newton-steps.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
+ },
+ "scripts/overflow.dan": {
+  "mean": 100,
+  "worst": 100,
+  "final": 100,
+  "maxOverlaps": 0
  },
  "scripts/pointers.dan": {
   "mean": 99.5,

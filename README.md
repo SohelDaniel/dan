@@ -562,7 +562,35 @@ mark t   table cols=3 cells=[step,lo,hi, 1,0,4]                          # first
 - Text keys: `label` (display name), `text`, `unit=$`, `color=blue` (overrides the palette).
 - Look: `shape=circle|square|triangle|diamond|star|hexagon|ring` (dots; a second category channel), `r=` (fixed dot radius), `bend=40` on links (two-way links bend on their own).
 - Parametric paths: `mark orbit path xt={2*cos(t)} yt={sin(t)} range=[0,6.2832]`.
-- `{expressions}` make a value depend on others. Available: `{1+h}`, `{f(1+h)}` (calls path `f`), `{alice.balance - bob.balance}`, `{mean(score)}` (also `total` `maxof` `minof` `median` `count`), `{deriv(f, 1)}`, `{integral(f, 0, a.to)}`, plus `sin cos exp log sqrt abs min max pow pi`. A bare id means that thing's magnitude.
+- `{expressions}` make a value depend on others. Available: `{1+h}`, `{f(1+h)}` (calls path `f`), `{alice.balance - bob.balance}`, `{mean(score)}` (also `total` `maxof` `minof` `median` `count` `mode` `sd` `variance`), `{deriv(f, 1)}`, `{integral(f, 0, a.to)}`, plus `sin cos exp log sqrt abs min max pow pi`. A bare id means that thing's magnitude.
+
+### Values the stage works out
+
+Say what a value is and the stage computes it, live: move a number it leans on and everything drawn from it follows. Never work a number out yourself when the stage can.
+
+- Whole numbers: `mod(a, n)` `div(a, n)` `gcd` `lcm` `fact(n)` `choose(n, k)` `isprime(n)`.
+- Tests are 1 or 0: `{x > 2}`, `<` `<=` `>=` `==` `!=`, `and(p, q)` `or` `not`; `if(test, a, b)` picks one.
+- Bits: `band` `bor` `bxor` `shl` `shr`, `bit(n, i)` (bit i, counted from 0), `ones(n)`, and with a width `unsigned(x, 8)` (wraps), `signed(x, 8)` (reads two's complement), `bnot(x, 8)`. `\val{bin(n, 8)}` writes 00001101 (also `oct`, `hex`): show a pattern on the stage, say what it means.
+- Chance: `binompmf(k, n, p)` `binomcdf` `poissonpmf(k, mean)` `poissoncdf` `geompmf(k, p)` `normalpdf(x, mean, sd)` `normalcdf` `exppdf(x, rate)` `expcdf`.
+- Draws: `rand(i)` in 0 to 1, `randint(a, b, i)`, `coin(p, i)` (1 with chance p), `randn(i)`. Draw number i is the same number whenever it is asked, so a picture never reshuffles; one more index is another stream (`randint(1,6,k,2)`: the second die of roll k). A draw follows what it is given: slide `p` and the same flips come up heads more often.
+- Forms that bring a name of their own: `sum(k, 1, n, 1/k^2)`, `prod(k, 1, n, k)`, `root(x, 0, 3, x^2 - 2)` (where it crosses zero in that stretch), `argmin(x, a, b, …)` `argmax`, `iter(x, x0, n, x - f(x)/deriv(f, x))` (a rule applied n times from x0: step n of an iteration), `integral(t, a, b, …)`, `deriv(t, at, …)`.
+- Small linear algebra: `det(a, b, c, d)` (by rows; nine numbers for 3 by 3), `eig1(a, b, c, d)` `eig2` (the larger and the smaller eigenvalue), `dot(x1, y1, x2, y2)`, `norm(x, y)`.
+- A count over a property (`mean(total)`, `mode`, `sd`, `count` …) reads values the stage worked out too, and never the thing that shows the count.
+
+`each k in 1..40: line` writes the line once for every whole number from 1 to 40 with the number filled in: in an id (`r{k}`, `h{k-1}`), a value (`x={k/10}`), an expression (`total={randint(1,6,k)}`), a name inside one (`{h{k}.height - mean(height)}`). At most 200 lines. Cued (`@word each …`) they all arrive on that word; an `each` in an `each` makes rows of columns. The things are one kind, so one colour, and carry no names unless the line gives a label.
+
+```
+schema numberline prop=total range=[2,12] bin=1
+each k in 1..40: mark r{k} dot roll total={randint(1,6,k) + randint(1,6,k,2)}   # forty rolls of two dice, piled by their sum
+mark avg label total={mean(total)} label="mean"
+Say: "After {count(total)} rolls the tallest pile is at {mode(total)}."            # say what the stage worked out, not a guess
+
+mark p param value=0.5 range=[0,1] set=learner label="chance of heads"
+each g in 1..120: mark g{g} dot game heads={sum(i, 1, 10, coin(p, i, g))}        # 120 games of ten flips: slide p and the piles move
+
+each k in 0..4: mark s{k} dot step x={iter(x, x0, k, x - (x^2 - 2)/(2x))} y=0     # Newton's steps from x0: move x0 and they all re-flow
+each k in 0..3: mark c{k} box bit value={bit(unsigned(a + b, 4), 3 - k)} label="2^{3 - k}"   # the bits of a sum, live
+```
 
 ### Formulas
 

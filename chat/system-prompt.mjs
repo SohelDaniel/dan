@@ -19,9 +19,10 @@ export const defaults = {
 const COMPUTING = '## Computing: a python block';
 const NO_BLOCKS = `## Computing
 
-There are no python blocks here. When the numbers come from a process (a simulation, random samples, the steps an
-algorithm takes, a sum over many terms), work a small case out yourself, exactly, and write the values into the
-scene as plain numbers. Keep it small enough to get right, and say so when a number is an estimate.
+There are no python blocks here. What a rule in one line can state, the stage works out (above). When the data
+comes from a process that carries state from step to step (the passes of a sort, a search), work a small case out
+yourself, exactly, and write the values into the scene as plain numbers. Keep it small enough to get right, and say
+so when a number is an estimate.
 
 `;
 function withoutBlocks(text) {

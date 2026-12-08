@@ -1,0 +1,13 @@
+# An iteration the stage works out: every step is a value, so moving the start re-flows all of them.
+title "How does Newton's method find the square root of 2?"
+schema axes x=[0,3.2] y=[-2.5,7]
+
+mark x0 param value=3 range=[0.5,3] set=learner label="start x0"
+mark f path fn={x^2 - 2} label="f(x) = x² − 2"
+each k in 0..4: mark p{k} dot step x={iter(x, x0, k, x - (x^2 - 2)/(2x))} y=0
+mark p0 label="start"
+mark t tex tex="x_4 = \val{iter(x, x0, 4, x - (x^2 - 2)/(2x))} \qquad \sqrt{2} = \val{root(x, 0, 3, x^2 - 2)}"
+Say: "Start at [p0]three. Each step slides down the tangent to the axis: [p1]{p1.x}, then [p2]{p2.x}."
+Say: "After four steps we are at {p4.x}. Now |move|move the start."
+@move morph x0.value -> 1 2s
+Say: "A different start, and the steps land on the same place."

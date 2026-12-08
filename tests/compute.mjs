@@ -67,6 +67,10 @@ same('each v in walk.steps: mark s{i} dot pt x={i+1} y={v*2}', ['mark s0 dot pt 
   'mark s2 dot pt x=3 y=82 label=""', 'mark s3 dot pt x=4 y=248 label=""']); // loop arithmetic becomes the number
 same('each r in walk.rows: mark q{i+4} dot x={r.x} y={k*r.y} ratio', ['mark q4 dot x=1 y={k*2} ratio label=""',
   'mark q5 dot x=3 y={k*4} ratio label=""']); // a category given late counts; an id computed; the engine keeps {k*…}
+// an each over a range of whole numbers is the engine's own line: it goes to the stage as written, with what a
+// block computed filled in
+same('each k in 1..40: mark r{k} dot roll total={randint(1,6,k)}', ['each k in 1..40: mark r{k} dot roll total={randint(1,6,k)}']);
+same('@go each k in 0..3: mark b{k} box bit value={bit(n, k)} label="{walk.end}"', ['@go each k in 0..3: mark b{k} box bit value={bit(n, k)} label="124"']);
 const missing = substitute('mark z array items={walk.nope}', data);
 check('a missing value drops the line and says why', missing.lines.length === 0 && missing.problems.length === 1, missing);
 
@@ -81,8 +85,9 @@ else check('a reply\'s block that cannot run is a problem the tutor is told of',
 
 // the prompt teaches blocks only where they run
 const taught = buildSystem({ python: true }), untaught = buildSystem({ python: false });
-check('where blocks run the tutor is taught them, and the prompt is the one it always was', taught.includes('```python id=dice') && buildSystem() === (RUNS ? taught : untaught));
+check('where blocks run the tutor is taught them, and the prompt is the one it always was', taught.includes('```python id=walk') && buildSystem() === (RUNS ? taught : untaught));
 check('where they cannot, it is told so instead and shown none', !untaught.includes('```python') && untaught.includes('There are no python blocks here') && untaught.includes('## Decide first'), untaught.length);
+check('either way it is taught what the stage works out by itself', [taught, untaught].every((p) => p.includes('## Numbers the stage works out') && p.includes('### Values the stage works out')));
 
 fs.rmSync(cacheDir, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

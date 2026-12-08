@@ -851,26 +851,49 @@ bool Engine::member(const std::string &id, const std::string &prop, double &out)
   out = num(*o, prop, &ok);
   return ok;
 }
+// One reading of a count (`mean(score)`) with the counts met inside it: the properties being counted, outermost
+// first; the values of each property once they are read (nothing on the stage changes while one expression is
+// read, so a property is read once however many things ask for its mean); how many values were read; and whether
+// the counts ask each other in a circle, which has no value.
+struct Counting {
+  std::vector<std::string> asking;
+  std::map<std::string, std::vector<double>> known;
+  long read = 0;
+  bool knot = false;
+};
+static const long kCountMost = 200000; // values one reading may take in: past it the count has no value
+
 bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, double &out, int depth) {
   static const std::set<std::string> agg = {"mean", "avg", "average", "total", "sum", "maxof", "minof", "count", "median", "mode", "sd", "variance"};
   if (agg.count(name) && args.size() == 1 && args[0]->kind == Expr::VAR) {
     const std::string &prop = args[0]->name;
-    std::vector<double> vals;
-    // Values that are worked out count too (a score that is a draw, a sum of two dice): read once each. One that
-    // is itself such a count over the things (`value={mean(value)}`) would ask about itself: inside a count only
-    // the plain numbers are read, and what has no value yet is left out.
-    static int counting = 0;
-    const bool plain = counting > 0;
-    counting++;
-    for (auto &id : order_) {
-      Mark *m = mark(id);
-      if (!m) continue;
-      const Value *v = findProp(m->props, prop);
-      if (v && v->type == Value::NUM) vals.push_back(v->num);
-      else if (v && v->type == Value::EXPR && !plain)
-        if (double x = num(*v, depth); std::isfinite(x)) vals.push_back(x);
+    // Values that are worked out count too (a score that is a draw, a sum of two dice). A thing whose own value
+    // is a count of this very property (`score={mean(score)}`: the marker at the mean) is not one of the things
+    // counted; a count over another property is read (how far each height lies from the mean height). What has no
+    // value is left out.
+    static thread_local Counting c;
+    out = NAN;
+    if (c.knot) return true;
+    if (!c.asking.empty() && c.asking.back() == prop) return true; // asked by one of the things being counted
+    if (std::find(c.asking.begin(), c.asking.end(), prop) != c.asking.end()) { c.knot = true; return true; }
+    const bool outermost = c.asking.empty();
+    auto known = c.known.find(prop);
+    if (known == c.known.end()) {
+      std::vector<double> read;
+      c.asking.push_back(prop);
+      for (auto &id : order_) {
+        Mark *m = mark(id);
+        const Value *v = m ? findProp(m->props, prop) : nullptr;
+        if (!v || (v->type != Value::NUM && v->type != Value::EXPR)) continue;
+        if (c.knot || ++c.read > kCountMost) break;
+        if (double x = v->type == Value::NUM ? v->num : num(*v, depth); std::isfinite(x)) read.push_back(x);
+      }
+      c.asking.pop_back();
+      if (c.knot || c.read > kCountMost) read.clear();
+      known = c.known.emplace(prop, std::move(read)).first;
     }
-    counting--;
+    std::vector<double> vals = known->second;
+    if (outermost) c = Counting{};
     if (vals.empty()) { out = NAN; return true; }
     double s = 0;
     for (double v : vals) s += v;

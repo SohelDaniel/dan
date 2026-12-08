@@ -1,0 +1,10 @@
+# Many samples with no block of code: each roll is a draw the stage works out, the same on every run.
+title "What does the sum of two dice look like?"
+schema numberline prop=total range=[2,12] bin=1
+
+each k in 1..40: mark r{k} dot roll total={randint(1,6,k) + randint(1,6,k,2)}
+mark avg label total={mean(total)} color=yellow label="mean"
+Say: "Roll two dice and stack each total: here are {count(total)} rolls."
+Say: "Now |more|keep rolling."
+@more each k in 41..200: mark r{k} dot roll total={randint(1,6,k) + randint(1,6,k,2)}
+Say: "After {count(total)} rolls the tallest pile stands at {mode(total)}, and the mean has settled near {mean(total)}."

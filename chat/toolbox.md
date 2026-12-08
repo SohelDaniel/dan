@@ -308,6 +308,63 @@ Say: "Each roll lands in its |bin|bin, and the pile grows."
 @bin mark s4 dot score=6
 ```
 
+### Many samples the stage draws itself
+Use when the samples come from a process you can state (dice, coin flips, noise): state it once and the stage rolls.
+Tools: `each k in 1..N:` with a draw (`randint`, `coin`, `rand`, `randn`); counts (`count`, `mode`, `mean`) for what you say about them.
+```
+schema numberline prop=total range=[2,12] bin=1
+each k in 1..40: mark r{k} dot roll total={randint(1,6,k) + randint(1,6,k,2)}
+mark avg label total={mean(total)} label="mean"
+Say: "Roll two dice and stack each total: here are {count(total)} rolls."
+Say: "Now |more|keep rolling."
+@more each k in 41..160: mark r{k} dot roll total={randint(1,6,k) + randint(1,6,k,2)}
+Say: "After {count(total)} rolls the tallest pile stands at {mode(total)}, and the mean has settled near {mean(total)}."
+```
+
+### A simulation that follows a number
+Use for "what if the chance were different": the same games played again at every chance, so the piles slide and never reshuffle.
+Tools: a `param` (with `set=learner` when they should try it); draws that take it (`coin(p, i, g)`); a formula with `\val{…}` for the exact answer beside the simulated one.
+```
+schema numberline prop=heads range=[0,10] bin=1
+mark p param value=0.5 range=[0,1] set=learner label="chance of heads"
+each g in 1..120: mark g{g} dot game heads={sum(i, 1, 10, coin(p, i, g))}
+mark avg label heads={mean(heads)} label="mean"
+mark ex tex tex="P(\text{exactly 5}) = \val{binompmf(5, 10, p)}"
+Say: "Each dot is one game of ten flips of a fair coin, and the piles lean on five."
+Say: "Now |tilt|tilt the coin, and every game slides to the right."
+@tilt morph p.value -> 0.8 3s
+Say: "The mean followed to {mean(heads)}, and exactly five heads became rare."
+```
+
+### A method of steps: every step is a value
+Use for Newton's method, bisection, a fixed point, steps downhill: the steps stand on the picture, and move the start and they all re-flow.
+Tools: `iter(x, x0, n, rule)` for step n; `root(…)`, `argmin(…)` for where it is heading; `each` for the steps.
+```
+schema axes x=[0,3.2] y=[-2.5,7]
+mark x0 param value=3 range=[0.5,3] set=learner label="start"
+mark f path fn={x^2 - 2} label="f"
+each k in 0..4: mark s{k} dot step x={iter(x, x0, k, x - (x^2 - 2)/(2x))} y=0
+Say: "Start at [s0]three. Each step slides down the tangent to the axis: [s1]{s1.x}, then [s2]{s2.x}."
+Say: "Now |move|move the start."
+@move morph x0.value -> 1 2s
+Say: "A different start, and the steps land on the same place, {root(x, 0, 3, x^2 - 2)}."
+```
+
+### The bits of a number
+Use for binary, overflow, two's complement, masks and shifts: the pattern is worked out, so it cannot be wrong.
+Tools: `\val{bin(n, 8)}` for the pattern (`hex`, `oct`); `bit(n, i)`, `unsigned(x, w)`, `signed(x, w)`, `band` `bor` `bxor` `shl` `shr`.
+```
+mark a param value=5 label="a"
+mark b param value=2 label="b"
+mark pat tex tex="\val{a} + \val{b} = \val{a + b} \;\to\; \texttt{\val{bin(a + b, 4)}} \;\to\; \text{signed: } \val{signed(a + b, 4)}"
+each k in 0..3: mark c{k} box bit value={bit(unsigned(a + b, 4), 3 - k)} label="2^{3 - k}"
+group nibble c0 c1 c2 c3 label="four bits"
+Say: "Five plus two is {a + b}, and it still fits in four bits."
+Say: "Add |one|one more."
+@one morph b.value -> 3 1s
+Say: "The top bit turns on, and read as a signed number that is {signed(a + b, 4)}."
+```
+
 ### More than the stage can hold: zoom out
 Use when the real thing is bigger than what fits one by one: thousands of trials, a long run, a huge list. The
 learner should never hear that it is too much to draw: keep the same picture, let it get smaller, and say what one

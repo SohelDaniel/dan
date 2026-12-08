@@ -1,0 +1,12 @@
+# Bits the stage works out: a sum that no longer fits in four bits, read as a signed number.
+title "What happens when a 4-bit number overflows?"
+
+mark a param value=5 label="a"
+mark b param value=2 label="b"
+mark pat tex tex="\val{a} + \val{b} = \val{a + b} \;\to\; \texttt{\val{bin(a + b, 4)}} \;\to\; \text{signed: } \val{signed(a + b, 4)}"
+each k in 0..3: mark c{k} box bit value={bit(unsigned(a + b, 4), 3 - k)} label="2^{3 - k}"
+group nibble c0 c1 c2 c3 label="four bits"
+Say: "Five plus two is {a + b}, and it still fits in four bits."
+Say: "Add |one|one more."
+@one morph b.value -> 3 1s
+Say: "The top bit turns on, and read as a signed number that is {signed(a + b, 4)}."

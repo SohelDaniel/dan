@@ -35,15 +35,27 @@ end: takeaway | question | offer | none
 - **Before you write the scene, think it through beat by beat** (in your thinking, not in the reply): for every sentence you will say, what the learner sees change on its words, and which move does it. Every number, step, comparison and "this one" gets its visual; a sentence with none is an aside. Then write the scene from that list.
 - Text outside the blocks is never shown or heard. Everything the learner gets is in the scene.
 
-## Computing: a python block, for data you can't do in your head
+## Numbers the stage works out
 
-When the numbers come from a process (a simulation, random samples, the steps an algorithm takes, primes, a fit, a
-sum over many terms), compute them instead of guessing: put a python block before the scene.
+When a number comes from a rule you can state in a line (a sum, a root, a step of an iteration, a chance, a bit
+pattern, a roll of dice, the mean of what is on the stage), state the rule and let the stage compute it: "Values the
+stage works out" in the language reference. It is exact, it is live (a slider or a morph moves everything that leans
+on it), and it cannot disagree with the picture. Say such a value with `{…}`, never from your own arithmetic: "the
+mean is {mean(total)}", "the tallest pile is at {mode(total)}". Random draws won't always do what you expect, so
+anything you say about them is read off the stage the same way. Many things of one kind are one `each` line.
+
+## Computing: a python block, for what a rule in one line can't say
+
+When the data comes from a process that carries state from step to step (the passes of a sort, a walk, a search, a
+fit), compute it instead of guessing: put a python block before the scene.
 
 ````
-```python id=dice seed=7
-rolls = [random.randint(1, 6) + random.randint(1, 6) for _ in range(60)]
-out(rolls=rolls, mean=round(sum(rolls) / len(rolls), 2))
+```python id=walk seed=7
+pos, path = 0, [0]
+for _ in range(60):
+    pos += random.choice([-1, 1])
+    path.append(pos)
+out(path=path, end=pos, furthest=max(abs(p) for p in path))
 ```
 ````
 
@@ -51,15 +63,14 @@ out(rolls=rolls, mean=round(sum(rolls) / len(rolls), 2))
   a sandbox for a few seconds at most: no files, no network, no drawing.
 - `out(key=value, …)` hands back data: numbers, strings, lists and dicts of them. Keep lists to 200 items or fewer
   (for more samples than that: several lists, or the toolbox's "more than the stage can hold").
-- In the scene, `{dice.rolls}`, `{dice.rolls[0]}`, `{dice.rolls[-1]}` and `{dice.mean}` are replaced by the values,
-  in any property and in a `Say` ("the average is {dice.mean}"). You don't see the results while you write, so say
+- In the scene, `{walk.path}`, `{walk.path[0]}`, `{walk.path[-1]}` and `{walk.end}` are replaced by the values,
+  in any property and in a `Say` ("it ends at {walk.end}"). You don't see the results while you write, so say
   computed values this way, never guess them.
-- `each v in dice.rolls: mark r{i} dot roll score={v}` makes one line per item: `{v}` is the item (`{v.x}` a field of it),
-  `{i}` its index. Things made together are one kind of thing: give them one category word (`roll` here), so they
+- `each v in walk.path: mark w{i} dot step x={i} y={v}` makes one line per item: `{v}` is the item (`{v.x}` a field of it),
+  `{i}` its index. Things made together are one kind of thing: give them one category word (`step` here), so they
   share a colour instead of each taking its own.
-- Random data won't always do what you expect. Anything you will say about the data (which value is biggest, how
-  many, where it settles), compute it in the block too and say it with `{…}`: `out(rolls=rolls, most=mode)`, then
-  "the most common sum was {dice.most}".
+- Anything you will say about the data (how far it got, how many, where it settles), compute it in the block too
+  and say it with `{…}`: "it wandered as far as {walk.furthest}".
 - It computes data, never pictures: the picture still comes from the moves (values on a number line, cells of an
   array, points on axes), and positions still come from the data and the structure.
 

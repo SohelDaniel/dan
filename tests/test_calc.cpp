@@ -294,6 +294,13 @@ TEST_CASE("each: down a range, below zero, only whole names, a formula's bracket
   CHECK(findProp(plain.steps[1].main.props, "tex")->str == "x_{12}");
   REQUIRE(changed.parse("mark f tex tex=\"a\"\neach k in 11..12: morph f.tex -> \"a_{k}\" 1s\n"));
   CHECK(changed.steps[2].main.to.str == "a_{12}");
+  Script made; // a name made from the number, asked inside an expression: h3's height, and the one before it
+  REQUIRE(made.parse("each k in 2..12: mark o{k} label off={h{k}.height - h{k-1}.height} note=\"{h{k}.height}\"\n"));
+  CHECK(findProp(made.steps[10].main.props, "off")->str == "h12.height - h11.height");
+  CHECK(findProp(made.steps[10].main.props, "note")->str == "{h12.height}");
+  Script nest; // and inside a formula's brackets the brackets stay, however deep
+  REQUIRE(nest.parse("each k in 11..12: mark n{k} tex tex=\"\\frac{x_{k}}{y_{k + 1}} + \\val{h{k}.height}\"\n"));
+  CHECK(findProp(nest.steps[1].main.props, "tex")->str == "\\frac{x_{12}}{y_{13}} + \\val{h12.height}");
   Script kind; // no category of its own: the id's stem, so they share a colour; no label: none, not d1 d2 d3
   REQUIRE(kind.parse("each k in 1..3: mark d{k} dot x={k} y=1\n"));
   CHECK(kind.steps[0].main.category == "d");
