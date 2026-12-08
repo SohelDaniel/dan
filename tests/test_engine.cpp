@@ -3054,6 +3054,18 @@ TEST_CASE("each: more lines than a stage holds are cut and said so, and a senten
   CHECK(!s.parse("each k in 1..3: Say: \"Number {k}.\"\n"));
 }
 
+// The reference's own line for a running average ("Values the stage works out"): a form that is taught is played
+TEST_CASE("each: a running average is a sum up to k, each point worked out from the rolls before it") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,40] y=[1,6]\neach k in 1..40: mark q{k} dot sofar x={k} y={sum(i, 1, k, randint(1,6,i))/k} label=\"\"\n"
+            "mark one label v={randint(1,6,1)}\nmark two label v={randint(1,6,2)}\nmark all label v={sum(i, 1, 40, randint(1,6,i))/40}\n");
+  CHECK(valueOf(e, "q1", "y") == valueOf(e, "one", "v"));
+  CHECK(valueOf(e, "q2", "y") == doctest::Approx((valueOf(e, "one", "v") + valueOf(e, "two", "v")) / 2));
+  CHECK(valueOf(e, "q40", "y") == doctest::Approx(valueOf(e, "all", "v")));
+  CHECK(valueOf(e, "q40", "y") > 2.5);
+  CHECK(valueOf(e, "q40", "y") < 4.5); // forty dice average near three and a half
+}
+
 // Dice are whole, their average is not: a marker standing at {mean(face)} read "average 4" for 3.67 (a real answer,
 // 2026-12-08), because every number of that property is shown whole. A count going from 3 to 5 still passes 4.
 TEST_CASE("a value that averages whole numbers is shown as it comes out, and a whole number being morphed still shows whole") {
