@@ -209,6 +209,14 @@ bool Engine::annotationTarget(const Mark &m, Rectangle &out) {
       const Value *items = findProp(t->props, "items");
       if (effectiveKind(*t) == "array" && items && items->type == Value::LIST && arrayCols(*t) >= (int)items->list.size())
         r.height += 18; // a row of cells: its index numbers belong to it
+      // A brace, a line or a cross on a whole row of cells or a table is about the cells, not about a name that is
+      // wider than they are (the block is as wide as its name: blockSize); a frame goes round both.
+      std::string tk = effectiveKind(*t);
+      if (b == std::string::npos && (tk == "array" || tk == "table") && effectiveKind(m) != "enclose") {
+        float w = cellsSize(*t).x;
+        r.x += (r.width - w) / 2;
+        r.width = w;
+      }
     }
     out = unite(out, r);
   }

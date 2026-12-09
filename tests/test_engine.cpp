@@ -3618,3 +3618,49 @@ TEST_CASE("a shaded area has a place of its own: a value written at it stands by
   CHECK(apartFrom(e.pointerAt(), area) < 260);
   CHECK(e.pointerAt().y > 150);
 }
+
+// A row of cells wrote its name over itself from its left edge and did not count the name in its size. Two short
+// rows stood one gap apart in the band over a plot, the two long names lay on each other, and the checker, which
+// is given a row's box, said 100. A table was sized the same way.
+TEST_CASE("the name over a row of cells or a table is part of its size: two long names never run into each other") {
+  const std::string nameA = "a name much longer than its two cells", nameB = "another long name for two small cells";
+  for (std::string cells : {"array items=[-1,1]", "table cols=2 cells=[1,2,3,4,5,6]"}) {
+    CAPTURE(cells);
+    Engine e(instant());
+    played(e, "schema axes x=[-2,2] y=[-2,2]\nmark v vector dx=1 dy=1 label=\"v\"\n"
+              "mark A " + cells + " label=\"" + nameA + "\"\nmark B " + cells + " label=\"" + nameB + "\"\n"
+              "Say: \"Two of them over a plot.\"\n");
+    Rectangle a, b;
+    REQUIRE(e.refBox("A", a));
+    REQUIRE(e.refBox("B", b));
+    CHECK(a.y == doctest::Approx(b.y)); // side by side, as short blocks over a plot stand
+    Rectangle na{a.x, a.y, rm::measure(nameA, 17).x, 26}, nb{b.x, b.y, rm::measure(nameB, 17).x, 26}; // the names, as drawn
+    CHECK(!CheckCollisionRecs(na, nb));
+    CHECK(a.width >= na.width); // and the box layout and the checker are given holds the name
+    CHECK(b.width >= nb.width);
+    CHECK(a.x + a.width <= b.x);
+    CHECK(!offScreen(e));
+  }
+  Engine e(instant()); // the cells are as they were, in the middle of the wider block
+  played(e, "schema axes x=[-2,2] y=[-2,2]\nmark v vector dx=1 dy=1 label=\"v\"\n"
+            "mark A array items=[-1,1] label=\"" + nameA + "\"\nmark S array items=[1,2,3,4,5,6] label=\"six\"\n"
+            "mark under brace of=A\nmark round enclose of=A\nSay: \"A long name and a short one.\"\n");
+  Rectangle a, first, second, s, s0;
+  REQUIRE(e.refBox("A", a));
+  REQUIRE(e.refBox("A[0]", first));
+  REQUIRE(e.refBox("A[1]", second));
+  CHECK(first.width == doctest::Approx(second.width));
+  CHECK(first.width < 80); // not stretched to the name's width
+  CHECK(second.x == doctest::Approx(first.x + first.width));
+  CHECK(first.x + first.width == doctest::Approx(a.x + a.width / 2).epsilon(0.001));
+  REQUIRE(e.refBox("S", s)); // a name shorter than its cells changes nothing: the block is its cells
+  REQUIRE(e.refBox("S[0]", s0));
+  CHECK(s.width == doctest::Approx(6 * s0.width));
+  CHECK(s0.x == doctest::Approx(s.x));
+  place::Picture p = e.picture(); // a brace on the whole row is under its cells; a frame goes round the name too
+  const place::Ink *under = anyInk(p, "under"), *round = anyInk(p, "round");
+  REQUIRE(under);
+  REQUIRE(round);
+  CHECK(under->box.w < round->box.w * 0.7f);
+  CHECK(round->box.w >= a.width);
+}

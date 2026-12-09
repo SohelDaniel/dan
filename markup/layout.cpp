@@ -322,25 +322,11 @@ static std::vector<std::string> codeLines(const std::string &s) {
 
 static const float kCellH = 58;
 
-Vector2 Engine::blockSize(const Mark &m) {
+// The cells of a row, a grid or a table, with the line their name takes over them and the room under them: what
+// places a cell. The block itself can be wider (blockSize): the cells then stand in its middle.
+Vector2 Engine::cellsSize(const Mark &m) {
   std::string k = effectiveKind(m);
-  const Value *tv = findProp(m.props, "text");
-  std::string txt = tv ? (tv->type == Value::STR ? tv->str : labelText(m)) : "";
-  const Value *lv = findProp(m.props, "label");
-  float head = lv ? 26.f : 0.f;
-  if (k == "area") return areaSize(m);
-  if (k == "card") {
-    auto lines = wrap(txt, 24, 520);
-    float w = lv ? measure(written(lv->str), 17).x : 0;
-    for (auto &l : lines) w = std::max(w, measure(l, 24).x);
-    return {w + 40, head + lines.size() * 31.f + 30};
-  }
-  if (k == "code") {
-    auto lines = codeLines(txt);
-    float w = lv ? measure(written(lv->str), 17).x : 0;
-    for (auto &l : lines) w = std::max(w, measureMono(l, 20).x);
-    return {w + 74, head + lines.size() * 27.f + 26};
-  }
+  float head = findProp(m.props, "label") ? 26.f : 0.f;
   if (k == "array") {
     const Value *iv = findProp(m.props, "items");
     size_t n = iv && iv->type == Value::LIST ? iv->list.size() : 0;
@@ -371,6 +357,35 @@ Vector2 Engine::blockSize(const Mark &m) {
       w += cw;
     }
     return {w, head + rows * 38.f};
+  }
+  return {0, 0};
+}
+
+Vector2 Engine::blockSize(const Mark &m) {
+  std::string k = effectiveKind(m);
+  const Value *tv = findProp(m.props, "text");
+  std::string txt = tv ? (tv->type == Value::STR ? tv->str : labelText(m)) : "";
+  const Value *lv = findProp(m.props, "label");
+  float head = lv ? 26.f : 0.f;
+  if (k == "area") return areaSize(m);
+  if (k == "card") {
+    auto lines = wrap(txt, 24, 520);
+    float w = lv ? measure(written(lv->str), 17).x : 0;
+    for (auto &l : lines) w = std::max(w, measure(l, 24).x);
+    return {w + 40, head + lines.size() * 31.f + 30};
+  }
+  if (k == "code") {
+    auto lines = codeLines(txt);
+    float w = lv ? measure(written(lv->str), 17).x : 0;
+    for (auto &l : lines) w = std::max(w, measureMono(l, 20).x);
+    return {w + 74, head + lines.size() * 27.f + 26};
+  }
+  if (k == "array" || k == "table") {
+    // Their name is written over the cells, from the block's left edge: the block is as wide as its name at least.
+    // (It used to be the cells alone: the next block in a row was placed one gap after the cells, a longer name
+    // ran into its neighbour's, and the checker, which is given this box, saw nothing.)
+    Vector2 cells = cellsSize(m);
+    return {std::max(cells.x, lv ? measure(written(lv->str), 17).x : 0.f), cells.y};
   }
   return {0, 0};
 }
@@ -446,7 +461,7 @@ std::vector<std::string> Engine::staggerTargets(const std::string &ref, float st
 }
 
 Rectangle Engine::cellRect(const Mark &m, int k) {
-  Vector2 sz = blockSize(m);
+  Vector2 sz = cellsSize(m); // in the block's middle, whatever its name's width
   int cols = arrayCols(m);
   float cw = sz.x / cols, head = findProp(m.props, "label") ? 26.f : 0.f;
   return {m.pos.x - sz.x / 2 + (k % cols) * cw, m.pos.y - sz.y / 2 + head + (k / cols) * kCellH, cw, kCellH};

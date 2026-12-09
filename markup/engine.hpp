@@ -675,6 +675,7 @@ private:
   void drawTouch();                         // the outline of what is named, and of what the script ties to it (in the stage)
   void drawTouchTag();                      // the tag (over the stage, at the frame's own size)
   Vector2 blockSize(const Mark &m);
+  Vector2 cellsSize(const Mark &m); // an array's or a table's cells by themselves: the block is as wide as its name at least
   Rectangle cellRect(const Mark &m, int k); // array cell k on screen
   bool anchorBox(const std::string &ref, Rectangle &out); // "id" or "id[k]" -> its box on screen
   bool worldExtent(const Mark &m, float &x0, float &x1, float &y0, float &y1);

@@ -423,15 +423,16 @@ void Engine::drawBlock(const Mark &m) {
     int rows = (int)((n + cols - 1) / cols);
     std::vector<float> cw(cols, 40);
     for (size_t i = 0; i < n; i++) cw[i % cols] = std::max(cw[i % cols], measure(cv->list[i], 20).x + 28);
+    float w = cellsSize(m).x, left = r.x + (r.width - w) / 2; // the cells, in the middle of a block its name made wider
     for (int row = 0; row < rows; row++) {
-      float x = r.x;
-      if (row == 0) DrawRectangleRec({r.x, y, r.width, 38}, fade(c, a * 0.18f));
+      float x = left;
+      if (row == 0) DrawRectangleRec({left, y, w, 38}, fade(c, a * 0.18f));
       for (int col = 0; col < cols; col++) {
         size_t i = (size_t)(row * cols + col);
         if (i < n) text(cv->list[i], {x + cw[col] / 2, y + 19}, 20, fade(row == 0 ? c : col::fg, a), 0.5f, 0.5f);
         x += cw[col];
       }
-      DrawLineEx({r.x, y + 38}, {r.x + r.width, y + 38}, row == 0 ? 2.f : 1.f, fade(col::muted, a * (row == 0 ? 0.8f : 0.35f)));
+      DrawLineEx({left, y + 38}, {left + w, y + 38}, row == 0 ? 2.f : 1.f, fade(col::muted, a * (row == 0 ? 0.8f : 0.35f)));
       y += 38;
     }
     return;
