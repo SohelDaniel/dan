@@ -235,6 +235,7 @@ const int kRuns = 20000;
 
 thread_local int inside = 0, runs = 0; // the forms being worked out now, one inside another, and the runs they have had
 thread_local long long outermost = 0;  // a number for each outermost one
+thread_local long cuts = 0;            // answers cut short for where they were asked: a form's runs spent, an expression too deep
 
 double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
   // what stands before the expression is read outside the name's scope: the ends of a range are not in it
@@ -245,7 +246,7 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
   const size_t slot = ctx.locals.size() - 1; // by place: a form inside this one grows the list
   const Expr &body = *e.args.back();
   auto at = [&](double v) {
-    if (runs >= kRuns) { runs = kRuns + 1; return NaN; } // spent: counted no further, so it cannot run over
+    if (runs >= kRuns) { runs = kRuns + 1; cuts++; return NaN; } // spent: counted no further, so it cannot run over
     runs++;
     ctx.locals[slot].second = v;
     return eval(body, ctx, depth);
@@ -338,6 +339,7 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
 } // namespace
 
 long long boundRun() { return inside > 0 ? outermost : 0; }
+long exprCuts() { return cuts; }
 
 ExprPtr parseExpr(const std::string &src, std::string &err) {
   Parser p{src};
@@ -349,7 +351,7 @@ ExprPtr parseExpr(const std::string &src, std::string &err) {
 }
 
 double eval(const Expr &e, EvalCtx &ctx, int depth) {
-  if (depth > 64) return NaN; // cyclic reference
+  if (depth > 64) { cuts++; return NaN; } // one expression inside another, too deep
   switch (e.kind) {
   case Expr::NUM: return e.num;
   case Expr::NEG: return -eval(*e.args[0], ctx, depth + 1);

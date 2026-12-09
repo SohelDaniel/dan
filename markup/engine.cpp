@@ -698,19 +698,110 @@ Mark *Engine::mark(const std::string &id) {
   return it == marks_.end() ? nullptr : &it->second;
 }
 
-static int gEvalDepth = 0;
+// One value worked out for another: a thing's `{expr}` that names a thing, a curve asked at a point. Three things
+// are kept while one reading lasts (from the first value asked to its answer; nothing on the stage changes in it).
+//
+// What has been worked out. A value is worked out once for a reading, however many ask for it. A table where each
+// row adds the two rows before it asked for every row again from both sides: 21 s for 32 rows, no end for 40.
+//
+// What is being worked out. A value asked for while it is being worked out leans on itself and has no value, and
+// neither has what lies on that circle; it is known the moment it is asked. Counting levels alone found it only
+// at the bottom of every branch: one dot written `v={a.v + a.v}` asks twice a level, 2^48 readings, and held the
+// stage for good. A curve leans on itself only at the same point: at another it is a function written in terms
+// of itself (`if(x < 1, 1, x * f(x - 1))`), which ends where its `if` says.
+//
+// How long a line of values is, one for another. Past kValueDeep and one more the top of it has no value, the
+// same whichever of them was asked first; and a reading that works out more than kValueMost values has none.
+namespace {
+const int kValueDeep = 48;
+const long kValueMost = 200000;
+
+struct Being {
+  const Expr *value;   // a thing's value by its expression; a curve's with the point; null for what cannot be asked twice alike
+  double at;
+  int tall = 1;        // the longest line of values under it, itself included
+  bool circle = false; // it leans on itself
+};
+std::vector<Being> gWorking; // being worked out now, the outermost first
+long gValues = 0;            // worked out since the outermost began
+bool gGaveUp = false;        // the outermost has no value (too long a line, too many values): nothing more is worked out for it
+long gCuts = 0;              // counts that came out as they did for where they were asked from (a circle of counts, one too large)
+
+// What a reading has worked out, by expression and by whether it was read as a whole number. Inside a count the
+// answers differ (a thing whose own value counts that property is left out there), so each count being read keeps
+// its own, and knows where in gWorking it began.
+struct Known { double value; int tall; };
+std::vector<std::map<std::pair<const Expr *, bool>, Known>> gKnown(1);
+std::vector<size_t> gCounts;
+
+void readingBegins() {
+  if (!gWorking.empty()) return;
+  gValues = 0;
+  gGaveUp = false;
+  if (gCounts.empty()) { gKnown.resize(1); gKnown[0].clear(); }
+}
+
+struct Working {
+  bool can = false;
+  explicit Working(const Expr *value = nullptr, double at = NAN) {
+    readingBegins();
+    if (gGaveUp) return;
+    if (gWorking.size() > (size_t)kValueDeep || ++gValues > kValueMost) { gGaveUp = true; return; }
+    // looked for among what this count (or, outside any, this reading) began: a thing asked again from inside a
+    // count it is being worked out around is the count's to judge (it is left out, or the counts are in a circle)
+    if (value)
+      for (size_t i = gCounts.empty() ? 0 : gCounts.back(); i < gWorking.size(); i++) {
+        const Being &b = gWorking[i];
+        if (b.value != value || !(b.at == at || (std::isnan(b.at) && std::isnan(at)))) continue;
+        for (size_t j = i; j < gWorking.size(); j++) gWorking[j].circle = true;
+        return;
+      }
+    gWorking.push_back({value, at});
+    can = true;
+  }
+  ~Working() {
+    if (!can) return;
+    const int tall = gWorking.back().tall;
+    gWorking.pop_back();
+    if (!gWorking.empty()) gWorking.back().tall = std::max(gWorking.back().tall, tall + 1);
+  }
+  Working(const Working &) = delete;
+  // what was worked out, or no value: asked once nothing under it is being worked out any more
+  double done(double r) const {
+    const Being &me = gWorking.back();
+    return gGaveUp || me.circle || me.tall > kValueDeep + 1 ? NAN : r;
+  }
+};
+
+struct CountRead {
+  CountRead() { gCounts.push_back(gWorking.size()); gKnown.emplace_back(); }
+  ~CountRead() { gCounts.pop_back(); gKnown.pop_back(); }
+  CountRead(const CountRead &) = delete;
+};
+} // namespace
 
 double Engine::num(const Value &v, int depth) {
   if (v.type == Value::NUM) return v.num;
   if (v.type == Value::EXPR && v.expr) {
-    if (gEvalDepth > 48) return NAN;
-    gEvalDepth++;
+    readingBegins();
+    // not where the answer hangs on more than the stage: a surface's y or a layer's z around it, things as they were
+    const bool keep = !hasY && !hasZ_ && !std::isfinite(histT_);
+    const std::pair<const Expr *, bool> key{v.expr.get(), whole};
+    if (keep)
+      if (auto known = gKnown.back().find(key); known != gKnown.back().end()) {
+        if (!gWorking.empty()) gWorking.back().tall = std::max(gWorking.back().tall, known->second.tall + 1);
+        return known->second.value;
+      }
+    Working value(v.expr.get());
+    if (!value.can) return NAN;
+    const long cuts = gCuts + exprCuts();
     Elsewhere own(*this);
     bool hx = hasX;
     hasX = false;
-    double r = eval(*v.expr, *this, depth);
+    double r = value.done(eval(*v.expr, *this, depth));
     hasX = hx;
-    gEvalDepth--;
+    // an answer cut short by where it was asked from (a form's runs spent around it) is that asking's alone
+    if (keep && !gGaveUp && cuts == gCuts + exprCuts()) gKnown.back()[key] = {r, gWorking.back().tall};
     return r;
   }
   if (v.type == Value::STR) {
@@ -890,9 +981,9 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
     // read once for the form: 400 things that each integrate over a count took minutes, re-read 200 times each.
     if (long long form = boundRun(); c.asking.empty() && form != c.form) { c = Counting{}; c.form = form; }
     out = NAN;
-    if (c.knot) return true;
+    if (c.knot) { gCuts++; return true; }
     if (!c.asking.empty() && c.asking.back() == prop) return true; // asked by one of the things being counted
-    if (std::find(c.asking.begin(), c.asking.end(), prop) != c.asking.end()) { c.knot = true; return true; }
+    if (std::find(c.asking.begin(), c.asking.end(), prop) != c.asking.end()) { c.knot = true; gCuts++; return true; }
     const bool outermost = c.asking.empty();
     auto known = c.known.find(prop);
     // While one picture is laid out nothing on the stage changes, and 200 dots that each stand at their distance
@@ -904,6 +995,7 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
     if (known == c.known.end()) {
       std::vector<double> read;
       c.asking.push_back(prop);
+      CountRead values;
       for (auto &id : order_) {
         Mark *m = mark(id);
         const Value *v = m ? findProp(m->props, prop) : nullptr;
@@ -912,7 +1004,7 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
         // writing placed at a point (a formula at x=9 is no ninth thing)
         static const std::set<std::string> notThings = {"label", "param", "tex", "card", "code"};
         if (std::string kind = effectiveKind(*m); notThings.count(kind) || isAnnotationKind(kind)) continue;
-        if (c.knot || ++c.read > kCountMost) break;
+        if (c.knot || ++c.read > kCountMost) { gCuts++; break; }
         valuesCounted_++;
         if (double x = v->type == Value::NUM ? v->num : num(*v, depth); std::isfinite(x)) read.push_back(x);
       }
@@ -983,8 +1075,8 @@ bool Engine::isParametric(const Mark &m) const { return findProp(m.props, "xt") 
 bool Engine::paramAt(const Mark &p, double t, double &x, double &y, double *z) {
   const Value *xt = findProp(p.props, "xt"), *yt = findProp(p.props, "yt"), *zt = findProp(p.props, "zt");
   if (!xt || !yt || xt->type != Value::EXPR || yt->type != Value::EXPR) return false;
-  if (gEvalDepth > 48) return false;
-  gEvalDepth++;
+  Working point;
+  if (!point.can) return false;
   Elsewhere own(*this);
   double ox = this->x;
   bool ohx = hasX;
@@ -998,7 +1090,7 @@ bool Engine::paramAt(const Mark &p, double t, double &x, double &y, double *z) {
   this->x = ox;
   hasX = ohx;
   xName = on;
-  gEvalDepth--;
+  x = point.done(x);
   return std::isfinite(x) && std::isfinite(y) && (!z || std::isfinite(*z));
 }
 
@@ -1058,8 +1150,8 @@ void Engine::clearStage() {
 double Engine::pathAt(const Mark &p, double x, int depth) {
   const Value *fn = findProp(p.props, "fn");
   if (!fn || fn->type != Value::EXPR || !fn->expr) return NAN;
-  if (gEvalDepth > 48) return NAN;
-  gEvalDepth++;
+  Working point(fn->expr.get(), x);
+  if (!point.can) return NAN;
   Elsewhere own(*this);
   double ox = this->x;
   bool ohx = hasX;
@@ -1073,8 +1165,7 @@ double Engine::pathAt(const Mark &p, double x, int depth) {
   this->x = ox;
   hasX = ohx;
   xName = on;
-  gEvalDepth--;
-  return r;
+  return point.done(r);
 }
 
 // ---- riders: a dot, a label or a vector `on=` a curve, a line or a surface. The author gives the free coordinate
@@ -1159,8 +1250,8 @@ bool Engine::solutionAt(const Mark &s, double X, double &Y) {
 double Engine::surfaceAt(const Mark &s, double X, double Y, int depth) {
   const Value *fn = findProp(s.props, "fn");
   if (!fn || fn->type != Value::EXPR || !fn->expr) return NAN;
-  if (gEvalDepth > 48) return NAN;
-  gEvalDepth++;
+  Working point;
+  if (!point.can) return NAN;
   Elsewhere own(*this);
   double ox = this->x, oy = this->y;
   bool ohx = hasX, ohy = hasY;
@@ -1170,8 +1261,7 @@ double Engine::surfaceAt(const Mark &s, double X, double Y, int depth) {
   if (auto fb = s.fnBlend.find("fn"); fb != s.fnBlend.end() && fb->second.second < 1 && fb->second.first.expr)
     r += (eval(*fb->second.first.expr, *this, depth) - r) * (1 - fb->second.second);
   this->x = ox; this->y = oy; hasX = ohx; hasY = ohy; xName = on; yName = om;
-  gEvalDepth--;
-  return r;
+  return point.done(r);
 }
 
 // ================================================================ colors

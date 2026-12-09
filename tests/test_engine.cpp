@@ -3265,3 +3265,66 @@ TEST_CASE("what a count reads is read once for a picture, however many things as
   CHECK(asked(e, "mean(roll)") == doctest::Approx(3.5));
   CHECK(inkBox(e, "d2").x < was - 40); // a whole unit to the left on a line of twelve
 }
+
+TEST_CASE("a value that leans on itself has no value, known the moment it is asked; what leans on none of it keeps its own") {
+  // One dot written `v={a.v + a.v + 1}` asks for itself twice a level: 2^48 readings before the first "no value",
+  // and the engine before never answered (a learner's stage stood still for good).
+  Engine e(instant());
+  played(e, "schema free\n"
+            "mark a dot v={a.v + a.v + 1} label=\"a\"\n"
+            "mark b dot v={c.v + c.v} label=\"b\"\nmark c dot v={b.v * b.v + 1} label=\"c\"\n" // two that lean on each other
+            "mark d dot v={b.v + 1} label=\"d\"\n"                                               // what leans on a circle
+            "mark k dot v={2 + 3} label=\"k\"\nmark m dot v={k.v * k.v + k.v} label=\"m\"\n"     // and what does not
+            "mark o dot v={if(k.v > 0, m.v, o.v)} label=\"o\"\n");                                // a way round that is never taken
+  for (const char *circle : {"a.v", "b.v", "c.v", "d.v", "m.v + a.v"}) CHECK_MESSAGE(std::isnan(asked(e, circle)), circle);
+  CHECK(asked(e, "m.v") == 30);
+  CHECK(asked(e, "o.v") == 30);
+
+  // a curve leans on itself only at the same point: at another it is a function written in terms of itself
+  Engine f(instant());
+  played(f, "schema plane x=[0,6] y=[0,130]\n"
+            "mark f path fn={if(x < 1, 1, x * f(x - 1))} label=\"f\"\n"
+            "mark g path fn={g(x) + g(x) + 1} label=\"g\"\n");
+  CHECK(asked(f, "f(5)") == 120);
+  CHECK(std::isnan(asked(f, "g(2)")));
+}
+
+TEST_CASE("a value is worked out once for a reading: a table where each row adds the two before it, forty rows down") {
+  // every row asked for both rows before it, and each of those for theirs: 21 s for 32 rows, no end for 40
+  Engine e(instant());
+  played(e, "schema free\nmark f1 box value=1 label=\"\"\nmark f2 box value=1 label=\"\"\n"
+            "each k in 3..40: mark f{k} box value={f{k-1}.value + f{k-2}.value} label=\"\"\n"
+            "mark top label w={maxof(value)} label=\"top\"\n");
+  CHECK(asked(e, "f40.value") == 102334155);
+  CHECK(asked(e, "f12.value") == 144);
+  CHECK(asked(e, "top.w") == 102334155);   // and inside a count, which keeps its own answers
+  CHECK(asked(e, "sum(i, 1, 2000, f40.value - f39.value)") == 2000.0 * 39088169); // and through every run of a form
+
+  // a line of values one for another is as long as it was allowed to be, whichever of them is asked first
+  Engine line(instant());
+  played(line, "schema free\nmark s1 dot v=1 label=\"\"\neach k in 2..60: mark s{k} dot v={s{k-1}.v + 1} label=\"\"\n"
+               "mark near dot v={s47.v + s49.v} label=\"\"\nmark far dot v={s47.v + s50.v} label=\"\"\n");
+  CHECK(std::isnan(asked(line, "s60.v")));
+  CHECK(asked(line, "s50.v") == 50);
+  CHECK(std::isnan(asked(line, "s51.v")));
+  CHECK(asked(line, "near.v") == 96);       // 49 values under it, the longest line there may be
+  CHECK(std::isnan(asked(line, "far.v")));  // 50, though the first 47 of them were worked out before it was met
+}
+
+TEST_CASE("a count's own rules stand: a thing whose value counts its property is left out, counts in a circle have no value") {
+  Engine e(instant());
+  played(e, "schema numberline x=[0,20]\nmark d1 dot value=2 label=\"\"\nmark d2 dot value=4 label=\"\"\nmark d3 dot value=9 label=\"\"\n"
+            "mark m dot value={mean(value)} label=\"m\"\n"            // the mean of the three, itself left out
+            "mark hi dot value={m.value + count(value)} label=\"hi\"\n" // leans on the marker and counts too
+            "mark tw dot value={m.value * 2} label=\"tw\"\n");
+  CHECK(asked(e, "m.value") == 5);
+  CHECK(asked(e, "tw.value") == 10);
+  CHECK(asked(e, "count(value)") == 3); // the three dots: what leans on a count of them is not one of them
+  CHECK(asked(e, "hi.value") == 8);
+  Engine knot(instant());
+  played(knot, "schema free\neach k in 1..6: mark g{k} dot cell v={k * 2} label=\"\"\n"
+               "mark q dot w={count(v) + total(v)} label=\"q\"\nmark r dot u={count(w) + q.w} label=\"r\"\nmark z dot w={maxof(u)} label=\"z\"\n");
+  CHECK(asked(knot, "q.w") == 48);
+  CHECK(std::isnan(asked(knot, "r.u"))); // count(w) reads z, whose maxof(u) reads r: a circle of counts
+  CHECK(std::isnan(asked(knot, "z.w")));
+}
