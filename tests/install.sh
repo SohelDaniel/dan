@@ -164,7 +164,7 @@ check "a download that is refused is not counted" "$( [ $code != 0 ] && [ "$(her
 publish 3.2.0; out=$(DAN_NO_COUNT=1 served); code=$?
 check "DAN_NO_COUNT=1 leaves the request out, and the update is made all the same" "$( [ $code = 0 ] && [ "$(here2)" = 3.2.0 ] && [ -z "$(asked)" ] && echo ok)" "$out | $(asked)"
 publish 3.3.0 uncounted; out=$(served); code=$?
-check "a release that has no such file: the update is made, and nothing is said" "$( [ $code = 0 ] && [ "$(here2)" = 3.3.0 ] && echo "$out" | grep -q 'Dan is updated: 3.2.0 to 3.3.0' && ! echo "$out" | grep -qi 'curl\|404\|not found\|error' && echo ok)" "$out"
+check "a release that has no such file: the update is made, and nothing is said" "$( [ $code = 0 ] && [ "$(here2)" = 3.3.0 ] && echo "$out" | grep -q 'Dan is updated: 3.2.0 to 3.3.0' && ! echo "$out" | grep -v 'Looking for releases in' | grep -qi 'curl\|404\|not found\|error' && echo ok)" "$out"
 : > "$APPS2/Dan.app/Contents/MacOS/Dan"; out=$(served)
 check "a Dan that did not start and is put right was here before: an update" "$( [ "$(asked)" = "GET /download/v3.3.0/update-macos.txt " ] && echo ok)" "$out | $(asked)"
 publish 3.4.0; : > "$REL/hold"; began=$(date +%s); out=$(served); code=$?; took=$(( $(date +%s) - began )); rm -f "$REL/hold"

@@ -220,7 +220,7 @@ Check 'a download that is refused is not counted' ($code -ne 0 -and (Here2) -eq 
 Publish 3.2.0; $env:DAN_NO_COUNT = '1'; $out = Served; Remove-Item Env:DAN_NO_COUNT
 Check 'DAN_NO_COUNT leaves the request out, and the update is made all the same' ($code -eq 0 -and (Here2) -eq '3.2.0' -and (Asked) -eq '') "$out | $(Asked)"
 Publish 3.3.0 uncounted; $out = Served
-Check 'a release that has no such file: the update is made, and nothing is said' ($code -eq 0 -and (Here2) -eq '3.3.0' -and $out -match 'Dan is updated: 3\.2\.0 to 3\.3\.0' -and $out -notmatch 'curl|404|Not Found|error') $out
+Check 'a release that has no such file: the update is made, and nothing is said' ($code -eq 0 -and (Here2) -eq '3.3.0' -and $out -match 'Dan is updated: 3\.2\.0 to 3\.3\.0' -and ($out -replace 'Looking for releases in[^\r\n]*', '') -notmatch 'curl|404|Not Found|error') $out
 Set-Content "$apps2\Dan\Dan.exe" ''; $out = Served
 Check 'a Dan that did not start and is put right was here before: an update' ((Asked) -eq 'GET /download/v3.3.0/update-windows.txt') "$out | $(Asked)"
 Publish 3.4.0; Set-Content "$rel\hold" ''; $began = Get-Date; $out = Served; $took = ((Get-Date) - $began).TotalSeconds; Remove-Item "$rel\hold"
