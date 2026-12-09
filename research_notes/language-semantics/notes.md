@@ -271,8 +271,8 @@ a re-founding.
 
 ## 9. A third look: other subjects, and the first piece built (2026-12-08)
 
-The user's question: is the plan valid for probability, numerical algorithms and computer organization (their
-courses), for later courses, and for friends in other fields.
+The question: is the plan valid for probability, numerical algorithms and computer organization, for other
+courses, and for other fields.
 
 **What each subject asks of a value**, read against section 5's list:
 
@@ -284,8 +284,8 @@ courses), for later courses, and for friends in other fields.
 | linear algebra (most of the kept lessons) | a determinant, eigenvalues, a product | four numbers typed in | `det`, `eig1`/`eig2`, `dot`, `norm` (vectors and matrices as values: still open) |
 | other fields (economics, chemistry, statistics) | mostly the same three: a rule, many cases of it, a count | | the same |
 
-So the order in section 5 was wrong for this learner: item 2's scalar half (rules the stage computes) comes
-first, and it is what the three courses share. It is built, on the branch `values`: `markup/calc.*`, bound forms
+So the order in section 5 was wrong: item 2's scalar half (rules the stage computes) comes first, and it is
+what the three subjects share. It is built, on the branch `values`: `markup/calc.*`, bound forms
 in `markup/expr.*`, `each k in A..B:` in the parser, counts over computed values. What it deliberately is not:
 vectors and matrices as values, formulas as trees, `claim` lines (items 2's other half, 3 and 4). Those stand as
 written.
