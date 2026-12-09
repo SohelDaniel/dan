@@ -221,8 +221,10 @@ Say: "The |even|even ones share a colour."
 
 ### Joined, with no first step: a cycle, a circuit, a molecule, a network
 Use when things are connected and there is no order to read them in: a cycle that comes back to its start, the
-parts of a circuit, the atoms of a molecule, cities and roads, who knows whom. Never place these by hand on a
-plane: say what is joined to what and the stage draws the ring or the network.
+parts of a circuit, the atoms of a molecule, cities and roads, who knows whom. Say what is joined to what and
+the stage draws the ring or the network, with no coordinates. This is for when the joining is the point. When
+the look itself is the lesson (benzene's hexagon with its circle, a circuit drawn the way a textbook draws
+it), draw that on a plane as you would have.
 Tools: `schema graph`. A plain connection is `link w line a -- b`; a cycle is arrows all the way round
 (`a -> b`, ... back to `a`). A process with a first step and a last one is still a flow (the next move).
 ```

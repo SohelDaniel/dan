@@ -111,6 +111,7 @@ std::set<size_t> texNewGlyphs(const TexLayout &from, const TexLayout &to);
 void textOutlined(const std::string &s, Vector2 at, float size, Color c, float ax, float ay);
 
 bool isRay(const Obj &o); // a line from= one thing through= another (relate.cpp)
+bool isCompassLine(const Obj &o);                                  // a circle built on points: an outline, no disc
 
 struct Mark : Obj {
   std::string view;          // the named view it belongs to ("" with a single schema)

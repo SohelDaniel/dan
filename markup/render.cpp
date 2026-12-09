@@ -238,8 +238,8 @@ void Engine::drawWorld(const Mark &m) {
       float t = -1.5707963f + 6.2831853f * i / 96;
       pts.push_back({ctr.x + std::cos(t) * (float)r * ppx, ctr.y + std::sin(t) * (float)r * ppy});
     }
-    if (pts.size() > 3) fillPolygon(pts, fade(c, a * 0.18f * e));
-    strokePartial(pts, e, 3, fade(c, a), false);
+    if (pts.size() > 3 && !isCompassLine(m)) fillPolygon(pts, fade(c, a * 0.18f * e));
+    strokePartial(pts, e, isCompassLine(m) ? 2 : 3, fade(c, a), false);
     drawLabels(m);
     return;
   }

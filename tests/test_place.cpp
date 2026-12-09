@@ -574,6 +574,21 @@ TEST_CASE("net: a chain of connections lies along the stage, the first declared 
   CHECK(std::fabs(mid.centre[0].y - mid.centre[1].y) < 2);
 }
 
+TEST_CASE("net: a ring drawn smaller to fit stays round") {
+  std::vector<NetLink> l = ringOf(6, false);
+  for (int i = 0; i < 6; i++) l.push_back({i, 6 + i, false});
+  NetInput in = netOf(12, l);
+  in.size.assign(12, {44, 44});
+  in.area = {40, 200, 1200, 380}; // under a tall formula: less height than the picture asks for
+  NetOut o = layoutNet(in);
+  CHECK(o.overflow);
+  Vec c{0, 0};
+  for (int i = 0; i < 6; i++) c = c + o.centre[i] * (1.f / 6);
+  float r0 = std::hypot(o.centre[0].x - c.x, o.centre[0].y - c.y);
+  for (int i = 1; i < 6; i++) CHECK(std::hypot(o.centre[i].x - c.x, o.centre[i].y - c.y) == doctest::Approx(r0).epsilon(0.03));
+  for (auto &p : o.centre) { CHECK(p.y - 22 >= 199); CHECK(p.y + 22 <= 581); }
+}
+
 TEST_CASE("net: more than fits is drawn closer, inside the area, and says so") {
   NetOut o = layoutNet(netOf(16, ringOf(16, false)));
   CHECK(o.overflow);

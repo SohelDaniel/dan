@@ -456,6 +456,7 @@ mark T polygon pts=[O,A,P]                        # a name wherever a point is a
 ```
 
 A point's name is its letter. A ray, circle or polygon built from named points is known by them and is named only if you give it a `label`.
+A circle built on a point (`at=O`, with `r=` or `through=`) is a compass's line, drawn as its outline; a circle given by numbers (`x= y= r=`) is a disc.
 The same goes for every stroke: a `line` or an `arrow` carries a name only when you write its `label`. Anything else with no `label` is named by its id (`mark sun circle` reads "Sun"), so a helper shape that should stay silent gets `label=""`. `{P.x}` and `\val{P.y}` read a built point like any other. If the two strokes do not cross, or a name is not on the stage, the thing has no place and `--check` says so.
 
 **Lists morph too.** `morph sq.pts -> [...]`, `morph G.m -> [...]` and `morph u.to -> [...]` glide number by number (same length). Re-marking an `array` with new `items=` sends each value travelling from its old cell to its new one (a swap visibly swaps).
@@ -638,7 +639,7 @@ You never say where a thing goes. Position is a channel of the dictionary, like 
 
 - **Data** stays where its data puts it: axes, number line, timeline, plane.
 - **Links** make a flow (schema `graph`): cause on the left, effect on the right, in columns. A link that skips columns is routed through the gaps; one that runs back (a cycle, a gradient) arcs. A hierarchy (every thing has at most one parent, and something branches: a call tree, a probability tree, a taxonomy) reads top-down instead.
-- **Links with no direction to flow in** make no columns. When every link is a plain connection (`link b line c1 -- c2`: a bond, a wire, a road, a friendship), or the arrows make one loop with no first step (a cycle: water, blood, the seasons), things stand by how they are joined: neighbours next to each other, a ring as a ring. So a molecule, a circuit, a cycle or a network is marks and links under `schema graph`, with no coordinates at all.
+- **Links with no direction to flow in** make no columns. When every link is a plain connection (`link b line c1 -- c2`: a bond, a wire, a road, a friendship), or the arrows make one loop with no first step (a cycle: water, blood, the seasons), things stand by how they are joined: neighbours next to each other, a ring as a ring. So a molecule, a cycle or a network can be just marks and links under `schema graph`, with no coordinates at all.
 - **Groups** (`group g part-of=[…]`) are lanes in a flow: their parts stay together in a box, and the stages of two lanes line up, so two processes can be compared side by side.
 - **Order** of declaration is order on stage: left to right in a row, top to bottom in a column.
 - **Formulas, cards, code, arrays and tables** stack in a band at the top.

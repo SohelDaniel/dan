@@ -54,6 +54,10 @@ bool isSeated(const Obj &o) { return (o.kind == "circle" || o.kind == "rect") &&
 
 } // namespace
 
+// A circle built on points (its centre a named thing, or drawn through one) is a compass's line: its outline alone.
+// A circle given by numbers is a disc.
+bool isCompassLine(const Obj &o) { return o.kind == "circle" && (isSeated(o) || named(o, "through")); }
+
 // A ray: a line from one named thing through another. Its two points are its numbers (x1 y1, x2 y2); where it is
 // drawn it runs on from the second to the edge of its view (Engine::lineEnds).
 bool isRay(const Obj &o) { return (o.kind == "line" || o.kind == "arrow") && named(o, "from") && named(o, "through"); }

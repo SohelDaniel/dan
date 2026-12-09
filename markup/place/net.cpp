@@ -12,6 +12,7 @@ const float kWiden = 1.6f;   // a picture too tall for its area may be drawn thi
 const float kLongest = 230;  // a few small things are drawn larger: links up to this long,
 const float kFill = 0.72f;   // ...the picture up to this share of the area's height
 const int kRounds = 1500;
+const float kApart = 24;     // two things nearer than this leave no room to see the link between them
 const double kLong = 2;      // a picture this many times longer one way than the other is laid along the stage
 
 // who is joined to whom, each pair once, in the order the links were declared
@@ -172,8 +173,7 @@ NetOut layoutNet(const NetInput &in) {
       }
     }
   }
-  // into the area, centred. A picture too large is drawn smaller, and wider than tall where the area has the
-  // width (the stage is twice as wide as it is high); a few small things are drawn larger, to be seen
+  // into the area, centred. A picture too large is drawn smaller; a few small things are drawn larger, to be seen
   double x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18;
   for (int i = 0; i < n; i++) {
     x0 = std::min(x0, x[i]); x1 = std::max(x1, x[i]);
@@ -182,7 +182,17 @@ NetOut layoutNet(const NetInput &in) {
   const double roomX = std::max(1.0, double(in.area.w) - widest), roomY = std::max(1.0, double(in.area.h) - tallest);
   const double fitX = x1 > x0 ? roomX / (x1 - x0) : 1, fitY = y1 > y0 ? roomY / (y1 - y0) : 1;
   const double grow = std::max(1.0, std::min(kLongest / link, kFill * fitY));
-  const double sy = std::min({grow, fitX, fitY}), sx = sy < 1 ? std::min({1.0, fitX, sy * kWiden}) : sy;
+  const double sy = std::min({grow, fitX, fitY});
+  // The picture keeps its shape: a ring stays round. Only where, drawn that small, two things would stand too
+  // near to see the link between them is it drawn wider than tall (boxes are wider than they are high, and the
+  // stage has the width)
+  auto touching = [&] {
+    for (int i = 0; i < n; i++)
+      for (int j = i + 1; j < n; j++)
+        if (std::fabs(x[i] - x[j]) * sy < (in.size[i].x + in.size[j].x) / 2 + kApart && std::fabs(y[i] - y[j]) * sy < (in.size[i].y + in.size[j].y) / 2 + kApart) return true;
+    return false;
+  };
+  const double sx = sy < 1 && touching() ? std::min({1.0, fitX, sy * kWiden}) : sy;
   out.overflow = sy < 1;
   const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   for (int i = 0; i < n; i++)
