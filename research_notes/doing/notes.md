@@ -87,6 +87,39 @@ In order, each checked by the engine and none holding the lesson up (Continue st
 What to hold it to: not how a lesson feels, but a question answered a day later without help, the way the
 studies above measured.
 
+## 6. One engine that draws, speaks and holds the interface
+
+The idea put: drop raylib for an engine of our own that has the interface, the renderer and the voice inside
+it, so that the model only writes and the engine does everything else. Held to its own premise: only if it is
+more reliable, keeps the axioms, and the learner learns more.
+
+**What is already so.** The model only writes. The engine lays out, draws and times everything, and plays the
+voice. The voice itself is a recording asked of a cloud service for each sentence. The interface is a page in
+a web view, served by a Node program (1,200 lines of server, 5,800 with its modules, a page of 1,500).
+
+**The three parts, one by one.**
+
+- *A voice made on the computer.* Worth a trial. Small open voices now run faster than real time on a laptop
+  (Kokoro, 82 million parameters, Apache 2.0; its makers' and users' figures on Apple chips run from 11 to 79
+  times real time; about 1.5 times on a plain processor in one outside benchmark). What it would give: no
+  voice key to fetch and paste (a set-up step gone, and no silent Dan for whoever skipped it), no network in
+  the middle of a lesson, no price a sentence, and words said at once, which matters when a learner's step is
+  to be answered at once. What is not known: how it sounds beside the present voice (an ear decides); whether
+  it gives the time of each word, which the engine needs to bring a thing in on its word; its size in the
+  app; its speed on an ordinary Windows laptop.
+- *The interface drawn by the engine.* Not proposed. It would remove Node (117 of the app's 171 MB) and leave
+  one program. It means writing the server and the page again, and typing: paste, dictation, another
+  alphabet are what a web view gives for nothing and what an engine-drawn box does not. Nothing in it helps
+  a learner learn.
+- *Drawing without raylib.* Later, for sharpness (the relations note, section 8). No gain in learning.
+
+**What the idea leaves out, and what would change the most.** An engine that draws and speaks is still a thing
+to watch. The third job is the one only the engine can do at once and without error: check what the learner
+does (section 5). The model writes; the engine draws, speaks and checks.
+
+**Order.** The learner's step, checked by the engine. A trial of a voice made on the computer, ears first.
+Python out of the app. A drawing layer of our own. The window, the interface and Node last, or never.
+
 ## Sources
 
 - Bastani et al. Generative AI without guardrails can harm learning. PNAS 2025.
@@ -101,3 +134,6 @@ studies above measured.
 - Margulieux, Morrison, Decker. Reducing withdrawal and failure rates in introductory programming with
   subgoal labeled worked examples. 2020. https://stemeducationjournal.springeropen.com/articles/10.1186/s40594-020-00222-7
   (summary: labelled worked examples, and examples together with practice, beat either alone)
+- Kokoro-82M: weights under Apache 2.0; speed figures from its Core ML and MLX ports and one outside
+  benchmark. https://huggingface.co/mattmireles/kokoro-coreml ; https://github.com/gabrimatic/kokoro-mlx
+  (summaries; self-reported; nothing found on word times)
