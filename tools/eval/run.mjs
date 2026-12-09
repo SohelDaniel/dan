@@ -6,6 +6,8 @@
 //           method = chat/prompt.md without the worked examples
 //           full   = chat/prompt.md with the worked examples (what the chat server uses)
 // Per prompt, DIR/<variant>/<id>/ gets reply.txt, plan.txt, scene.txt, check.txt, frame_*.png, meta.json.
+// meta.json has `secs` (the whole call) and `first` (seconds until the first text was written: what a learner waits
+// for). A prompt may carry `memory` (a learner's note) and `note` (a line for the tutor, as the server adds one).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -47,13 +49,23 @@ function generate(p) {
     // a follow-up starts from a stage and an earlier question (as the chat server sends them)
     const ctx = (p.memory ? `<memory>\n${p.memory}\n</memory>\n` : '') + // the learner's profile, as the chat sends it
       (p.prior ? `<history>\nLearner: ${p.prior}\n(you answered it on the stage below)\n</history>\n\n` : '') +
-      `<stage>\n${p.stage || '(empty)'}\n</stage>\n\nLearner: ${p.q}`;
-    const c = spawn('claude', ['-p', ctx, '--output-format', 'json',
+      (p.note ? p.note + '\n' : '') + `<stage>\n${p.stage || '(empty)'}\n</stage>\n\nLearner: ${p.q}`;
+    // streamed, so the moment the first text is written is known (what a learner waits for), not only the end
+    const c = spawn('claude', ['-p', ctx, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--tools', '', '--strict-mcp-config', '--model', model, '--effort', effort, '--append-system-prompt', SYSTEM],
     { cwd: dir, env: ENV });
-    let out = '';
-    c.stdout.on('data', (d) => (out += d));
+    let out = '', rest = '', first = null, result = null;
+    c.stdout.on('data', (d) => {
+      rest += d;
+      for (let nl; (nl = rest.indexOf('\n')) >= 0; rest = rest.slice(nl + 1)) {
+        let j = null;
+        try { j = JSON.parse(rest.slice(0, nl)); } catch { continue; }
+        if (first === null && j.type === 'stream_event' && j.event?.type === 'content_block_delta' && j.event.delta?.type === 'text_delta') first = (Date.now() - t0) / 1000;
+        if (j.type === 'result') result = j;
+      }
+    });
     c.on('close', async () => {
+      out = result ? JSON.stringify(result) : rest;
       const reply = claudeResult(out, `generate ${p.id}`);
       const secs = (Date.now() - t0) / 1000;
       fs.writeFileSync(path.join(dir, 'reply.txt'), reply);
@@ -80,12 +92,12 @@ function generate(p) {
       let layout = null;
       try { layout = JSON.parse(lr.stdout.trim().split('\n').pop()); fs.writeFileSync(path.join(dir, 'layout.json'), JSON.stringify(layout)); } catch {}
       const says = scene.split('\n').filter((l) => l.trim().startsWith('Say:'));
-      const meta = { id: p.id, subject: p.subject, type: p.type, q: p.q, prior: p.prior, variant, model, effort, secs, ok: chk.status === 0,
+      const meta = { id: p.id, subject: p.subject, type: p.type, q: p.q, prior: p.prior, variant, model, effort, secs, first, outTokens: result?.usage?.output_tokens ?? null, ok: chk.status === 0,
         says: says.length, lastSay: says.at(-1) || '', lines: scene.split('\n').filter((l) => l.trim()).length,
         layoutGeom: layout ? layout.mean : null, layoutWorst: layout ? layout.worst : null,
         usesPos: /\bpos=/.test(scene), usesNew: (scene.match(/\b(camera|trail=|field|slope|solution|heat|contour)\b/g) || []).filter((v, i, a) => a.indexOf(v) === i), yourTurn: /your turn/i.test(scene), binding: ((chk.stdout || '').match(/^  binding:/gm) || []).length, python: /```python/.test(reply), computeProblems: problems.length, usesWords: /\b(region|below|above|left-of|right-of|near|align|on|in|over)=/.test(scene) };
       fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 1));
-      console.log(`${variant}/${p.id}: ${secs.toFixed(1)}s, check ${meta.ok ? 'ok' : 'FAIL'}, ${meta.says} Say`);
+      console.log(`${variant}/${p.id}: first ${first?.toFixed(1)}s, ${secs.toFixed(1)}s, check ${meta.ok ? 'ok' : 'FAIL'}, ${meta.says} Say`);
       resolve(meta);
     });
   });

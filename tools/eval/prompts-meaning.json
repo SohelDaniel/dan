@@ -1,0 +1,50 @@
+[
+ {
+  "id": "pdf-a",
+  "type": "what",
+  "subject": "meaning",
+  "q": "what is a probability density function? what do its horizontal and vertical axes mean, what is the area, and what does it mean in words?"
+ },
+ {
+  "id": "pdf-b",
+  "type": "what",
+  "subject": "meaning",
+  "q": "what is a probability density function? what do its horizontal and vertical axes mean, what is the area, and what does it mean in words?"
+ },
+ {
+  "id": "pdf-c",
+  "type": "what",
+  "subject": "meaning",
+  "q": "what is a probability density function? what do its horizontal and vertical axes mean, what is the area, and what does it mean in words?"
+ },
+ {
+  "id": "histdensity",
+  "type": "what",
+  "subject": "meaning",
+  "q": "in a histogram, what does the vertical axis mean when it says density instead of count?"
+ },
+ {
+  "id": "vtgraph",
+  "type": "what",
+  "subject": "meaning",
+  "q": "in a velocity-time graph, what do the height, the slope and the area under the curve each mean?"
+ },
+ {
+  "id": "pvalue",
+  "type": "what",
+  "subject": "meaning",
+  "q": "what does a p-value actually mean?"
+ },
+ {
+  "id": "voltage",
+  "type": "what",
+  "subject": "meaning",
+  "q": "what does voltage actually mean in a circuit?"
+ },
+ {
+  "id": "determinant",
+  "type": "what",
+  "subject": "meaning",
+  "q": "what does the determinant of a matrix mean?"
+ }
+]
