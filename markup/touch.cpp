@@ -73,6 +73,10 @@ std::string partOf(const std::string &ref) { // "f[win]" -> "win"
 }
 } // namespace
 
+// Only what a learner can see is theirs to touch: a thing that has arrived, is not hidden, and is not waiting
+// for its word. A hidden note keeps its place on the stage, so its box alone says nothing of whether it is there.
+bool Engine::thereToTouch(const Obj &o) { return o.appear >= 0.6f && opacityOf(o) >= 0.3f && o.wait == Obj::Wait::No; }
+
 // The thing at a place on the stage. Of all that are within reach the most particular wins: a dot over the curve
 // it rides, a stroke over the card it crosses, a cell over its array, a part over its formula, a thing over its
 // group. A crowd's dots (no names of their own) are found as their kind, all of them.
@@ -80,7 +84,7 @@ std::string Engine::thingAt(Vector2 p, float reach) {
   std::string best;
   float least = 1e9f;
   auto offer = [&](const std::string &ref, float cost) { if (cost < least) { least = cost; best = ref; } };
-  auto there = [&](const Obj &o) { return o.appear >= 0.6f && opacityOf(o) >= 0.3f && o.wait == Obj::Wait::No; };
+  auto there = [&](const Obj &o) { return thereToTouch(o); };
   auto stroke = [&](const std::string &ref, const std::vector<Vector2> &path, bool loop) {
     float d = toPath(p, path, loop);
     if (d <= reach) offer(ref, 0.05f + 0.6f * d / reach);
@@ -240,6 +244,7 @@ std::vector<std::string> Engine::relatedTo(const std::string &ref) {
   std::vector<std::string> out;
   auto add = [&](const std::string &r) {
     if (r.empty() || r == ref || r == id || out.size() >= 8 || std::find(out.begin(), out.end(), r) != out.end()) return;
+    if (Obj *o = find(baseId(r)); o && !thereToTouch(*o)) return; // tied to it and since hidden: nothing to outline
     out.push_back(r);
   };
   static const char *ties[] = {"of", "at", "on", "in", "over"};

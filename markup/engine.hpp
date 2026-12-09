@@ -637,6 +637,7 @@ private:
   bool strokeOf(Mark &m, std::vector<Vector2> &path, bool &loop); // a line, arrow, curve or drawn shape as its own stroke
   Touch touch_;
   bool touchOutline(const std::string &ref, std::vector<Vector2> &path, bool &loop, Rectangle &box); // its stroke, or its box
+  bool thereToTouch(const Obj &o);          // on the stage to be seen: arrived, not hidden, not waiting for its word
   void pinThing(const std::string &ref);
   void unpin(bool play);
   void drawTouch();                         // the outline of what is named, and of what the script ties to it (in the stage)

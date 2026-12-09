@@ -2214,6 +2214,25 @@ TEST_CASE("a hover finds what the script ties to a thing, both ways, and nothing
   CHECK(has(ofLink, "b"));
 }
 
+TEST_CASE("a hover does not outline what the script tied to a thing and has since hidden") {
+  // a learner hovering a formula saw two empty boxes beside it: the braces under two of its parts, hidden a
+  // sentence before, each still outlined where it had stood
+  Engine e(live());
+  atHand(e, "mark f tex tex=\"\\textcolor{ways}{a} + \\textcolor{each}{b}\"\nmark w1 brace of=f[each] label=\"one\"\nmark w2 brace of=f[ways] label=\"two\"\nmark g box label=\"gamma\"\nlink fg f -> g\n");
+  auto has = [](const std::vector<std::string> &v, const std::string &s) { return std::find(v.begin(), v.end(), s) != v.end(); };
+  CHECK(has(e.relatedTo("f"), "w1")); // while they stand, they are outlined with it
+  CHECK(has(e.relatedTo("f"), "w2"));
+  e.appendText("hide w1\nhide w2\n");
+  run(e, 1.5f);
+  auto ofF = e.relatedTo("f");
+  CHECK(!has(ofF, "w1"));
+  CHECK(!has(ofF, "w2"));
+  CHECK(has(ofF, "g")); // what still stands is still its relation
+  e.appendText("show w1\n");
+  run(e, 1.5f);
+  CHECK(has(e.relatedTo("f"), "w1")); // and a thing shown again is outlined again
+}
+
 TEST_CASE("a click asks about a thing only where a lesson is: it pins it, the voice ends its phrase, and a click on nothing lets go") {
   Engine e(live());
   atHand(e, "mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
