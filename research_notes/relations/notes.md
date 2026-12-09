@@ -214,6 +214,90 @@ curve; the learner heard nothing.
 Both are values the engine works out from what the script states, which is the rule the value kernel already
 set. Neither is built.
 
+## 10. Beside the answers from before: do they look as good?
+
+The same three questions, the answer from before relations beside the answer after, last frames
+(the sheet is not in the repository; the scenes are one run each).
+
+- *Halving an angle.* Before: short compass arcs drawn as typed curves, and eight handles written on the stage
+  ("RB", "SA", "Arc1", "R1"). After: no stray names, the reason written as a formula on top; but each compass
+  circle was a filled disc, three of them over one another. **Fixed**: a circle built on a point (`at=O` with
+  `r=` or `through=`) is a compass's line and is drawn as its outline. What is still different: whole circles
+  where there were short arcs. An arc is not a relation yet.
+- *Five points all joined.* Before: a pentagon with twelve handles on it and two loops. After: a nested
+  triangle, the one crossing in red, five letters. Cleaner.
+- *Benzene.* Before: a typed hexagon with a circle in it beside a bar chart. After: a graph of twelve boxes with
+  labelled bonds. Correct, and busier: large two-line boxes, link labels on top of boxes. The ring was also an
+  oval, because a network drawn smaller to fit was always widened. **Fixed**: it keeps its shape unless two
+  things would stand too near to see the link between them (these twelve boxes still do, so this answer is
+  still an oval). Not better than before.
+
+Nothing was taken away: typed coordinates, curves and arcs are all still there, and the tutor chooses. One
+sentence of the teaching did cut into that (the move said never to place a ring by hand) and was reworded:
+when the look itself is the lesson, the tutor draws it as it would have. None of the 181 real answers on this
+machine has a graph the ring layout takes, so no lesson of before is laid out differently. One thing does
+change in old lessons: a line or an arrow with no label no longer shows its id.
+
+What is new and was not possible before: a figure that holds together when one of its points moves.
+
+## 11. A piece inside the engine, trained for Dan, that pushes the tutor
+
+The question, as read here: not a network that draws, but a learned piece inside Dan's own engine, trained
+only for Dan, that takes on part of the job so the big model can do more with the markup, faster and better
+than a general library allows.
+
+**What a general library costs a model is well measured, by others.** Systems that have a model write code
+for Manim find the same wall: the code runs and the picture is wrong. TheoremExplainAgent (ACL 2025): most
+videos have misaligned text, overlapping shapes, uneven sizes. OmniManim (2026): spatial layout failure is
+"a fundamental bottleneck", also with several agents. PRISM (2026) names it the gap between executing and
+rendering well. Their cures are a layout plan before the code, or checks fed back: MoVer (SIGGRAPH 2025), a
+verification language whose failures go back to the model, takes correct animations from 58.8% to 93.6%; SGA
+(2026) finds exact bounding-box checks improve layout where a vision model's critique is coarse and not
+repeatable. All summaries.
+
+Dan already stands on the far side of that wall: the model places nothing, the engine lays out and checks.
+And that layer is not raylib. Counted: about 240 calls to raylib in 21,400 lines of engine. The model never
+speaks to raylib; it speaks to the language. So what pushes the model is the language's level, and that is
+measured here (section 4: 97 numbers to 14, 112 s to 61 s). Others see the same in small: a grammar reshaped
+for models (SimPy, ISSTA 2024) cuts 10 to 35% of the tokens for the same program.
+
+**Where a learned piece could sit, by what it would give.**
+
+1. *Something that answers at once while the tutor thinks.* The Talker-Reasoner split (DeepMind, 2024): a
+   fast part keeps the exchange going, a slow part reasons, a shared memory between them. For Dan: an opening
+   (the question said back, the thing put on the stage) from a call with quick thinking, measured here at 6.6
+   s for "Explain again", while the long-thinking call prepares the lesson and is told what the opening
+   showed. The felt wait goes from about 39 s to about 7. It needs no trained network to try; a small trained
+   one could take the fast seat later. The risk is the seam: the lesson must continue from an opening it did
+   not write (parts made ahead solved the same seam with a fork).
+2. *A judge of taste.* UIClip (UIST 2024): CLIP trained on ranked screenshots scores an interface's design, and
+   agrees with designers better than a general model asked to judge. A Dan judge would score a frame for what
+   geometry cannot see (is it busy, is it plain where to look) and let the engine choose among layouts the
+   checker allows, or warn the tutor before it speaks. It needs some thousands of ranked frames: the eval
+   judge's scores are a start, the user's own verdicts the real thing. For overlap and overflow the
+   deterministic checker stays the authority (SGA's finding, and this project's own).
+3. *A model of where the eye goes.* Visual importance models for designs and charts exist (Bylinskii et al.
+   2017; UMSI 2020; a saliency model for data visualizations, Matzen et al.). One could say, sentence by
+   sentence, whether the thing the voice is on is the thing the eye is drawn to. Weak on busy layouts by
+   their authors' own account: advisory at most.
+4. *A maker of figures.* Text to vector drawing (StarVector, CVPR 2025; OmniSVG, 2025): the look of a real
+   thing, a heart or a neuron, which section 5 leaves typed. These are models of one to eight billion
+   parameters and not every output is valid: not for the moment of a lesson. Their use is beforehand, to
+   draw a library of named figures with named parts that a person checks once.
+5. *A small model that writes Dan.* Distilled from the big one; the usual target is about ten thousand
+   made examples a task. The largest gain in speed on paper. It runs into what this project found in
+   October and wrote down on 2026-12-05: valid markup is not the hard part, teaching judgement is; the
+   language still changes weekly; every example is paid for from the same weekly limit.
+
+Not worth it: a learned layout in place of the solver (no better than classical, section 8), anything learned
+in the drawing itself.
+
+**A view.** The custom thing that complements the markup is the engine and the language, and raising their
+level is still the strongest push (a ray at an angle, a rider on a shape, a goal). Of the learned pieces only
+the first changes what a learner feels this month, and it can be tried with no training at all. The judge is
+the first real network worth having, when there are verdicts to train it on. A drawing layer of our own is
+for sharpness, and does nothing for the model.
+
 ## Sources
 
 - Gansner, Koren, North. Graph drawing by stress majorization. 2004. (The method; known, not re-read.)
@@ -228,3 +312,18 @@ set. Neither is built.
 - CoRe-GD, arXiv 2402.06706 (learned graph layout against neato). (summary)
 - Red Blob Games, signed distance field fonts; Coherent Labs on distance fields for large text. (summaries)
 - Skia Graphite in Chrome; SDL3 GPU; Rive renderer; Vello; ThorVG. (summaries)
+- Ku et al. TheoremExplainAgent. ACL 2025. https://arxiv.org/abs/2502.19400 (summary)
+- See Before You Code (OmniManim). 2026. https://arxiv.org/pdf/2605.15585 ; PRISM benchmark,
+  https://arxiv.org/pdf/2605.19382 (summaries)
+- Ma, Agrawala. MoVer: motion verification for motion graphics animations. SIGGRAPH 2025.
+  https://arxiv.org/abs/2502.13372 (summary)
+- Lopez, Hinojosa, Ghanem. SGA: plug and play geometric verification for educational video synthesis. 2026.
+  https://arxiv.org/pdf/2607.18116 (summary)
+- Sun et al. AI coders are among us (SimPy). ISSTA 2024. https://arxiv.org/abs/2404.16333 (summary)
+- Christakopoulou, Mourad, Matarić. Agents thinking fast and slow: a Talker-Reasoner architecture. 2024.
+  https://arxiv.org/abs/2410.08328 (summary; no independent measurement of the latency gain was found)
+- Wu et al. UIClip. UIST 2024. https://arxiv.org/abs/2404.12500 (summary)
+- Bylinskii et al. Learning visual importance for graphic designs and data visualizations. 2017.
+  https://arxiv.org/abs/1708.02660 ; Fosco et al. UMSI. 2020. https://arxiv.org/abs/2008.02912 (summaries)
+- Rodriguez et al. StarVector. CVPR 2025. https://arxiv.org/abs/2312.11556 ; OmniSVG.
+  https://arxiv.org/abs/2504.06263 (summaries)
