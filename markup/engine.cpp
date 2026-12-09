@@ -2631,9 +2631,12 @@ static bool wholeMade(const Expr &e) {
 // A property whose numbers are all whole is shown in whole numbers, also while one of them is morphed (a count
 // going from 3 to 5 passes 4, not 3.37). A thing whose own value is worked out by something that need not come out
 // whole is not one of them: the mean of 200 dice is 3.66 and a step of Newton's 1.83, and a marker standing
-// there named "average 4", or a sentence saying "2", said something false.
+// there named "average 4", or a sentence saying "2", said something false. Nor is a number the thing does not hold
+// itself, which the curve it rides or the things it is built from give it: a point on a density at 0.18 was said
+// to be at "0", six times in one lesson, because the one height typed in that scene was an axis's 0.
 bool Engine::shownWhole(const Mark *m, const std::string &key) {
   if (!propIsInt_.count(key) || !propIsInt_[key]) return false;
+  if (double given; m && ((findProp(m->props, "on") && rideCoord(*m, key, given)) || relCoord(*m, key, given))) return false;
   const Value *own = m ? findProp(m->props, key) : nullptr;
   return !(own && own->type == Value::EXPR && own->expr && !wholeMade(*own->expr));
 }

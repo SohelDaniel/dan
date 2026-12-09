@@ -3575,3 +3575,25 @@ TEST_CASE("a link's name and a card's head hold values too, and a number a name 
               "Say: \"It takes seven steps to get there.\"\nSay: \"Then it stops.\"\n");
   CHECK(hasLint(raw, "says \"seven\""));
 }
+
+// A point riding a density stood at 0.18 and the voice said "Here it's 0", "it drops to 0", "is the chance equal
+// to 0?" (a real lesson, 2026-12-09): the one height typed in that scene was a dot on the axis at y=0, so every
+// height was taken for a whole number, also the one the curve gives. The tutor then saw its own sentence in the
+// picture of its last frame and opened the next part by saying it had worded that badly.
+TEST_CASE("a number a thing gets from its curve, or from what it is built on, is said as it is, whatever was typed elsewhere") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,7] y=[0,0.55]\nmark f path fn={0.5*exp(-0.5*x)} label=\"f\"\nmark v dot x=2 y=0 label=\"t\"\n"
+            "mark p dot on=f x=2 label=\"\"\nmark hv label at=p label=\"height\" value={p.y}\n"
+            "Say: \"Here it's {p.y}.\"\nSay: \"Out at |six|six it drops to {p.y}.\"\n@six morph p.x -> 6 1s\n"
+            "Say: \"And the point on the axis is at {v.y}.\"\nSay: \"Done.\"\n");
+  auto said = e.spokenLines();
+  REQUIRE(said.size() == 4);
+  CHECK(said[0] == "Here it's 0.18.");            // 0.5 e^-1, as the label beside it shows
+  CHECK(said[1] == "Out at six it drops to 0.0249."); // and where the sentence's own cue takes it
+  CHECK(said[2] == "And the point on the axis is at 0."); // a typed whole number is still a whole number
+  CHECK(!hasLint(e, "says \"0\""));
+  Engine built(instant()); // the same for a place built from other things: halfway between 0 and 1 is 0.5, not 1
+  played(built, "schema plane x=[0,4] y=[0,4]\nmark A dot x=0 y=0 label=\"A\"\nmark B dot x=1 y=3 label=\"B\"\n"
+                "mark M dot between=[A,B] label=\"M\"\nSay: \"The middle is at {M.x} across and {M.y} up.\"\nSay: \"Done.\"\n");
+  CHECK(built.spokenLines().front() == "The middle is at 0.5 across and 1.5 up.");
+}

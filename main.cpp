@@ -8,6 +8,7 @@
 //   ./tutor scripts/bank.dan --record out.mp4
 //   ./tutor scripts/bank.dan --readback      no window: run to the end, print the scene as markup
 //   ./tutor scripts/bank.dan --board         no window: every formula the stage writes and the sentence it comes in, as JSON
+//   ./tutor scripts/bank.dan --says          no window: every sentence as the voice says it, its {values} worked out
 //   ./tutor scripts/bank.dan --check         no window: decodability test (readback -> parse -> same scene)
 //   ./tutor s.dan --snapshot out --at 2,5.5,end   frames at those times -> out_2.png ... (hidden window, muted)
 //   ./tutor s.dan --snapshot out --cover     a lesson's cover: the picture alone (no keys, no caption band), half size
@@ -118,7 +119,7 @@ int main(int argc, char **argv) {
   bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
-  bool readbackOnly = false, check = false, board = false, live = false, prepareVoice = false, app = false, cover = false;
+  bool readbackOnly = false, check = false, board = false, says = false, live = false, prepareVoice = false, app = false, cover = false;
   int port = 4747;
   mk::EngineOptions opt;
   if (const char *v = std::getenv("TUTOR_VOICE"); v && *v) opt.tts.voiceId = v; // --voice-id wins
@@ -137,6 +138,7 @@ int main(int argc, char **argv) {
     else if (a == "--readback") readbackOnly = true;
     else if (a == "--check") check = true;
     else if (a == "--board") board = true;
+    else if (a == "--says") says = true;
     else if (a == "--prepare-voice") prepareVoice = true;
     else if (a == "--stdin") live = true;
     else if (a == "--app") app = live = true;
@@ -274,6 +276,18 @@ int main(int argc, char **argv) {
     }
     std::fprintf(stderr, "\n");
     return failed ? 1 : 0;
+  }
+
+  // ---------------------------------------------------------- what the voice says, with no window: a line a sentence
+  if (says) {
+    SetTraceLogLevel(LOG_ERROR); // stdout carries the sentences
+    opt.instant = true;
+    opt.voice = false;
+    mk::Engine eng(opt);
+    eng.load(path);
+    eng.runToEnd();
+    for (auto &line : eng.spokenLines()) std::printf("%s\n", line.c_str());
+    return 0;
   }
 
   // ---------------------------------------------------------- the board: what the stage wrote, with no window
