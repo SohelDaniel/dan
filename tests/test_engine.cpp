@@ -3576,10 +3576,10 @@ TEST_CASE("a link's name and a card's head hold values too, and a number a name 
   CHECK(hasLint(raw, "says \"seven\""));
 }
 
-// A point riding a density stood at 0.18 and the voice said "Here it's 0", "it drops to 0", "is the chance equal
-// to 0?" (a real lesson, 2026-12-09): the one height typed in that scene was a dot on the axis at y=0, so every
-// height was taken for a whole number, also the one the curve gives. The tutor then saw its own sentence in the
-// picture of its last frame and opened the next part by saying it had worded that badly.
+// A point riding a density stood at 0.18 and the voice said 0 for it, in every sentence that read its height (a
+// real lesson, 2026-12-09): the one height typed in that scene was a dot on the axis at y=0, so every height was
+// taken for a whole number, also the one the curve gives. The tutor then saw its own sentence in the picture of
+// its last frame and opened the next part by taking it back.
 TEST_CASE("a number a thing gets from its curve, or from what it is built on, is said as it is, whatever was typed elsewhere") {
   Engine e(instant());
   played(e, "schema axes x=[0,7] y=[0,0.55]\nmark f path fn={0.5*exp(-0.5*x)} label=\"f\"\nmark v dot x=2 y=0 label=\"t\"\n"

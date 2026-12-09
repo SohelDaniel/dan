@@ -58,7 +58,7 @@ What this supports: a path from instance toward the general statement (fading) i
 - A robot study reports 84% said trust rose when the robot acknowledged an error and apologized. https://arxiv.org/pdf/2403.14293 (snippet)
 - A tutoring-chatbot study with planted errors (177 learners): less-trusting learners caught more errors. https://www.eurekalert.org/news-releases/1106876 (snippet)
 
-What this supports: acknowledging an error plainly with a brief reason is not shown to hurt, and a rote apology is liked least. Not supported: any study of teacher or AI tutor self-correction and learning outcomes or perceived competence; "restate the fact plainly, no apology" as better than apologizing (untested here; it is an inference). The learner's discouragement at "worded that badly" has no direct source.
+What this supports: acknowledging an error plainly with a brief reason is not shown to hurt, and a rote apology is liked least. Not supported: any study of teacher or AI tutor self-correction and learning outcomes or perceived competence; "restate the fact plainly, no apology" as better than apologizing (untested here; it is an inference). A learner's discouragement at a tutor blaming its own wording has no direct source.
 
 ### 7. Inworld TTS markup (official docs)
 - Pauses: `<break time="1s" />` or milliseconds; up to 20 breaks per request (extras ignored), each at most 10 s; works for streaming, non-streaming and WebSocket. A break does not change delivery: an active steering instruction continues after it. The page states no latency or stability cost. https://docs.inworld.ai/tts/capabilities/pause-controls.md (opened)
