@@ -472,6 +472,11 @@ bool Engine::anchorBox(const std::string &ref, Rectangle &out) {
     Vector2 p;
     if (!curveEnd(*t, p)) return false;
     out = {p.x - 6, p.y - 6, 12, 12};
+  } else if (effectiveKind(*t) == "region") { // a shaded area is pointed at in its middle (where its name is)
+    std::vector<Vector2> outline;
+    Vector2 p;
+    if (!regionShape(*t, outline, p)) return false;
+    out = {p.x - 6, p.y - 6, 12, 12};
   } else {
     out = bodyBounds(*t);
   }

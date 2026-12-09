@@ -433,6 +433,7 @@ public:
   std::vector<Vector2> curvePoints(const Mark &m);
   bool curveEnd(const Mark &m, Vector2 &p);  // where a curve visibly ends: its last point inside its plot
   size_t visibleEnd(const std::vector<Vector2> &pts); // index of that point in pts (pts.size() if none is inside)
+  bool regionShape(const Mark &m, std::vector<Vector2> &outline, Vector2 &middle); // a shaded area as drawn: round it, and where its name stands
   bool lineEnds(const Mark &m, Vector2 &a, Vector2 &b, bool &hasSlope);
   bool vectorEnds(const Mark &m, Vector2 &from, Vector2 &to);
   place::Report layoutCheck(std::vector<std::string> *messages = nullptr);

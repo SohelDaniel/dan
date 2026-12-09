@@ -3597,3 +3597,24 @@ TEST_CASE("a number a thing gets from its curve, or from what it is built on, is
                 "mark M dot between=[A,B] label=\"M\"\nSay: \"The middle is at {M.x} across and {M.y} up.\"\nSay: \"Done.\"\n");
   CHECK(built.spokenLines().front() == "The middle is at 0.5 across and 1.5 up.");
 }
+
+TEST_CASE("a shaded area has a place of its own: a value written at it stands by it, and the pointer goes to it") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("schema axes x=[0,8] y=[0,0.6]\nmark f path fn={0.5*exp(-0.5*x)} label=\"f\"\n"
+                     "mark r region of=f from=1 to=3 label=\"\"\n"
+                     "mark A label at=r label=\"area\" value={integral(f, r.from, r.to)}\n"
+                     "Say: \"Of everything under this curve, the chance is only this [r]shaded area, which we will go on about for a good while yet.\"\n"));
+  REQUIRE(untilSaid(e, "r"));
+  Rectangle area, value;
+  REQUIRE(e.refBox("r", area)); // its middle, under the curve between 1 and 3 (it used to answer with the stage's corner)
+  CHECK(area.x > 200);
+  CHECK(area.y > 200);
+  REQUIRE(e.refBox("A", value)); // so what is written at it stands beside it, on the stage
+  CHECK(value.x > 40);
+  CHECK(apartFrom({value.x + value.width / 2, value.y + value.height / 2}, area) < 120);
+  CHECK(e.pointerOn() == "r"); // and "this shaded area" is gone round where it is (the pointer left for the corner)
+  run(e, 0.4f);
+  CHECK(apartFrom(e.pointerAt(), area) < 260);
+  CHECK(e.pointerAt().y > 150);
+}

@@ -427,6 +427,35 @@ bool Engine::curveEnd(const Mark &m, Vector2 &p) {
   return true;
 }
 
+// A shaded area as it is drawn now, in its own view: along the axis, up, back along its curve; and its middle,
+// half-way up under the curve, where its name stands. It has no box of its own: asked for one, it used to answer
+// with the stage's corner, so a value written `at=` an area stood cut off there and a pointer sent to "this shaded
+// area" left for the corner.
+bool Engine::regionShape(const Mark &m, std::vector<Vector2> &outline, Vector2 &middle) {
+  outline.clear();
+  auto of = findProp(m.props, "of");
+  Mark *p = of && of->type == Value::STR ? mark(of->str) : nullptr;
+  if (!p) return false;
+  DataScope dataScope(*this, dataViewOf(m));
+  double f = num(m, "from"), t = num(m, "to");
+  if (!std::isfinite(f)) f = axes_.xmin;
+  if (!std::isfinite(t)) t = axes_.xmax;
+  if (t < f) std::swap(f, t);
+  double mid = (f + t) / 2, h = pathAt(*p, mid);
+  if (!std::isfinite(h)) return false;
+  middle = axes_.toScreen((float)mid, (float)(h / 2));
+  double a = std::max(f, (double)axes_.xmin), b = std::min(t, (double)axes_.xmax);
+  if (b <= a) return true; // out of view: a middle, no outline
+  const int kAlong = 48;
+  outline.push_back(axes_.toScreen((float)a, 0));
+  for (int i = 0; i <= kAlong; i++) {
+    double x = a + (b - a) * i / kAlong, y = pathAt(*p, x);
+    if (std::isfinite(y)) outline.push_back(axes_.toScreen((float)x, (float)std::clamp(y, (double)axes_.ymin, (double)axes_.ymax)));
+  }
+  outline.push_back(axes_.toScreen((float)b, 0));
+  return true;
+}
+
 // screen points of a curve, in the current view: the last one inside the plot
 size_t Engine::visibleEnd(const std::vector<Vector2> &pts) {
   const Rectangle &a = axes_.area;

@@ -94,8 +94,8 @@ std::string Engine::pointRef(const std::string &ref) {
   return refBox(ref, is) && refBox(letter, name) && is.width < 3 * name.width && is.height < 1.8f * name.height ? letter : ref;
 }
 
-// A thing that is a stroke, as it is drawn now: a line, an arrow or a curve by its own line, a drawn shape by its
-// outline (a loop). False for anything that is its box. The pointer keeps to it, and a hover finds the thing by it.
+// A thing that is a stroke, as it is drawn now: a line, an arrow or a curve by its own line, a drawn shape or a
+// shaded area by its outline (a loop). False for anything that is its box. The pointer keeps to it, and a hover finds the thing by it.
 bool Engine::strokeOf(Mark &m, std::vector<Vector2> &path, bool &loop) {
   path.clear();
   loop = false;
@@ -111,6 +111,8 @@ bool Engine::strokeOf(Mark &m, std::vector<Vector2> &path, bool &loop) {
   else if (isAxes(schema) && (k == "polygon" || k == "circle" || k == "rect")) {
     path = shapeOutline(m);
     loop = path.size() >= 3;
+  } else if (Vector2 middle; isAxes(schema) && k == "region" && regionShape(m, path, middle)) {
+    loop = path.size() >= 3; // a shaded area is gone round, as a drawn shape is
   }
   if (path.size() >= 2 && lengthOf(path) > 24) return true;
   path.clear();
