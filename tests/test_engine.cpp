@@ -3535,3 +3535,43 @@ TEST_CASE("the stage says where the pointer goes, so the board can light what it
   for (auto &ev : e.timeline) told = told || ev.find(" point a") != std::string::npos;
   CHECK(told);
 }
+
+TEST_CASE("a name's {value} is worked out by the stage and follows it; braces that are writing stay writing") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,10] y=[0,10]\n"
+            "mark mu param value=4\nmark s param value=2\n"
+            "mark mid dot x={mu} y=8 label=\"μ = {mu}\"\n"
+            "mark sd dot x=2 y=2 label=\"σ = {s}, twice is {2*s}\"\n"
+            "mark set dot x=8 y=8 label=\"S = {1, 2, 3}\"\n"
+            "mark one dot x=8 y=5 label=\"{3} and {n + 1}\"\n"
+            "mark c dot x=2 y=6 label=\"{choose(5, 2)} ways\"\n"
+            "mark far dot x=5 y=2 label=\"{mid.x - sd.x} apart\"\n"
+            "mark both dot x=5 y=5 label=\"the pair {mu, s}\"\n");
+  CHECK(e.touchName("mid") == "μ = 4");
+  CHECK(e.touchName("sd") == "σ = 2, twice is 4");
+  CHECK(e.touchName("set") == "S = {1, 2, 3}");   // a set
+  CHECK(e.touchName("one") == "{3} and {n + 1}"); // a number in braces, and a name nothing on the stage has
+  CHECK(e.touchName("c") == "10 ways");           // a function of numbers is worked out too
+  CHECK(e.touchName("far") == "2 apart");
+  CHECK(e.touchName("both") == "the pair {mu, s}"); // a set of two things that have values is still a set
+  std::string back = e.readback(false);
+  CHECK(back.find("label=\"μ = {mu}\"") != std::string::npos); // the scene keeps the name as it was written (axiom 6)
+  REQUIRE(e.appendText("morph mu.value -> 6\n"));
+  e.runToEnd();
+  for (int i = 0; i < 5; i++) e.update(1.f / 60);
+  CHECK(e.touchName("mid") == "μ = 6");
+  CHECK(e.touchName("far") == "4 apart");
+}
+
+TEST_CASE("a link's name and a card's head hold values too, and a number a name shows is on the stage for the words") {
+  Engine e(instant());
+  played(e, "mark n param value=3\nmark a box label=\"start\"\nmark b box label=\"end\"\n"
+            "link l a -> b label=\"{n + 4} steps\"\n"
+            "Say: \"It takes seven steps to get there.\"\nSay: \"Then it stops.\"\n");
+  CHECK(e.touchName("l") == "7 steps");
+  CHECK(!hasLint(e, "says \"seven\""));
+  Engine raw(instant()); // the same words over a name that shows no seven are still told
+  played(raw, "mark a box label=\"start\"\nmark b box label=\"end\"\nlink l a -> b label=\"some steps\"\n"
+              "Say: \"It takes seven steps to get there.\"\nSay: \"Then it stops.\"\n");
+  CHECK(hasLint(raw, "says \"seven\""));
+}

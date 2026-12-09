@@ -331,13 +331,13 @@ Vector2 Engine::blockSize(const Mark &m) {
   if (k == "area") return areaSize(m);
   if (k == "card") {
     auto lines = wrap(txt, 24, 520);
-    float w = lv ? measure(lv->str, 17).x : 0;
+    float w = lv ? measure(written(lv->str), 17).x : 0;
     for (auto &l : lines) w = std::max(w, measure(l, 24).x);
     return {w + 40, head + lines.size() * 31.f + 30};
   }
   if (k == "code") {
     auto lines = codeLines(txt);
-    float w = lv ? measure(lv->str, 17).x : 0;
+    float w = lv ? measure(written(lv->str), 17).x : 0;
     for (auto &l : lines) w = std::max(w, measureMono(l, 20).x);
     return {w + 74, head + lines.size() * 27.f + 26};
   }
@@ -1026,7 +1026,7 @@ void Engine::layoutFree(Rectangle area, const std::vector<std::string> &ids) {
       if (!((l.a == prev.id && l.b == cur.id) || (l.a == cur.id && l.b == prev.id))) continue;
       if (propOf(cur) != "" && propOf(prev) != "") continue; // bars use an arc over the top
       float lw = 60;
-      if (auto v = findProp(l.props, "label"); v && v->type == Value::STR) lw = measure(v->str, 18).x + 70;
+      if (auto v = findProp(l.props, "label"); v && v->type == Value::STR) lw = measure(written(v->str), 18).x + 70;
       else for (auto &p : l.props) lw = std::max(lw, measure(p.val.markup(), 18).x + 110);
       extra = std::max(extra, lw - gap);
     }

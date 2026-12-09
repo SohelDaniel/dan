@@ -950,9 +950,45 @@ std::vector<std::pair<std::string, std::string>> Engine::boxRows(const Mark &m) 
   return rows;
 }
 
-std::string Engine::displayName(const Obj &o) const {
-  if (auto v = findProp(o.props, "label"); v && v->type == Value::STR) return v->str;
-  if (auto v = findProp(o.props, "name"); v && v->type == Value::STR) return v->str;
+// A name may hold values the stage works out: label="μ = {mu}" is written "μ = 170" and follows mu as it moves
+// (the tutor writes this unasked; the braces used to stand on the stage: ink that says nothing, axiom 3). The
+// scene keeps the name as written, so it reads back the same. A brace is a value only when what is in it is an
+// expression about something: it names a thing, or calls a function. "{1, 2, 3}" is a set, "{3}" a number in
+// braces, "{n + 1}" with no n on the stage is writing: all three stand as they are.
+std::string Engine::written(const std::string &name) {
+  if (name.find('{') == std::string::npos) return name;
+  auto aValue = [&](const std::string &inner) {
+    auto read = nameExpr_.find(inner); // read once: whether it is an expression at all ("a, b" is not)
+    if (read == nameExpr_.end()) {
+      std::string err;
+      ExprPtr e = parseExpr(inner, err);
+      read = nameExpr_.emplace(inner, err.empty() && e).first;
+    }
+    if (!read->second) return false;
+    const Value &v = valExpr(inner);
+    if (v.type != Value::EXPR || !v.expr) return false;
+    std::function<bool(const Expr &)> about = [&](const Expr &e) {
+      if (e.kind == Expr::CALL) return true;
+      if ((e.kind == Expr::VAR || e.kind == Expr::MEMBER) && (mark(e.name) || links_.count(e.name))) return true;
+      for (auto &a : e.args) if (about(*a)) return true;
+      return false;
+    };
+    return about(*v.expr);
+  };
+  std::string out;
+  for (size_t i = 0; i < name.size();) {
+    size_t close = name[i] == '{' ? name.find_first_of("{}", i + 1) : std::string::npos;
+    if (close == std::string::npos || name[close] != '}') { out += name[i++]; continue; }
+    std::string inner = name.substr(i + 1, close - i - 1);
+    out += aValue(inner) ? valueText(inner) : name.substr(i, close - i + 1);
+    i = close + 1;
+  }
+  return out;
+}
+
+std::string Engine::displayName(const Obj &o) {
+  if (auto v = findProp(o.props, "label"); v && v->type == Value::STR) return written(v->str);
+  if (auto v = findProp(o.props, "name"); v && v->type == Value::STR) return written(v->str);
   if (namedByLabelOnly(o)) return "";
   std::string s = o.id;
   for (auto &c : s) if (c == '_') c = ' ';

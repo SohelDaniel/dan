@@ -749,7 +749,7 @@ std::string Engine::linkLabel(const Link &l) {
   std::string t;
   // label=…, else the properties
   if (auto v = findProp(l.props, "label"); v && v->type == Value::STR) {
-    t = v->str;
+    t = written(v->str);
     // a named value: label="w₁₁" w=0.5 reads "w₁₁ = 0.5", and the number follows a morph
     // (a label that already says "= …" is complete)
     if (t.find('=') == std::string::npos)

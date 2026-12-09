@@ -693,7 +693,8 @@ private:
   bool ghost(const Obj &o);  // hidden (faded to a ghost): still drawn faintly, but it takes no room
   std::string valueText(const Mark &m, const std::string &key);
   bool shownWhole(const Mark *m, const std::string &key); // whether a value of this property is written as a whole number
-  std::string displayName(const Obj &o) const;
+  std::string displayName(const Obj &o);
+  std::string written(const std::string &name); // a name as the stage writes it: its {values} worked out
   std::string inkName(const Mark &m);
   std::string labelText(const Mark &m);
 
@@ -713,6 +714,7 @@ private:
   float texSize(const Mark &m);                     // font px
   std::map<std::string, TexPtr> lastTex_;
   std::map<std::string, Value> texExpr_;
+  std::map<std::string, bool> nameExpr_; // what stands in a name's braces: an expression, or writing
 
   // ---- voice
   void prepareVoice();

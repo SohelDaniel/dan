@@ -327,7 +327,7 @@ void Engine::drawBlock(const Mark &m) {
   Color c = inked ? col::muted : colorOf(m);
   const Value *lv = findProp(m.props, "label");
   float y = r.y;
-  if (lv && k != "card" && k != "code") { text(lv->str, {r.x, y}, 17, fade(col::muted, a), 0, 0); y += 26; }
+  if (lv && k != "card" && k != "code") { text(written(lv->str), {r.x, y}, 17, fade(col::muted, a), 0, 0); y += 26; }
   if (k == "area") { drawArea(m, a); return; }
   const Value *tv = findProp(m.props, "text");
   std::string txt = tv ? (tv->type == Value::STR ? tv->str : labelText(m)) : "";
@@ -336,14 +336,14 @@ void Engine::drawBlock(const Mark &m) {
     roundedBox(r, 12, 2, fade(c, a * 0.9f), fade(col::bg, a * 0.92f));
     DrawRectangleRec({r.x + 2, r.y + 10, 4, r.height - 20}, fade(c, a));
     y = r.y + 14;
-    if (lv) { text(lv->str, {r.x + 20, y}, 17, fade(c, a), 0, 0); y += 26; }
+    if (lv) { text(written(lv->str), {r.x + 20, y}, 17, fade(c, a), 0, 0); y += 26; }
     for (auto &l : wrap(txt, 24, 520)) { text(l, {r.x + 20, y}, 24, fade(col::fg, a), 0, 0); y += 31; }
     return;
   }
   if (k == "code") {
     roundedBox(r, 10, 1.5f, fade(c, a * 0.6f), fade(col::well, a));
     y = r.y + 12;
-    if (lv) { text(lv->str, {r.x + 14, y}, 17, fade(col::muted, a), 0, 0); y += 26; }
+    if (lv) { text(written(lv->str), {r.x + 14, y}, 17, fade(col::muted, a), 0, 0); y += 26; }
     std::vector<std::string> lines;
     size_t i = 0;
     for (size_t p; (p = txt.find("\\n", i)) != std::string::npos; i = p + 2) lines.push_back(txt.substr(i, p - i));

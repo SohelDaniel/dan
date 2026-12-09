@@ -191,14 +191,14 @@ std::string Engine::holderOfValue(double v, bool percent, const std::string &nea
         } else if (p.key == "tex" && p.val.type == Value::STR) {
           if (has(texSource(p.val.str))) formulas.insert(id);
         } else if ((p.key == "label" || p.key == "text" || p.key == "name") && p.val.type == Value::STR) {
-          if ((labels || id == near) && has(p.val.str)) plain.insert(id);
+          if ((labels || id == near) && has(p.key == "text" ? p.val.str : written(p.val.str))) plain.insert(id);
         } else if (p.key == magProp(*m) && p.val.isNumeric()) {
           if (has(fmtNum(num(p.val)))) plain.insert(id);
         }
       }
     } else if (auto lt = links_.find(id); lt != links_.end() && opacityOf(lt->second) > 0.3f) {
       for (auto &p : lt->second.props)
-        if ((p.key == "label" && p.val.type == Value::STR && (labels || id == near) && has(p.val.str)) ||
+        if ((p.key == "label" && p.val.type == Value::STR && (labels || id == near) && has(written(p.val.str))) ||
             (p.key != "opacity" && p.key != "bend" && p.val.isNumeric() && has(fmtNum(num(p.val)))))
           plain.insert(id);
     }
@@ -306,7 +306,7 @@ Engine::StageFacts Engine::stageFacts() {
       f.kindCount[k]++;
       if (!m->category.empty()) f.kindCount["cat:" + m->category]++;
       for (auto &p : m->props) {
-        if (p.val.type == Value::STR) texts.push_back(p.val.str);
+        if (p.val.type == Value::STR) texts.push_back(p.key == "label" || p.key == "name" ? written(p.val.str) : p.val.str);
         else if (p.val.type == Value::LIST) for (auto &it : p.val.list) texts.push_back(it);
         else if (p.key == magProp(*m) && !(k == "label" && findProp(m->props, "text"))) // a label with text= shows only that
           texts.push_back(fmtNum(num(p.val)));
@@ -328,7 +328,7 @@ Engine::StageFacts Engine::stageFacts() {
         if (p.key == "opacity" || p.key == "bend") continue;
         if (p.key == "label" || p.val.isNumeric()) named = true;
         if (p.key == "color" && p.val.type == Value::STR) f.linkColors[p.val.str]++;
-        if (p.val.type == Value::STR) texts.push_back(p.val.str);
+        if (p.val.type == Value::STR) texts.push_back(p.key == "label" ? written(p.val.str) : p.val.str);
         else if (p.val.isNumeric()) texts.push_back(fmtNum(num(p.val)));
       }
       if (named) f.labelledLinks++;
