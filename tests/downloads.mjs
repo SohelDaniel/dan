@@ -107,7 +107,7 @@ check('a lone fetch is written down by release, system and the count it is in', 
 check('and refused in words: no version, no system, no such count, no number, a release that counts neither, more than is left',
   /not a version/.test(strayRow({ version: 'x', system: 'mac', which: 'first', n: 1, history: apartKept }).error)
   && /mac or windows/.test(strayRow({ version: '1.2.1', system: 'linux', which: 'first', n: 1, history: apartKept }).error)
-  && /first or update/.test(strayRow({ version: '1.2.1', system: 'mac', which: 'app', n: 1, history: apartKept }).error)
+  && /first, update or used/.test(strayRow({ version: '1.2.1', system: 'mac', which: 'app', n: 1, history: apartKept }).error)
   && /1 to 99/.test(strayRow({ version: '1.2.1', system: 'mac', which: 'first', n: 0, history: apartKept }).error)
   && /no first installs or updates have been counted for v1\.1\.0 on the Mac/.test(strayRow({ version: '1.1.0', system: 'mac', which: 'first', n: 1, history: apartKept }).error)
   && /has 1 first install on the Mac left to take from, not 2/.test(strayRow({ version: '1.2.1', system: 'mac', which: 'first', n: 2, history: apartKept, strays: lone }).error)
@@ -247,7 +247,7 @@ check('a release that counts days of use has the count for each system', useOne[
 let useHist = added([], counted([told('v1.3.0', [9, 9, 9], [4, 4, 4], [2, 2, 1, 1])]), '2026-12-09');
 check('with no release that counts them there are no days of use to speak of', use(useHist, '2026-12-12') === null && !report({ history: useHist, mine: [], taken: null, daily: 'on', today: '2026-12-12' }).join('\n').includes('days of use'));
 useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.0', 0, 0)]), '2026-12-10'));
-check('a release that has counted none yet says so as nothing', same(use(useHist, '2026-12-12'), { all: { mac: 0, windows: 0 }, days: [], week: 0, month: 0 }), use(useHist, '2026-12-12'));
+check('a release that has counted none yet says so as nothing', same(use(useHist, '2026-12-12'), { all: { mac: 0, windows: 0 }, days: [], week: 0, month: 0, lone: 0 }), use(useHist, '2026-12-12'));
 useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.0', 3, 1)]), '2026-12-11'));
 useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.0', 5, 1)]), '2026-12-12'));
 useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.1', 2, 2), usedIn('v1.4.0', 6, 1)]), '2026-12-13'));
@@ -270,3 +270,24 @@ check('the release tool makes and publishes the files days of use are counted by
 
 console.log(failed ? `\n${failed} FAILED` : '\ndownloads: all ok');
 process.exit(failed ? 1 : 0);
+
+// a file of days opened by itself is no day of use: written down, it is left out
+{
+  const hist = [
+    { day: '2026-12-09', tag: 'v1.4.0', system: 'mac', app: 2, line: 1, list: 2, first: 0, updates: 0, used: 1 },
+    { day: '2026-12-10', tag: 'v1.4.0', system: 'mac', app: 5, line: 3, list: 4, first: 1, updates: 2, used: 3 },
+    { day: '2026-12-10', tag: 'v1.4.0', system: 'windows', app: 3, line: 2, list: 2, first: 1, updates: 0, used: 1 },
+  ];
+  const plain = use(hist, '2026-12-10');
+  check('with nothing written down, every fetch of the file is a day', plain.all.mac === 3 && plain.all.windows === 1 && plain.month === 4 && plain.lone === 0, JSON.stringify(plain));
+  const row = strayRow({ version: '1.4.0', system: 'mac', which: 'used', n: '1', note: 'opened from the page', when: '2026-12-09', history: hist, strays: [] });
+  check('a lone fetch of the file of days can be written down', row.which === 'used' && row.n === 1 && row.tag === 'v1.4.0' && !row.error, JSON.stringify(row));
+  const less = use(hist, '2026-12-10', [row]);
+  check('and is then no day of use: taken from the first growth of that file', less.all.mac === 2 && less.all.windows === 1 && less.month === 3 && less.lone === 1 && !less.days.some((d) => d.day === '2026-12-09'), JSON.stringify(less));
+  const much = strayRow({ version: '1.4.0', system: 'mac', which: 'used', n: '3', when: '2026-12-10', history: hist, strays: [row] });
+  check('no more can be taken than the file was fetched', /2 days of use on the Mac left/.test(much.error ?? ''), JSON.stringify(much));
+  const none = strayRow({ version: '1.3.0', system: 'mac', which: 'used', n: '1', when: '2026-12-10', history: [{ day: '2026-12-09', tag: 'v1.3.0', system: 'mac', app: 2, line: 1, list: 1, first: 0, updates: 0, used: null }], strays: [] });
+  check('nor from a release that counts no days', /no days of use have been counted/.test(none.error ?? ''), JSON.stringify(none));
+  const told = report({ history: hist, mine: [], strays: [row], taken: null, daily: 'on', today: '2026-12-10' }).join('\n');
+  check('the report says how many were left out', /1 lone fetch of that file, no day of use, left out/.test(told), told.split('\n').filter((l) => /days of use/.test(l)).join(' | '));
+}

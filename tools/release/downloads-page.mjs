@@ -91,7 +91,7 @@ document.getElementById('over').addEventListener('pointerleave', hide);
 // The page. `history`, `mine`, `traffic`: what is kept; `taken`: the last reading or null; `daily`: 'on' or
 // 'off'; `today`: the day it is.
 export function page({ history, mine, strays = [], traffic = [], taken, daily, today, repo = '' }) {
-  const now = cleared(standing(history), strays), days = series(history, today), used = use(history, today);
+  const now = cleared(standing(history), strays), days = series(history, today), used = use(history, today, strays);
   const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dan: downloads</title><style>${STYLE}</style></head><body><main>`;
   if (!now.length || !days.length) return `${head}<h1>Dan: downloads</h1><p>Nothing has been counted yet: <code>tutor release snapshot</code> takes a reading.</p></main></body></html>`;
   const out = [head, '<h1>Dan: downloads</h1>',

@@ -30,7 +30,7 @@
 //   counts.tsv    day tag system app line list first updates used   a row whenever a release's numbers for a system have changed
 //   traffic.tsv   day views visitors clones cloners   the repository page's days (GitHub forgets them after 14)
 //   mine.tsv      when tag system n who note       this Mac's own fetches of the app, one row a sitting
-//   strays.tsv    when tag system which n note     lone fetches of a counting file (`which`: first or updates)
+//   strays.tsv    when tag system which n note     lone fetches of a counting file (`which`: first, updates or used)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -109,15 +109,23 @@ export function lately(history, days = 3) {
 // what each system's number grew by at that day's reading), week, month (the last 7 and 30 days, both systems) },
 // or null when no release counts them yet. A reading a day is what makes a day's growth "installs in use that
 // day"; readings further apart add their days up.
-export function use(history, today) {
+export function use(history, today, strays = []) {
   const last = new Map(), by = new Map(), all = Object.fromEntries(Object.keys(SYSTEMS).map((s) => [s, 0]));
-  let counts = false;
+  // A file of days opened by itself (from the release's page, by a crawler) is no day of use. No install tells
+  // it apart, so it is known only from outside (no Dan of that release was installed yet) and written down:
+  // it is then taken from the first growth of that file.
+  const lone = new Map();
+  for (const s of strays) if (s.which === 'used') lone.set(s.tag + ' ' + s.system, (lone.get(s.tag + ' ' + s.system) ?? 0) + (num(s.n) ?? 0));
+  let counts = false, left = 0;
   for (const r of [...history].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
     const used = num(r.used), key = r.tag + ' ' + r.system;
     if (used === null || !TAG.test(r.tag) || !SYSTEMS[r.system]) continue;
     counts = true;
-    const n = used - (last.get(key) ?? 0);
+    let n = used - (last.get(key) ?? 0);
     last.set(key, used);
+    const none = Math.min(Math.max(n, 0), lone.get(key) ?? 0);
+    lone.set(key, (lone.get(key) ?? 0) - none);
+    n -= none; left += none;
     if (n <= 0) continue;
     all[r.system] += n;
     const d = by.get(r.day) ?? { day: r.day, ...Object.fromEntries(Object.keys(SYSTEMS).map((s) => [s, 0])) };
@@ -127,7 +135,7 @@ export function use(history, today) {
   if (!counts) return null;
   const days = [...by.values()], within = (n) => days.filter((d) => (Date.parse(today) - Date.parse(d.day)) / 86400000 < n)
     .reduce((sum, d) => sum + Object.keys(SYSTEMS).reduce((m, s) => m + d[s], 0), 0);
-  return { all, days, week: today ? within(7) : null, month: today ? within(30) : null };
+  return { all, days, week: today ? within(7) : null, month: today ? within(30) : null, lone: left };
 }
 
 // How many of a system's downloads were anybody else's: [at least, at most]. A row of mine.tsv is one sitting
@@ -179,15 +187,22 @@ export function tooMany(r, mine) {
   return Math.max(0, r.first + r.updates - Math.max(0, r.app - checks));
 }
 
-// A lone fetch of a counting file, to be written down: the row, or { error } in words. `which`: first or update.
+// A lone fetch of a counting file, to be written down: the row, or { error } in words. `which`: first, update or used.
 export function strayRow({ version, system, which, n, note, when, history, strays = [] }) {
   const tag = 'v' + String(version ?? '').replace(/^v/, '');
   if (!TAG.test(tag)) return { error: `${version ?? 'nothing'} is not a version (1.2.3)` };
   if (!SYSTEMS[system]) return { error: `the system is mac or windows, not ${system ?? 'nothing'}` };
-  const count = { first: 'first', update: 'updates', updates: 'updates' }[which];
-  if (!count) return { error: `the count it is in is first or update, not ${which ?? 'nothing'}` };
+  const count = { first: 'first', update: 'updates', updates: 'updates', used: 'used' }[which];
+  if (!count) return { error: `the count it is in is first, update or used, not ${which ?? 'nothing'}` };
   if (!/^[1-9]\d?$/.test(String(n))) return { error: `how many such fetches is a number from 1 to 99, not ${n ?? 'nothing'}` };
   const row = cleared(standing(history), strays).find((r) => r.tag === tag && r.system === system);
+  if (count === 'used') {
+    const had = strays.filter((s) => s.tag === tag && s.system === system && s.which === 'used').reduce((sum, s) => sum + (num(s.n) ?? 0), 0);
+    const there = num(row?.used);
+    if (there === null) return { error: `no days of use have been counted for ${tag} on ${SYSTEMS[system].name}` };
+    if (Number(n) > there - had) return { error: `${tag} has ${plural(there - had, 'day')} of use on ${SYSTEMS[system].name} left to take from, not ${n}` };
+    return { when, tag, system, which: count, n: Number(n), note: note ?? '' };
+  }
   if (!row || row.first === null || row.updates === null) return { error: `no first installs or updates have been counted for ${tag} on ${SYSTEMS[system].name}` };
   if (Number(n) > row[count]) return { error: `${tag} has ${plural(row[count], count === 'first' ? 'first install' : 'update')} on ${SYSTEMS[system].name} left to take from, not ${n}` };
   return { when, tag, system, which: count, n: Number(n), note: note ?? '' };
@@ -244,9 +259,9 @@ export function report({ history, mine, strays = [], taken, daily, today }) {
       if (n) out.push(`  ${r.tag} on ${SYSTEMS[r.system].name}: ${n} more of these than its app was fetched for, so ${n === 1 ? 'one is' : 'they are'} no install (tutor release stray ${r.tag.slice(1)} ${r.system} first|update ${n} "what")`);
     }
   }
-  const u = use(history, today); // the days Dan was used, where a release counts them
+  const u = use(history, today, strays); // the days Dan was used, where a release counts them
   if (u) {
-    out.push(`  days of use (an installed Dan says so once on a day it teaches): ${Object.entries(SYSTEMS).map(([system, s]) => `${s.name} ${u.all[system]}`).join(', ')}; ${u.week} in the last 7 days, ${u.month} in the last 30`);
+    out.push(`  days of use (an installed Dan says so once on a day it teaches): ${Object.entries(SYSTEMS).map(([system, s]) => `${s.name} ${u.all[system]}`).join(', ')}; ${u.week} in the last 7 days, ${u.month} in the last 30${u.lone ? ` (${plural(u.lone, 'lone fetch').replace(/fetchs$/, 'fetches')} of that file, no day of use, left out)` : ''}`);
     for (const d of u.days.slice(-3).reverse()) out.push(`           ${d.day}: ${Object.entries(SYSTEMS).filter(([system]) => d[system]).map(([system, s]) => `${s.name} ${plural(d[system], 'install')} in use`).join(', ')}`);
   }
   const tags = [...new Set(now.map((r) => r.tag))], shown = tags.slice(0, 3);
@@ -325,9 +340,9 @@ function main(argv) {
   } else if (what === 'stray') {
     const k = kept(opt.dir);
     const row = strayRow({ version: rest[0], system: rest[1], which: rest[2], n: rest[3], note: rest.slice(4).join(' '), when, history: k.history, strays: k.strays });
-    if (row.error) { console.error(`release: ${row.error}\n  tutor release stray VERSION mac|windows first|update HOW-MANY ["what it was"]`); return 1; }
+    if (row.error) { console.error(`release: ${row.error}\n  tutor release stray VERSION mac|windows first|update|used HOW-MANY ["what it was"]`); return 1; }
     append(opt.dir, 'strays.tsv', [row]);
-    console.log(`written down: ${row.n} lone fetch${row.n === 1 ? '' : 'es'} among ${row.tag}'s ${row.which === 'first' ? 'first installs' : 'updates'} for ${SYSTEMS[row.system].name}, left out of the count from now on`);
+    console.log(`written down: ${row.n} lone fetch${row.n === 1 ? '' : 'es'} among ${row.tag}'s ${row.which === 'first' ? 'first installs' : row.which === 'used' ? 'days of use' : 'updates'} for ${SYSTEMS[row.system].name}, left out of the count from now on`);
   } else if (what === 'page') { // the same numbers as a page to look at, written to --out
     if (!opt.out) { console.error('downloads.mjs page --out FILE'); return 1; }
     try { take(); } catch { /* the page is then the last reading kept */ }

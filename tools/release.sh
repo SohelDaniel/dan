@@ -6,7 +6,7 @@
 #   tools/release.sh snapshot                  write today's download counts down (GitHub keeps no history of them)
 #   tools/release.sh daily on|off              have that done once a day by itself, on this Mac
 #   tools/release.sh mine VERSION mac|windows N ["what"]   N fetches of that release's app were this Mac's own check
-#   tools/release.sh stray VERSION mac|windows first|update N ["what"]   N of that count were a counting file fetched by itself
+#   tools/release.sh stray VERSION mac|windows first|update|used N ["what"]   N of that count were a counting file fetched by itself
 #   tools/release.sh deps                      fetch what the package brings along (Node, Python, raylib): 57 MB, once
 #   tools/release.sh build VERSION ["notes"]   the package in build/release/out: the app as a .tar.gz, latest.txt, install.sh
 #   tools/release.sh build --local             the same from what this Mac has (Homebrew's raylib, its node and python):
