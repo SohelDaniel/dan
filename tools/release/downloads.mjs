@@ -15,10 +15,16 @@
 // `first` and `updates`; a release from before has neither (empty in the file, null here). A check of a release
 // in a scratch folder asks for neither, so the two do not add up to the app's count.
 //
-// Three files in one folder (docs/downloads, which the public repository ignores), tabs between the fields:
+// A counting file fetched by itself is no install: the files are public on the release's page, and whoever opens
+// one there, or a crawler, is in its count (it happened within a quarter of an hour of the first such release).
+// A real first install or update comes with a fetch of the app, which is how a lone fetch is known; it is
+// written down in strays.tsv (`tutor release stray`) and left out of what is said from then on.
+//
+// Four files in one folder (docs/downloads, which the public repository ignores), tabs between the fields:
 //   counts.tsv    day tag system app line list first updates   a row whenever a release's numbers for a system have changed
 //   traffic.tsv   day views visitors clones cloners   the repository page's days (GitHub forgets them after 14)
 //   mine.tsv      when tag system n who note       this Mac's own fetches of the app, one row a sitting
+//   strays.tsv    when tag system which n note     lone fetches of a counting file (`which`: first or updates)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -36,6 +42,7 @@ const COUNTS = ['day', 'tag', 'system', 'app', 'line', 'list', 'first', 'updates
 const KEPT = ['app', 'line', 'list', 'first', 'updates']; // the numbers of a row
 const TRAFFIC = ['day', 'views', 'visitors', 'clones', 'cloners'];
 const MINE = ['when', 'tag', 'system', 'n', 'who', 'note'];
+const STRAYS = ['when', 'tag', 'system', 'which', 'n', 'note'];
 const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 
 // a table as rows, and a row as its line; a line that starts with # is a comment
@@ -43,6 +50,8 @@ export const table = (text, cols) => String(text ?? '').split(/\r?\n/).filter((l
   .map((l) => Object.fromEntries(l.split('\t').map((v, i) => [cols[i], v]).filter(([k]) => k)));
 const lineOf = (row, cols) => cols.map((c) => String(row[c] ?? '').replace(/[\t\r\n]/g, ' ')).join('\t');
 const num = (v) => (/^\d+$/.test(String(v)) ? Number(v) : null); // a count, or null for one nobody wrote down
+const range = (a, b) => (a === b ? String(a) : `${a} to ${b}`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const newestFirst = (a, b) => { const x = TAG.exec(a).slice(1).map(Number), y = TAG.exec(b).slice(1).map(Number); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; };
 
 // GitHub's list of releases as one row for each release and system that has a file there.
@@ -120,6 +129,39 @@ export function mineRow({ version, system, n, note, when, history }) {
   return { when, tag, system, n: Number(n), who: 'check', note: note ?? '' };
 }
 
+// What stands, cleared of the lone fetches written down: each row's first installs and updates less those that
+// were a counting file fetched by itself, never less than none; `lone` is how many were taken from the row.
+export function cleared(now, strays = []) {
+  return now.map((r) => {
+    if (r.first === null || r.updates === null) return { ...r, lone: 0 };
+    const of = (which) => strays.filter((s) => s.tag === r.tag && s.system === r.system && s.which === which).reduce((n, s) => n + (num(s.n) ?? 0), 0);
+    const first = Math.max(0, r.first - of('first')), updates = Math.max(0, r.updates - of('updates'));
+    return { ...r, first, updates, lone: r.first - first + r.updates - updates };
+  });
+}
+
+// How many of a row's first installs and updates cannot be installs: more than its app was fetched for by anything
+// but this Mac's checks (a check asks for neither file, and a sitting of checks was counted once at least).
+export function tooMany(r, mine) {
+  if (r.first === null || r.updates === null) return 0;
+  const checks = mine.filter((m) => m.tag === r.tag && m.system === r.system && m.who === 'check' && num(m.n) > 0).length;
+  return Math.max(0, r.first + r.updates - Math.max(0, r.app - checks));
+}
+
+// A lone fetch of a counting file, to be written down: the row, or { error } in words. `which`: first or update.
+export function strayRow({ version, system, which, n, note, when, history, strays = [] }) {
+  const tag = 'v' + String(version ?? '').replace(/^v/, '');
+  if (!TAG.test(tag)) return { error: `${version ?? 'nothing'} is not a version (1.2.3)` };
+  if (!SYSTEMS[system]) return { error: `the system is mac or windows, not ${system ?? 'nothing'}` };
+  const count = { first: 'first', update: 'updates', updates: 'updates' }[which];
+  if (!count) return { error: `the count it is in is first or update, not ${which ?? 'nothing'}` };
+  if (!/^[1-9]\d?$/.test(String(n))) return { error: `how many such fetches is a number from 1 to 99, not ${n ?? 'nothing'}` };
+  const row = cleared(standing(history), strays).find((r) => r.tag === tag && r.system === system);
+  if (!row || row.first === null || row.updates === null) return { error: `no first installs or updates have been counted for ${tag} on ${SYSTEMS[system].name}` };
+  if (Number(n) > row[count]) return { error: `${tag} has ${plural(row[count], count === 'first' ? 'first install' : 'update')} on ${SYSTEMS[system].name} left to take from, not ${n}` };
+  return { when, tag, system, which: count, n: Number(n), note: note ?? '' };
+}
+
 // The repository page's days, with what GitHub says now laid over what was kept (it corrects its newest days).
 export function trafficWith(kept, views, clones) {
   const by = new Map(kept.map((r) => [r.day, { ...r }]));
@@ -148,12 +190,10 @@ export function series(history, today) {
   return out;
 }
 
-const range = (a, b) => (a === b ? String(a) : `${a} to ${b}`);
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // What `tutor release status` prints. `taken`: the last reading ({ day, page: { views, visitors } }) or null;
 // `daily`: 'on' or 'off'; `today`: the day it is.
-export function report({ history, mine, taken, daily, today }) {
-  const now = standing(history);
+export function report({ history, mine, strays = [], taken, daily, today }) {
+  const now = cleared(standing(history), strays);
   if (!now.length) return ['downloads: nothing has been counted yet'];
   const out = ['downloads, as GitHub counts them (requests, some minutes behind; they say nothing of who):'];
   for (const [system, s] of Object.entries(SYSTEMS)) {
@@ -166,7 +206,12 @@ export function report({ history, mine, taken, daily, today }) {
   if (apart.length) {
     const of = (system) => { const rows = apart.filter((r) => r.system === system); return rows.length ? `${SYSTEMS[system].name} ${plural(rows.reduce((n, r) => n + r.first, 0), 'first install')} and ${plural(rows.reduce((n, r) => n + r.updates, 0), 'update')}` : ''; };
     out.push(`  since ${apart.at(-1).tag} the installer says which it was: ${Object.keys(SYSTEMS).map(of).filter(Boolean).join('; ')}`);
-    out.push('  (your own Dan is among them; a check of a release in a scratch folder is in neither)');
+    const lone = apart.reduce((n, r) => n + r.lone, 0);
+    out.push(`  (your own Dan is among them; a check of a release in a scratch folder is in neither${lone ? `; ${lone} lone fetch${lone === 1 ? '' : 'es'} of a counting file, no install, ${lone === 1 ? 'is' : 'are'} left out` : ''})`);
+    for (const r of apart) {
+      const n = tooMany(r, mine); // more than the app was fetched for: somebody opened a counting file by itself
+      if (n) out.push(`  ${r.tag} on ${SYSTEMS[r.system].name}: ${n} more of these than its app was fetched for, so ${n === 1 ? 'one is' : 'they are'} no install (tutor release stray ${r.tag.slice(1)} ${r.system} first|update ${n} "what")`);
+    }
   }
   const tags = [...new Set(now.map((r) => r.tag))], shown = tags.slice(0, 3);
   const said = (r) => `${SYSTEMS[r.system].name} ${r.app}${r.first === null || r.updates === null ? '' : ` (${r.first} new, ${plural(r.updates, 'update')})`}${r.line === null ? '' : `, the line ${r.line}`}`;
@@ -187,14 +232,14 @@ export function report({ history, mine, taken, daily, today }) {
 
 const here = (dir, name) => path.join(dir, name);
 const read = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
-const HEADS = { 'counts.tsv': COUNTS, 'traffic.tsv': TRAFFIC, 'mine.tsv': MINE };
+const HEADS = { 'counts.tsv': COUNTS, 'traffic.tsv': TRAFFIC, 'mine.tsv': MINE, 'strays.tsv': STRAYS };
 function append(dir, name, rows) {
   if (!rows.length) return;
   fs.mkdirSync(dir, { recursive: true });
   const file = here(dir, name), head = fs.existsSync(file) ? '' : '# ' + HEADS[name].join('\t') + '\n';
   fs.appendFileSync(file, head + rows.map((r) => lineOf(r, HEADS[name])).join('\n') + '\n');
 }
-export const kept = (dir) => ({ history: table(read(here(dir, 'counts.tsv')), COUNTS), traffic: table(read(here(dir, 'traffic.tsv')), TRAFFIC), mine: table(read(here(dir, 'mine.tsv')), MINE) });
+export const kept = (dir) => ({ history: table(read(here(dir, 'counts.tsv')), COUNTS), traffic: table(read(here(dir, 'traffic.tsv')), TRAFFIC), mine: table(read(here(dir, 'mine.tsv')), MINE), strays: table(read(here(dir, 'strays.tsv')), STRAYS) });
 const viaGh = (what) => JSON.parse(execFileSync('gh', ['api', what], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }));
 
 // One reading, written down: the counts that changed, the page's days, this Mac's own Dan if it is a new one.
@@ -217,7 +262,7 @@ export function snapshot({ dir, repo, day, when, installed, stamp, api = viaGh }
   return taken;
 }
 
-// ---- the command:  downloads.mjs status|snapshot|mine|page … --repo OWNER/NAME --dir DIR [--stamp FILE] [--installed VERSION] [--daily on|off] [--out FILE]
+// ---- the command:  downloads.mjs status|snapshot|mine|stray|page … --repo OWNER/NAME --dir DIR [--stamp FILE] [--installed VERSION] [--daily on|off] [--out FILE]
 function main(argv) {
   const opt = {}, words = [];
   for (let i = 0; i < argv.length; i++) { if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? ''; else words.push(argv[i]); }
@@ -241,6 +286,12 @@ function main(argv) {
     if (row.error) { console.error(`release: ${row.error}\n  tutor release mine VERSION mac|windows HOW-MANY ["what it was"]`); return 1; }
     append(opt.dir, 'mine.tsv', [row]);
     console.log(`written down: ${row.n} fetch${row.n === 1 ? '' : 'es'} of ${row.tag} for ${SYSTEMS[row.system].name} were this Mac's own`);
+  } else if (what === 'stray') {
+    const k = kept(opt.dir);
+    const row = strayRow({ version: rest[0], system: rest[1], which: rest[2], n: rest[3], note: rest.slice(4).join(' '), when, history: k.history, strays: k.strays });
+    if (row.error) { console.error(`release: ${row.error}\n  tutor release stray VERSION mac|windows first|update HOW-MANY ["what it was"]`); return 1; }
+    append(opt.dir, 'strays.tsv', [row]);
+    console.log(`written down: ${row.n} lone fetch${row.n === 1 ? '' : 'es'} among ${row.tag}'s ${row.which === 'first' ? 'first installs' : 'updates'} for ${SYSTEMS[row.system].name}, left out of the count from now on`);
   } else if (what === 'page') { // the same numbers as a page to look at, written to --out
     if (!opt.out) { console.error('downloads.mjs page --out FILE'); return 1; }
     try { take(); } catch { /* the page is then the last reading kept */ }
@@ -249,7 +300,7 @@ function main(argv) {
     fs.mkdirSync(path.dirname(opt.out), { recursive: true });
     fs.writeFileSync(opt.out, page({ ...kept(opt.dir), taken, daily: opt.daily, today: day }));
     console.log(`the downloads as a page: ${opt.out}`);
-  } else { console.error('downloads.mjs status|snapshot|mine|page'); return 1; }
+  } else { console.error('downloads.mjs status|snapshot|mine|stray|page'); return 1; }
   return 0;
 }
 

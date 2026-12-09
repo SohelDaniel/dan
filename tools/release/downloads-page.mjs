@@ -1,7 +1,7 @@
 // The downloads as a page to look at: `tutor release page`. One file that fetches nothing: what is kept in
 // docs/downloads as a number for each system, a line for each system over the days, the releases and the days
 // as tables. It shows the same numbers `tutor release status` prints and makes none of its own.
-import { SYSTEMS, standing, others, lately, series } from './downloads.mjs';
+import { SYSTEMS, standing, cleared, others, lately, series } from './downloads.mjs';
 
 // One colour a system, by day and by night. The two were checked apart for colour-blind eyes on both grounds;
 // words stay in the page's ink, and each line carries its name at its end.
@@ -89,8 +89,8 @@ document.getElementById('over').addEventListener('pointerleave', hide);
 
 // The page. `history`, `mine`, `traffic`: what is kept; `taken`: the last reading or null; `daily`: 'on' or
 // 'off'; `today`: the day it is.
-export function page({ history, mine, traffic = [], taken, daily, today }) {
-  const now = standing(history), days = series(history, today);
+export function page({ history, mine, strays = [], traffic = [], taken, daily, today }) {
+  const now = cleared(standing(history), strays), days = series(history, today);
   const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dan: downloads</title><style>${STYLE}</style></head><body><main>`;
   if (!now.length || !days.length) return `${head}<h1>Dan: downloads</h1><p>Nothing has been counted yet: <code>tutor release snapshot</code> takes a reading.</p></main></body></html>`;
   const out = [head, '<h1>Dan: downloads</h1>',
@@ -117,11 +117,12 @@ export function page({ history, mine, traffic = [], taken, daily, today }) {
 
   const tags = [...new Set(now.map((r) => r.tag))], of = (tag, system) => now.find((r) => r.tag === tag && r.system === system);
   const apart = now.some((r) => r.first !== null && r.updates !== null); // some release's installer says which it was: two more columns
-  const which = (r) => (apart ? `<td>${cell(r?.first)}</td><td>${cell(r?.updates)}</td>` : '');
+  const which = (r) => (apart ? `<td>${cell(r?.first)}</td><td>${cell(r?.updates)}</td>` : ''), lone = now.reduce((n, r) => n + r.lone, 0);
   out.push('<h2>By release</h2>', '<table><tr><th>Release</th>' + Object.keys(SYSTEMS).map((s) => `<th>${esc(Name(s))}: the app</th>${apart ? '<th>new</th><th>updates</th>' : ''}<th>its install line</th>`).join('') + '</tr>'
     + tags.map((tag) => `<tr><td>${esc(tag)}</td>${Object.keys(SYSTEMS).map((s) => `<td>${cell(of(tag, s)?.app)}</td>${which(of(tag, s))}<td>${cell(of(tag, s)?.line)}</td>`).join('')}</tr>`).join('') + '</table>',
     '<p class="quiet" style="margin-top:8px">The app is fetched once by each install or update; the install line each time it is pasted, whatever comes of it.'
-    + (apart ? ' New and updates are what the installer said it had done: put Dan on a computer that had none, or replaced one. A release tried in a scratch folder is in neither, and a release from before has no such count.' : '') + '</p>');
+    + (apart ? ' New and updates are what the installer said it had done: put Dan on a computer that had none, or replaced one. A release tried in a scratch folder is in neither, and a release from before has no such count.' : '')
+    + (lone ? ` ${lone} lone fetch${lone === 1 ? '' : 'es'} of a counting file, which ${lone === 1 ? 'was' : 'were'} no install, ${lone === 1 ? 'is' : 'are'} left out.` : '') + '</p>');
 
   const seen = traffic.filter((r) => Number(r.views) > 0 || Number(r.clones) > 0).slice(-14).reverse();
   if (seen.length) out.push('<h2>The repository\'s page, by day</h2>', '<table><tr><th>Day</th><th>Views</th><th>Visitors</th><th>Clones</th><th>Cloners</th></tr>'

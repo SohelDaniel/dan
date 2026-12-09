@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { counted, standing, added, lately, others, ownRow, mineRow, trafficWith, report, snapshot, kept, table, series, SYSTEMS } from '../tools/release/downloads.mjs';
+import { counted, standing, added, lately, others, ownRow, mineRow, cleared, tooMany, strayRow, trafficWith, report, snapshot, kept, table, series, SYSTEMS } from '../tools/release/downloads.mjs';
 import { page, chart } from '../tools/release/downloads-page.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -93,6 +93,40 @@ check('and refused in words: no version, no such system, no number, a release no
   && /1 to 99/.test(mineRow({ version: '1.1.0', system: 'mac', n: '0', history: [] }).error) && /1 to 99/.test(mineRow({ version: '1.1.0', system: 'mac', n: 'two', history: [] }).error)
   && /no release v1.0.2 .* Windows/.test(mineRow({ version: '1.0.2', system: 'windows', n: 1, history: asKept }).error));
 
+// ---- a counting file fetched by itself is no install: written down, it is left out
+// (v1.2.1 as kept above: the Mac's app 7 with 2 first installs and 3 updates, Windows' app 4 with 1 and 0)
+const lone = [{ when: '2026-12-10 06:05', tag: 'v1.2.1', system: 'mac', which: 'first', n: '1', note: 'no app fetched beside it' }];
+const stood = standing(apartKept), less = cleared(stood, lone);
+check('a lone fetch written down is taken from the count it was in, and from no other', less[0].first === 1 && less[0].updates === 3 && less[0].lone === 1
+  && less[1].first === 1 && less[1].lone === 0 && less.at(-1).first === null && less.at(-1).lone === 0 && less[0].app === 7, less.slice(0, 2));
+check('with nothing written down, what stands is what GitHub said', same(cleared(stood).map((r) => [r.first, r.updates, r.lone]), stood.map((r) => [r.first, r.updates, 0])));
+check('more written down than was counted is none, never less than none', cleared(stood, [{ ...lone[0], n: '9' }])[0].first === 0 && cleared(stood, [{ ...lone[0], n: '9' }])[0].lone === 2);
+const stray = strayRow({ version: '1.2.1', system: 'mac', which: 'update', n: '2', note: 'a crawler', when: '2026-12-10 07:00', history: apartKept, strays: lone });
+check('a lone fetch is written down by release, system and the count it is in', stray.tag === 'v1.2.1' && stray.which === 'updates' && stray.n === 2 && stray.note === 'a crawler' && stray.when === '2026-12-10 07:00'
+  && strayRow({ version: 'v1.2.1', system: 'windows', which: 'first', n: 1, history: apartKept }).which === 'first', stray);
+check('and refused in words: no version, no system, no such count, no number, a release that counts neither, more than is left',
+  /not a version/.test(strayRow({ version: 'x', system: 'mac', which: 'first', n: 1, history: apartKept }).error)
+  && /mac or windows/.test(strayRow({ version: '1.2.1', system: 'linux', which: 'first', n: 1, history: apartKept }).error)
+  && /first or update/.test(strayRow({ version: '1.2.1', system: 'mac', which: 'app', n: 1, history: apartKept }).error)
+  && /1 to 99/.test(strayRow({ version: '1.2.1', system: 'mac', which: 'first', n: 0, history: apartKept }).error)
+  && /no first installs or updates have been counted for v1\.1\.0 on the Mac/.test(strayRow({ version: '1.1.0', system: 'mac', which: 'first', n: 1, history: apartKept }).error)
+  && /has 1 first install on the Mac left to take from, not 2/.test(strayRow({ version: '1.2.1', system: 'mac', which: 'first', n: 2, history: apartKept, strays: lone }).error)
+  && /has 0 updates on Windows left/.test(strayRow({ version: '1.2.1', system: 'windows', which: 'update', n: 1, history: apartKept }).error));
+const loneText = report({ history: apartKept, mine: [], strays: lone, taken: null, daily: 'on', today: '2026-12-10' }).join('\n');
+check('the report counts without it, beside the release too, and says how many were left out', /the Mac 1 first install and 3 updates; Windows 1 first install and 0 updates/.test(loneText)
+  && /v1\.2\.1 +the Mac 7 \(1 new, 3 updates\)/.test(loneText) && /in neither; 1 lone fetch of a counting file, no install, is left out\)/.test(loneText) && !/lone fetch/.test(apartText), loneText);
+// more first installs and updates than the app was fetched for cannot all be installs
+const r13 = (app, first, updates) => ({ tag: 'v1.3.0', system: 'mac', app, line: 0, list: 0, first, updates });
+check('as many of them as the app was fetched for, this Mac\'s checks aside, are not too many', tooMany(r13(3, 1, 2), []) === 0 && tooMany(r13(2, 1, 0), [sit('v1.3.0', 'mac', 2)]) === 0
+  && tooMany(r13(2, 1, 1), [sit('v1.3.0', 'mac', 1, 'own')]) === 0 && tooMany(r13(1, null, null), []) === 0);
+check('more of them than that are lone fetches: a check asks for neither file, and its sitting was counted once at least', tooMany(r13(2, 2, 1), []) === 1
+  && tooMany(r13(2, 1, 0), [sit('v1.3.0', 'mac', 1), sit('v1.3.0', 'mac', 1)]) === 1 && tooMany(r13(2, 1, 0), [sit('v1.3.0', 'windows', 1), sit('v1.2.0', 'mac', 1), sit('v1.3.0', 'mac', 1)]) === 0);
+const overKept = filed(added([], counted([told('v1.3.0', [2, 2, 2], [1, 1, 1], [2, 1, 0, 0])]), '2026-12-12'));
+const overText = report({ history: overKept, mine: [], taken: null, daily: 'on', today: '2026-12-12' }).join('\n');
+check('the report says so, with the line that writes it down', /v1\.3\.0 on the Mac: 1 more of these than its app was fetched for, so one is no install \(tutor release stray 1\.3\.0 mac first\|update 1 "what"\)/.test(overText)
+  && !/more of these/.test(apartText), overText);
+check('and no longer once it is written down', !/more of these/.test(report({ history: overKept, mine: [], strays: [{ ...lone[0], tag: 'v1.3.0' }], taken: null, daily: 'on', today: '2026-12-12' }).join('\n')));
+
 // ---- the repository page's days
 const views = { count: 14, uniques: 9, views: [{ timestamp: '2026-12-05T00:00:00Z', count: 1, uniques: 1 }, { timestamp: '2026-12-06T00:00:00Z', count: 11, uniques: 6 }] };
 const clones = { count: 5, uniques: 2, clones: [{ timestamp: '2026-12-06T00:00:00Z', count: 5, uniques: 2 }] };
@@ -139,6 +173,18 @@ const wrote = cli('mine', '1.1.0', 'windows', '2', 'the real line in a scratch p
 check('`mine` writes a sitting down and says so', wrote.code === 0 && /2 fetches of v1\.1\.0 for Windows/.test(wrote.out) && same(kept(dir).mine.at(-1).note, 'the real line in a scratch profile') && kept(dir).mine.at(-1).who === 'check', wrote);
 const refused = cli('mine', '1.1.0', 'linux', '2');
 check('and refuses what it cannot count, with how it is written', refused.code === 1 && /mac or windows/.test(refused.out) && /tutor release mine VERSION/.test(refused.out) && kept(dir).mine.length === 2, refused);
+const dir3 = path.join(box, 'apart');
+fs.mkdirSync(dir3, { recursive: true });
+fs.writeFileSync(path.join(dir3, 'counts.tsv'), '# ' + cols.join('\t') + '\n' + apartDay.map((r) => cols.map((c) => r[c] ?? '').join('\t')).join('\n') + '\n');
+const cli3 = (...args) => { try { return { code: 0, out: execFileSync(process.execPath, [path.join(root, 'tools/release/downloads.mjs'), ...args, '--dir', dir3], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; } catch (e) { return { code: e.status, out: String(e.stderr) }; } };
+const strayed = cli3('stray', '1.2.1', 'mac', 'first', '1', 'opened from the release page');
+check('`stray` writes a lone fetch down and says so, in a file that names its fields', strayed.code === 0 && /1 lone fetch among v1\.2\.1's first installs for the Mac/.test(strayed.out)
+  && same(kept(dir3).strays.map((r) => [r.tag, r.system, r.which, r.n, r.note]), [['v1.2.1', 'mac', 'first', '1', 'opened from the release page']])
+  && fs.readFileSync(path.join(dir3, 'strays.tsv'), 'utf8').startsWith('# when\ttag\tsystem\twhich\tn\tnote\n'), strayed);
+const twice = cli3('stray', '1.2.1', 'mac', 'first', '2');
+check('what is already written down counts against what is left, and a refusal says how it is written', twice.code === 1 && /has 1 first install on the Mac left/.test(twice.out) && /tutor release stray VERSION mac\|windows first\|update/.test(twice.out)
+  && kept(dir3).strays.length === 1, twice);
+check('the kept counts are read with it from then on', /the Mac 1 first install and 3 updates/.test(report({ ...kept(dir3), taken: null, daily: 'off', today: '2026-12-10' }).join('\n')));
 
 // ---- the same numbers as a page
 const past = [
@@ -166,7 +212,10 @@ const apartPage = page({ history: [...past, { day: '2026-12-10', tag: 'v1.2.1', 
 check('a release whose installer says which it was has its first installs and updates beside the app, and older releases have none', apartPage.includes('<th>Mac: the app</th><th>new</th><th>updates</th><th>its install line</th>')
   && apartPage.includes('<tr><td>v1.2.1</td><td>7</td><td>2</td><td>5</td><td>9</td><td></td><td></td><td></td><td></td></tr>') && apartPage.includes('<tr><td>v1.0.0</td><td>6</td><td></td><td></td><td>5</td><td></td><td></td><td></td><td></td></tr>')
   && apartPage.includes('A release tried in a scratch folder is in neither'), apartPage.match(/<tr><td>v1\.2\.1.*?<\/tr>/)?.[0]);
-check('it is one file that asks the network for nothing', !/(src|href)=|https?:|@import|url\(/.test(shown + apartPage));
+const lonePage = page({ history: [...past, { day: '2026-12-10', tag: 'v1.2.1', system: 'mac', app: '7', line: '9', list: '9', first: '2', updates: '5' }], mine: sittings, strays: lone, taken: null, daily: 'off', today: '2026-12-10' });
+check('a lone fetch written down is left out of the page too, which says so', lonePage.includes('<tr><td>v1.2.1</td><td>7</td><td>1</td><td>5</td><td>9</td>') && lonePage.includes('1 lone fetch of a counting file, which was no install, is left out.')
+  && !apartPage.includes('lone fetch'), lonePage.match(/<tr><td>v1\.2\.1.*?<\/tr>/)?.[0]);
+check('it is one file that asks the network for nothing', !/(src|href)=|https?:|@import|url\(/.test(shown + apartPage + lonePage));
 check('with nothing counted it says so', page({ history: [], mine: [], taken: null, daily: 'off', today: '2026-12-10' }).includes('Nothing has been counted yet'));
 const file2 = path.join(box, 'page', 'downloads.html');
 const paged = cli('page', '--out', file2, '--repo', 'someone/dan', '--stamp', stamp, '--daily', 'off');
@@ -176,7 +225,7 @@ fs.rmSync(box, { recursive: true, force: true });
 
 // ---- `tutor release` has it
 const tool = fs.readFileSync(path.join(root, 'tools/release.sh'), 'utf8');
-check('the release tool has the commands: status prints it, page, snapshot, mine, daily', ['page) counted page --out', 'snapshot) counted snapshot', 'mine) shift; counted mine', 'daily) shift; daily'].every((c) => tool.includes(`  ${c}`))
+check('the release tool has the commands: status prints it, page, snapshot, mine, daily', ['page) counted page --out', 'snapshot) counted snapshot', 'mine) shift; counted mine', 'stray) shift; counted stray', 'daily) shift; daily'].every((c) => tool.includes(`  ${c}`))
   && tool.includes('tools/release/downloads.mjs') && /\n  counted status\n\}/.test(tool));
 check('what is kept lies in a folder the public repository ignores', /^\/docs\/downloads\/$/m.test(fs.readFileSync(path.join(root, '.gitignore'), 'utf8')) && tool.includes('docs/downloads'));
 check('the daily job is written for the Mac it is turned on at: no home folder is named in the tool', !/\/Users\/[a-z]/i.test(tool) && !/\/Users\/[a-z]/i.test(fs.readFileSync(path.join(root, 'tools/release/downloads.mjs'), 'utf8')));
