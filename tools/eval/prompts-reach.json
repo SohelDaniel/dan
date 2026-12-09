@@ -1,0 +1,33 @@
+[
+  { "id": "circuits", "type": "notation", "q": "series vs parallel circuits, what's the difference?" },
+  { "id": "adder", "type": "notation", "q": "how does a full adder work at the gate level?" },
+  { "id": "staff", "type": "notation", "q": "how do I read sheet music? what do the lines and the dots on them mean?" },
+  { "id": "benzene", "type": "notation", "q": "why is benzene so stable?" },
+  { "id": "bonds", "type": "notation", "q": "ionic vs covalent bonds" },
+  { "id": "fsm", "type": "notation", "q": "design a state machine that detects the sequence 101 in a stream of bits" },
+
+  { "id": "heart", "type": "iconic", "q": "how does blood flow through the heart?" },
+  { "id": "neuron", "type": "iconic", "q": "how does a neuron fire?" },
+  { "id": "cell", "type": "iconic", "q": "what's inside a cell, and what does each part do?" },
+  { "id": "engine", "type": "iconic", "q": "how does a four-stroke engine work?" },
+  { "id": "eye", "type": "iconic", "q": "how does the eye focus light, and what goes wrong when I'm short-sighted?" },
+  { "id": "dna", "type": "iconic", "q": "how does DNA copy itself?" },
+
+  { "id": "plates", "type": "map", "q": "where are the tectonic plates, and why do earthquakes happen along their edges?" },
+  { "id": "ww1", "type": "map", "q": "what caused World War 1?" },
+  { "id": "seasons", "type": "spatial", "q": "why is it summer in Australia when it's winter in Europe?" },
+  { "id": "water", "type": "spatial", "q": "why is a water molecule bent and not straight?" },
+  { "id": "mobius", "type": "spatial", "q": "what is a Mobius strip, and why does it have only one side?" },
+  { "id": "knot", "type": "spatial", "q": "how do I tie a bowline knot?" },
+
+  { "id": "refraction", "type": "geometry", "q": "why does a straw look bent in water?" },
+  { "id": "bisect", "type": "geometry", "q": "how do I bisect an angle with only a compass and a straightedge, and why does it work?" },
+  { "id": "k5", "type": "geometry", "q": "why can't five points all be joined to each other without two lines crossing?" },
+
+  { "id": "colour", "type": "sense", "q": "why do red light and green light make yellow?" },
+  { "id": "chords", "type": "sense", "q": "why do some notes sound good together?" },
+  { "id": "blur", "type": "sense", "q": "how does a blur filter actually change a photo?" },
+
+  { "id": "practice", "type": "doing", "q": "give me three practice problems on the chain rule and check my answers" },
+  { "id": "sqrt2", "type": "doing", "q": "prove that the square root of 2 is irrational" }
+]
