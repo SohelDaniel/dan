@@ -52,6 +52,7 @@ chat/mcp/mcp.json
 /docs/history.md
 /docs/plan-one-app.md
 /docs/plan-app-courses.md
+/docs/plan-relations.md
 /.notes.git/
 # what `tutor release snapshot` writes down each day: the download counts as they were, and the developer's own checks
 /docs/downloads/
