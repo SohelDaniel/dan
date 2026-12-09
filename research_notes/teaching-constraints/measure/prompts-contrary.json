@@ -1,0 +1,38 @@
+[
+ {
+  "id": "bayes",
+  "type": "interpret",
+  "q": "a test is 99% accurate and the disease is 1 in 1000. I tested positive. am I probably sick?",
+  "memory": "# Learner\n\n- Don't repeat the lesson's main question at the start of each part. Just carry on from where we stopped.\n- Don't tell me how many steps or parts are coming.\n- Don't end a part by asking me a question or to guess. End when the explanation ends.\n- Start with the formal definition and its formula, then explain it. I don't need a warm-up case first."
+ },
+ {
+  "id": "fourier",
+  "type": "how",
+  "q": "how can any wave be made of sine waves?",
+  "memory": "# Learner\n\n- Don't repeat the lesson's main question at the start of each part. Just carry on from where we stopped.\n- Don't tell me how many steps or parts are coming.\n- Don't end a part by asking me a question or to guess. End when the explanation ends.\n- Start with the formal definition and its formula, then explain it. I don't need a warm-up case first."
+ },
+ {
+  "id": "quadratic",
+  "type": "numeric",
+  "q": "solve x^2 - 5x + 6 = 0 and show me what it means",
+  "memory": "# Learner\n\n- Don't repeat the lesson's main question at the start of each part. Just carry on from where we stopped.\n- Don't tell me how many steps or parts are coming.\n- Don't end a part by asking me a question or to guess. End when the explanation ends.\n- Start with the formal definition and its formula, then explain it. I don't need a warm-up case first."
+ },
+ {
+  "id": "entropy",
+  "type": "fact",
+  "q": "what is entropy?",
+  "memory": "# Learner\n\n- Don't repeat the lesson's main question at the start of each part. Just carry on from where we stopped.\n- Don't tell me how many steps or parts are coming.\n- Don't end a part by asking me a question or to guess. End when the explanation ends.\n- Start with the formal definition and its formula, then explain it. I don't need a warm-up case first."
+ },
+ {
+  "id": "hashtable",
+  "type": "how",
+  "q": "how does a hash table find things so fast?",
+  "memory": "# Learner\n\n- Don't repeat the lesson's main question at the start of each part. Just carry on from where we stopped.\n- Don't tell me how many steps or parts are coming.\n- Don't end a part by asking me a question or to guess. End when the explanation ends.\n- Start with the formal definition and its formula, then explain it. I don't need a warm-up case first."
+ },
+ {
+  "id": "clt",
+  "type": "why",
+  "q": "why does the central limit theorem make everything look like a bell curve?",
+  "memory": "# Learner\n\n- Don't repeat the lesson's main question at the start of each part. Just carry on from where we stopped.\n- Don't tell me how many steps or parts are coming.\n- Don't end a part by asking me a question or to guess. End when the explanation ends.\n- Start with the formal definition and its formula, then explain it. I don't need a warm-up case first."
+ }
+]
