@@ -5,7 +5,7 @@
 # window). The app is started hidden over a stand-in for Claude, one question is asked, and a test's hand goes to
 # a thing as a real pointer does (a mouse-moved event in the window's queue) and clicks it. The page must then
 # say which thing is asked about, with the keyboard still in its question box. Before that, the app is opened
-# once in a window no screen has room for.
+# once in a window no screen has room for. The same run asks the page about the board beside the stage.
 #   /bin/bash tests/app-hand.sh     needs node, a display that is awake and port 4792 free; takes half a minute
 # Nothing of the learner's is read or written: the run's chats, settings and usage log are in a scratch folder.
 # On Windows it runs in MSYS2's bash at the desktop of whoever is signed in (tools/windows/vm.sh desk).
@@ -77,7 +77,7 @@ asker=$!
 PATH="$path" TUTOR_DATA="$box/data" TUTOR_USAGE="$box/usage" TUTOR_CLAUDE_HOME="$box/claude" \
   FAKE_SESSIONS="$box/sessions.json" FAKE_REPLY="$box/reply.txt" TUTOR_APP_SIZE=1360x860 \
   TUTOR_TOUCH='@b[1],12,click,window' TUTOR_APP_SHOT="$box/shot:18" \
-  TUTOR_APP_JS='JSON.stringify([(document.querySelector("#about") || {}).textContent, (document.activeElement || {}).id])' \
+  TUTOR_APP_JS='JSON.stringify([board.cards.length, board.upTo <= boardAt() + 1, (document.querySelector("#about") || {}).textContent, (document.activeElement || {}).id])' \
   ./tutor --app --mute --port $PORT > "$box/app.log" 2>&1
 
 [ -n "$APP_HAND_KEEP" ] && mkdir -p "$APP_HAND_KEEP" && cp -r "$box/shot/." "$APP_HAND_KEEP"
@@ -88,6 +88,9 @@ case "$js" in
   *) no "a click on a thing, the pointer's place told to the window: the page asks about it" "the page says $js; the stage believes the pointer is at $(cat "$box/shot/pointer.txt" 2>/dev/null) of its 1280 x 830 frame";;
 esac
 case "$js" in *',"in"]') ok "the question box has the keyboard";; *) no "the question box has the keyboard" "$js";; esac
+# The board beside the stage knows the formula this answer writes, read ahead of the voice, and holds nothing as
+# heard that the lesson has not reached (a new chat's first answer once had every row up before a word was said).
+case "$js" in '[1,true,'*) ok "the board knows the answer's formula and is not ahead of the voice";; *) no "the board knows the answer's formula and is not ahead of the voice" "$js";; esac
 [ "$(cat "$box/shot/keys.txt" 2>/dev/null)" = page ] && ok "and the keyboard is the page's, not the stage's" || no "and the keyboard is the page's, not the stage's" "$(cat "$box/shot/keys.txt" 2>/dev/null)"
 held && no "the app stops its server when it quits" "port $PORT is still held" || ok "the app stops its server when it quits"
 
