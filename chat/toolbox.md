@@ -219,6 +219,28 @@ Say: "The |even|even ones share a colour."
 @even indicate a[1]
 ```
 
+### Joined, with no first step: a cycle, a circuit, a molecule, a network
+Use when things are connected and there is no order to read them in: a cycle that comes back to its start, the
+parts of a circuit, the atoms of a molecule, cities and roads, who knows whom. Never place these by hand on a
+plane: say what is joined to what and the stage draws the ring or the network.
+Tools: `schema graph`. A plain connection is `link w line a -- b`; a cycle is arrows all the way round
+(`a -> b`, ... back to `a`). A process with a first step and a last one is still a flow (the next move).
+```
+schema graph
+mark sea box label="the sea"
+mark vapour box label="water in the air"
+mark cloud box label="clouds"
+mark rain box label="rain and snow"
+mark river box label="rivers"
+link up sea -> vapour label="the sun warms it"
+link cool vapour -> cloud label="it cools"
+link fall cloud -> rain
+link land rain -> river
+link home river -> sea
+Say: "Water is never used up. It goes round: [sea]the sea, the air, [cloud]clouds, [rain]rain, [river]rivers, and back to the sea."
+Say: "There's no first step. Start anywhere and you come back to where you started."
+```
+
 ### Cause and effect, the steps of a process
 Use for mechanisms, pipelines, chains of events: things as boxes, causes as arrows; the flow reads left to right.
 Tools: `mark … box`, `link … arrow a -> b label=`; `send x -> y via=<link>` to move something through the chain;
@@ -290,11 +312,14 @@ Type only the points the figure starts from. Every later thing is said by how it
 is exact, and one `morph` of a starting point shows the claim holding for every shape, not just the one drawn.
 Tools: `link s line A -- B` (a side), `between=[A,B]`, `meet=[s,t]` (`side=top` when they cross twice),
 `foot=[P,s]`, `circle at=O through=A`, `line from=O through=P` (a ray), names in `pts=[A,B,C]`.
+Give one starting point a learner's number (`param … range=[a,b] set=learner`) and it is theirs to drag: they take the
+corner in their own hand and the whole figure follows it.
 ```
 schema plane x=[-1,9] y=[-1,6.5] grid=false axes=false
+mark cx param value=3 range=[0.5,7.5] set=learner label="slide C"
 mark A dot x=0 y=0 label="A"
 mark B dot x=8 y=0 label="B"
-mark C dot x=3 y=5.5 label="C"
+mark C dot x={cx} y=5.5 label="C"
 mark tri polygon pts=[A,B,C]
 Say: "Take any triangle."
 mark Ma dot between=[B,C] label=""
@@ -306,8 +331,8 @@ Say: "Join two corners to the middle of the side across from each. The two lines
 mark Mc dot between=[A,B] label=""
 link mc line C -- Mc color=yellow
 Say: "Now the [mc]third one. Nothing forced it through G, and it goes through G anyway."
-Say: "Move a corner |far|anywhere you like: all three still meet."
-@far morph C.x -> 6.5 2s
+Say: "Move the corner |far|anywhere: all three still meet. Now you: drag C yourself and try to pull them apart."
+@far morph cx.value -> 6.5 2s
 ```
 
 ### Functions, slopes and areas

@@ -1190,6 +1190,7 @@ void Engine::layoutGraph(Rectangle area, const std::vector<std::string> &ids, co
     if (auto g = groups_.find(id); g != groups_.end()) for (auto &m : g->second.members) ends(m, out);
   };
   std::vector<std::string> edgeLink; // the link each flow edge draws ("" when it stands for a group link)
+  std::vector<place::NetLink> joins; // the same edges, each with whether its link is an arrow
   for (auto &id : order_) {
     auto it = links_.find(id);
     if (it == links_.end()) continue;
@@ -1202,27 +1203,36 @@ void Engine::layoutGraph(Rectangle area, const std::vector<std::string> &ids, co
       for (int b : bs) {
         in.edges.push_back({a, b, direct ? lw : 0});
         edgeLink.push_back(direct ? id : "");
-        sig += std::to_string(a) + ">" + std::to_string(b) + ":" + std::to_string((int)lw / 8) + ",";
+        joins.push_back({a, b, it->second.directed});
+        sig += std::to_string(a) + (it->second.directed ? ">" : "-") + std::to_string(b) + ":" + std::to_string((int)lw / 8) + ",";
       }
   }
+  // links that give no direction to flow in (all plain connections, or one loop of arrows) make no columns: what
+  // is joined stands together and a ring is a ring (place/net). Lanes are a flow's, so groups keep the flow.
+  const bool net = lanes.empty() && place::flowless((int)in.id.size(), joins);
   if (sig != graphSig_[view]) {
     graphSig_[view] = sig;
-    place::FlowOut o = place::layoutFlow(in, flowMemo_[view]);
     std::map<std::string, LinkRoute> drawn; // this graph's links: keep their bends where they are drawn now
     for (auto &id : order_)
       if (auto l = links_.find(id); l != links_.end() && idx.count(l->second.a) && idx.count(l->second.b))
         if (auto r = linkRoute_.find(id); r != linkRoute_.end()) { drawn[id] = r->second; linkRoute_.erase(r); }
-    for (size_t i = 0; i < ids.size(); i++) graphPos_[ids[i]] = {o.centre[i].x, o.centre[i].y};
-    for (size_t e = 0; e < in.edges.size(); e++) {
-      if (edgeLink[e].empty()) continue;
-      LinkRoute &r = linkRoute_[edgeLink[e]];
-      if (auto d = drawn.find(edgeLink[e]); d != drawn.end()) r.via = d->second.via;
-      r.viaT.clear();
-      for (auto &v : o.route[e].via) r.viaT.push_back({v.x, v.y});
-      r.portA = o.route[e].portA;
-      r.portB = o.route[e].portB;
-      r.back = o.route[e].back;
-      r.down = o.down;
+    if (net) { // each link runs straight between the two it joins: nothing is routed
+      place::NetOut o = place::layoutNet({in.area, in.size, joins});
+      for (size_t i = 0; i < ids.size(); i++) graphPos_[ids[i]] = {o.centre[i].x, o.centre[i].y};
+    } else {
+      place::FlowOut o = place::layoutFlow(in, flowMemo_[view]);
+      for (size_t i = 0; i < ids.size(); i++) graphPos_[ids[i]] = {o.centre[i].x, o.centre[i].y};
+      for (size_t e = 0; e < in.edges.size(); e++) {
+        if (edgeLink[e].empty()) continue;
+        LinkRoute &r = linkRoute_[edgeLink[e]];
+        if (auto d = drawn.find(edgeLink[e]); d != drawn.end()) r.via = d->second.via;
+        r.viaT.clear();
+        for (auto &v : o.route[e].via) r.viaT.push_back({v.x, v.y});
+        r.portA = o.route[e].portA;
+        r.portB = o.route[e].portB;
+        r.back = o.route[e].back;
+        r.down = o.down;
+      }
     }
   }
   for (auto &id : ids) {

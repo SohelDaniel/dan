@@ -18,6 +18,7 @@
 #include "place/construct.hpp"
 #include "place/flow.hpp"
 #include "place/labels.hpp"
+#include "place/net.hpp"
 #include "place/spring.hpp"
 #include "viz/viz.hpp"
 #include "viz/space.hpp"
@@ -618,7 +619,7 @@ private:
   bool builtPoint(const Mark &m, double &x, double &y);
   bool strokeOf(const std::string &ref, place::Stroke &s);           // ...by its name (a link: the line through its ends)
   std::vector<std::string> builtFrom(const Obj &o) const;            // the things its relations and its points name
-  bool namedByItsPoints(const Obj &o) const;                         // a built stroke takes a name only when given one
+  bool namedByLabelOnly(const Obj &o) const;                         // a stroke, and a shape built from named points
   std::string relationFault(const Mark &m);                          // what is wrong with its relation, in words
   struct Built { double x = 0, y = 0; bool has = false; };
   std::map<std::pair<const Mark *, char>, Built> built_;             // what relations gave, kept while one picture is laid out

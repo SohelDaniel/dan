@@ -892,6 +892,16 @@ std::string Engine::groupOf(const std::string &id) const {
   return "";
 }
 
+// Does this expression name that thing: `B` in `B.x + s*(M.x - B.x)`.
+static bool names(const std::string &src, const std::string &thing) {
+  for (size_t i = src.find(thing); i != std::string::npos; i = src.find(thing, i + 1)) {
+    auto word = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+    bool starts = i == 0 || !word(src[i - 1]), ends = i + thing.size() >= src.size() || !word(src[i + thing.size()]);
+    if (starts && ends) return true;
+  }
+  return false;
+}
+
 bool Engine::related(const std::string &a, const std::string &b) {
   for (auto &[id, l] : links_)
     if ((l.a == a && l.b == b) || (l.a == b && l.b == a)) return true;
@@ -913,7 +923,17 @@ bool Engine::related(const std::string &a, const std::string &b) {
     auto f = builtFrom(*m);
     return std::find(f.begin(), f.end(), from) != f.end();
   };
-  return built(ma, b) || built(mb, a);
+  if (built(ma, b) || built(mb, a)) return true;
+  // ...or one is placed in terms of the other: `x={B.x + s*(M.x - B.x)}` says in so many words that it stands
+  // where B is, moved. A weight that starts on its corner, a point that slides onto another: the script said how
+  static const std::set<std::string> place = {"x", "y", "x1", "y1", "x2", "y2"};
+  auto placedBy = [&](const Mark *m, const std::string &by) {
+    if (!m) return false;
+    for (auto &p : m->props)
+      if (p.val.type == Value::EXPR && place.count(p.key) && names(p.val.str, by)) return true;
+    return false;
+  };
+  return placedBy(ma, b) || placedBy(mb, a);
 }
 
 std::vector<std::string> Engine::boxNameLines(const Mark &m) { return wrap(displayName(m), 22, 260); }
@@ -933,7 +953,7 @@ std::vector<std::pair<std::string, std::string>> Engine::boxRows(const Mark &m) 
 std::string Engine::displayName(const Obj &o) const {
   if (auto v = findProp(o.props, "label"); v && v->type == Value::STR) return v->str;
   if (auto v = findProp(o.props, "name"); v && v->type == Value::STR) return v->str;
-  if (namedByItsPoints(o)) return "";
+  if (namedByLabelOnly(o)) return "";
   std::string s = o.id;
   for (auto &c : s) if (c == '_') c = ' ';
   if (!s.empty()) s[0] = (char)std::toupper((unsigned char)s[0]);

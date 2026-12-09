@@ -119,6 +119,18 @@
   "final": 100,
   "maxOverlaps": 0
  },
+ "scripts/benzene-ring.dan": {
+  "mean": 98.6,
+  "worst": 94,
+  "final": 100,
+  "maxOverlaps": 2
+ },
+ "scripts/bisect-angle.dan": {
+  "mean": 94.7,
+  "worst": 94,
+  "final": 94,
+  "maxOverlaps": 2
+ },
  "scripts/coin-chance.dan": {
   "mean": 98.1,
   "worst": 61.6,

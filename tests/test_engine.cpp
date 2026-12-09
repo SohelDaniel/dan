@@ -695,6 +695,49 @@ TEST_CASE("the derivative example written with on=f puts P, Q and the secant whe
   CHECK(std::fabs(sa->box.h - sb->box.h) < 1);
 }
 
+TEST_CASE("zero: a thing placed in terms of another may meet it; two typed onto one spot still may not") {
+  Engine said(instant()), typed(instant());
+  played(said, "schema plane x=[0,8] y=[0,6]\nmark h param value=0\nmark P dot x=2 y=3 label=\"P\"\nmark Q dot x={P.x + h} y={P.y + h} label=\"Q\"\n");
+  played(typed, "schema plane x=[0,8] y=[0,6]\nmark P dot x=2 y=3 label=\"P\"\nmark Q dot x=2 y=3 label=\"Q\"\n");
+  CHECK_FALSE(hasLint(said, "coincide")); // the script said where Q stands: where P is, moved by h
+  CHECK(hasLint(typed, "coincide"));
+}
+
+// ---------------------------------------------------------------- links that give no direction to flow in (place/net)
+
+TEST_CASE("graph: things joined in a ring stand in a ring; arrows that go somewhere still flow left to right") {
+  Engine ring(instant()), loop(instant()), flow(instant());
+  const char *six = "schema graph\nmark a box label=\"one\"\nmark b box label=\"two\"\nmark c box label=\"three\"\nmark d box label=\"four\"\nmark e box label=\"five\"\nmark f box label=\"six\"\n";
+  played(ring, std::string(six) + "link ab line a -- b\nlink bc line b -- c\nlink cd line c -- d\nlink de line d -- e\nlink ef line e -- f\nlink fa line f -- a\n");
+  played(loop, std::string(six) + "link ab a -> b\nlink bc b -> c\nlink cd c -> d\nlink de d -> e\nlink ef e -> f\nlink fa f -> a\n");
+  played(flow, std::string(six) + "link ab a -> b\nlink bc b -> c\nlink cd c -> d\nlink de d -> e\nlink ef e -> f\n");
+  for (Engine *e : {&ring, &loop}) {
+    Vector2 mid{0, 0};
+    for (const char *id : {"a", "b", "c", "d", "e", "f"}) { Vector2 p = bodyCentre(*e, id); mid.x += p.x / 6; mid.y += p.y / 6; }
+    Vector2 first = bodyCentre(*e, "a");
+    float r = std::hypot(first.x - mid.x, first.y - mid.y);
+    CHECK(r > 120);
+    for (const char *id : {"b", "c", "d", "e", "f"}) {
+      Vector2 p = bodyCentre(*e, id);
+      CHECK(std::hypot(p.x - mid.x, p.y - mid.y) == doctest::Approx(r).epsilon(0.03));
+    }
+    CHECK(first.y < mid.y - r * 0.9f);                // the first declared at the top
+    CHECK(bodyCentre(*e, "b").x > mid.x);             // then round to the right
+    place::Picture p = e->picture();
+    for (auto &d : place::check(p).diags) {
+      CAPTURE(place::describe(p, place::check(p), d));
+      CHECK(d.code != place::Diag::LinkThrough);      // each link runs straight between its two, through nothing
+      CHECK(d.code != place::Diag::Overlap);
+    }
+  }
+  float x = -1e9f; // a chain with a first step and a last is a flow, as it always was
+  for (const char *id : {"a", "b", "c", "d", "e", "f"}) {
+    Vector2 p = bodyCentre(flow, id);
+    CHECK(p.x > x + 50);
+    x = p.x;
+  }
+}
+
 // ---------------------------------------------------------------- things placed by relation (relate.cpp)
 
 static const char *kThree = "schema plane x=[-1,9] y=[-5,7] grid=false axes=false\nmark O dot x=0 y=0\nmark A dot x=6 y=0\nmark B dot x=2 y=4\n";
@@ -738,7 +781,7 @@ TEST_CASE("relations: a ray runs on to the edge of its view, a name stands where
 
 TEST_CASE("relations: read back as written, and re-read to the same scene; a built stroke takes a name only when given one") {
   Engine e(instant());
-  played(e, std::string(kThree) + "link oa line O -- A\nmark r line from=O through=B\nmark t polygon pts=[O,A,B]\nmark typed polygon pts=[7,5, 8,5, 8,6]\n"
+  played(e, std::string(kThree) + "link oa line O -- A\nmark r line from=O through=B\nmark t polygon pts=[O,A,B]\nmark typed polygon pts=[7,5, 8,5, 8,6]\nmark seg line x1=7 y1=1 x2=8 y2=2\nmark edge line x1=7 y1=2 x2=8 y2=3 label=\"an edge\"\n"
                                   "mark c circle at=O through=B\nmark M dot between=[O,A] t=0.25\nmark X dot meet=[r,oa] side=top\nmark H dot foot=[B,oa]\n");
   std::string back = e.readback(false);
   for (const char *line : {"mark r line from=O through=B", "pts=[O, A, B]", "mark c circle at=O through=B", "between=[O, A] t=0.25", "meet=[r, oa] side=top", "foot=[B, oa]"}) {
@@ -751,7 +794,9 @@ TEST_CASE("relations: read back as written, and re-read to the same scene; a bui
   CHECK(e.touchName("r").empty());
   CHECK(e.touchName("t").empty());
   CHECK(e.touchName("c").empty());
-  CHECK(e.touchName("typed") == "Typed"); // a shape with its numbers typed is named as ever
+  CHECK(e.touchName("seg").empty());      // a stroke is a helper until the script names it
+  CHECK(e.touchName("edge") == "an edge");
+  CHECK(e.touchName("typed") == "Typed"); // a shape with its numbers typed is named by its id, as ever
   CHECK(e.touchName("M") == "M");         // and so is a point: its letter is its name
 }
 

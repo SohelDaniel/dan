@@ -1,0 +1,82 @@
+[
+ {
+  "id": "bisect",
+  "type": "geometry",
+  "q": "how do I bisect an angle with only a compass and a straightedge, and why does it work?"
+ },
+ {
+  "id": "refraction",
+  "type": "geometry",
+  "q": "why does a straw look bent in water?"
+ },
+ {
+  "id": "eye",
+  "type": "iconic",
+  "q": "how does the eye focus light, and what goes wrong when I'm short-sighted?"
+ },
+ {
+  "id": "k5",
+  "type": "geometry",
+  "q": "why can't five points all be joined to each other without two lines crossing?"
+ },
+ {
+  "id": "heart",
+  "type": "iconic",
+  "q": "how does blood flow through the heart?"
+ },
+ {
+  "id": "circuits",
+  "type": "notation",
+  "q": "series vs parallel circuits, what's the difference?"
+ },
+ {
+  "id": "chords",
+  "type": "sense",
+  "q": "why do some notes sound good together?"
+ },
+ {
+  "id": "sqrt2",
+  "type": "doing",
+  "q": "prove that the square root of 2 is irrational"
+ },
+ {
+  "id": "medians",
+  "type": "geometry",
+  "q": "Why do the three medians of a triangle always meet at one point?"
+ },
+ {
+  "id": "circumcentre",
+  "type": "geometry",
+  "q": "How do you find the centre of a circle that passes through three given points?"
+ },
+ {
+  "id": "thales",
+  "type": "geometry",
+  "q": "Why is the angle in a semicircle always a right angle?"
+ },
+ {
+  "id": "mirror",
+  "type": "geometry",
+  "q": "Why does your reflection look as far behind the mirror as you are in front of it?"
+ },
+ {
+  "id": "benzene",
+  "type": "network",
+  "q": "What does a benzene molecule look like, and why is it so stable?"
+ },
+ {
+  "id": "watercycle",
+  "type": "network",
+  "q": "How does the water cycle work?"
+ },
+ {
+  "id": "slope",
+  "type": "doing",
+  "q": "What does the slope of a line actually mean?"
+ },
+ {
+  "id": "halflife",
+  "type": "doing",
+  "q": "What is a half-life?"
+ }
+]

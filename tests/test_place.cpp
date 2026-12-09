@@ -472,3 +472,113 @@ TEST_CASE("construct: the nearest point of a line is the foot of the perpendicul
   CHECK(at(foot, 4, 0));
   CHECK_FALSE(nearestOn(circleAt({1, 1}, 2), {1, 1}, foot)); // from the centre every point is as near
 }
+
+// ---------------------------------------------------------------- net: links that give no direction to flow in
+#include "../markup/place/net.hpp"
+
+static NetInput netOf(int n, std::vector<NetLink> links) {
+  NetInput in;
+  in.area = {40, 66, 1200, 614};
+  in.size.assign(n, {150, 56});
+  in.links = std::move(links);
+  return in;
+}
+static std::vector<NetLink> ringOf(int n, bool arrows) {
+  std::vector<NetLink> l;
+  for (int i = 0; i < n; i++) l.push_back({i, (i + 1) % n, arrows});
+  return l;
+}
+
+TEST_CASE("net: which links give no direction to flow in") {
+  CHECK(flowless(6, ringOf(6, false)));                               // bonds, wires: connected, no direction
+  CHECK(flowless(3, {{0, 1, false}, {1, 2, false}}));                 // even in a row
+  CHECK(flowless(4, ringOf(4, true)));                                // one loop of arrows: no first step
+  CHECK_FALSE(flowless(3, {}));                                       // nothing joined
+  CHECK_FALSE(flowless(3, {{0, 1, true}, {1, 2, true}}));             // a chain of arrows flows
+  CHECK_FALSE(flowless(4, {{0, 1, true}, {1, 2, true}, {2, 3, true}, {3, 1, true}})); // a loop with a way in: a process that repeats
+  CHECK_FALSE(flowless(3, {{0, 1, true}, {1, 2, false}}));            // an arrow among connections still says which way
+  CHECK_FALSE(flowless(2, {{0, 1, true}, {1, 0, true}}));             // there and back is not a ring
+  CHECK_FALSE(flowless(6, {{0, 1, true}, {1, 2, true}, {2, 0, true}, {3, 4, true}, {4, 5, true}, {5, 3, true}})); // two loops
+}
+
+TEST_CASE("net: a ring is drawn as a ring, in its own order, the first thing at the top") {
+  for (bool arrows : {false, true}) {
+    NetOut o = layoutNet(netOf(6, ringOf(6, arrows)));
+    Vec c{0, 0};
+    for (auto &p : o.centre) c = c + p * (1.f / 6);
+    CHECK(c.x == doctest::Approx(640).epsilon(0.01));
+    CHECK(c.y == doctest::Approx(373).epsilon(0.01));
+    float r0 = std::hypot(o.centre[0].x - c.x, o.centre[0].y - c.y);
+    double turned = 0;
+    for (int i = 0; i < 6; i++) {
+      Vec a = o.centre[i] - c, b = o.centre[(i + 1) % 6] - c;
+      CHECK(std::hypot(a.x, a.y) == doctest::Approx(r0).epsilon(0.02)); // all as far from the middle
+      turned += std::atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+    }
+    CHECK(turned == doctest::Approx(6.2832).epsilon(0.01)); // once round, clockwise on a screen (y runs down)
+    CHECK(o.centre[0].y < c.y - r0 * 0.95f);                // the first declared at the top
+    for (int i = 0; i < 6; i++)
+      for (int j = i + 1; j < 6; j++) // no two boxes touch
+        CHECK((std::fabs(o.centre[i].x - o.centre[j].x) >= 150 || std::fabs(o.centre[i].y - o.centre[j].y) >= 56));
+  }
+}
+
+TEST_CASE("net: a ring declared in another order is still walked round, not tangled") {
+  // a-c, c-e, e-b, b-d, d-a: five things joined in a ring that their declaration order does not follow
+  NetOut o = layoutNet(netOf(5, {{0, 2, false}, {2, 4, false}, {4, 1, false}, {1, 3, false}, {3, 0, false}}));
+  auto crosses = [&](int a, int b, int c, int d) {
+    auto side = [&](Vec p, Vec q, Vec r) { return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); };
+    Vec A = o.centre[a], B = o.centre[b], C = o.centre[c], D = o.centre[d];
+    return side(A, B, C) * side(A, B, D) < 0 && side(C, D, A) * side(C, D, B) < 0;
+  };
+  std::vector<std::pair<int, int>> links = {{0, 2}, {2, 4}, {4, 1}, {1, 3}, {3, 0}};
+  for (size_t i = 0; i < links.size(); i++)
+    for (size_t j = i + 1; j < links.size(); j++)
+      CHECK_FALSE(crosses(links[i].first, links[i].second, links[j].first, links[j].second));
+}
+
+TEST_CASE("net: what is joined stands nearer than what is not; a hub sits among its spokes; the same input, the same picture") {
+  // a ring of six with a thing hanging off each (benzene: six carbons, six hydrogens)
+  std::vector<NetLink> l = ringOf(6, false);
+  for (int i = 0; i < 6; i++) l.push_back({i, 6 + i, false});
+  NetInput in = netOf(12, l);
+  in.size.assign(12, {44, 44});
+  NetOut o = layoutNet(in), again = layoutNet(in);
+  for (int i = 0; i < 12; i++) { CHECK(o.centre[i].x == again.centre[i].x); CHECK(o.centre[i].y == again.centre[i].y); }
+  Vec c{0, 0};
+  for (int i = 0; i < 6; i++) c = c + o.centre[i] * (1.f / 6);
+  for (int i = 0; i < 6; i++) {
+    Vec ring = o.centre[i] - c, leaf = o.centre[6 + i] - c;
+    CHECK(std::hypot(leaf.x, leaf.y) > std::hypot(ring.x, ring.y) * 1.4f); // each hangs outward from its own carbon
+    CHECK(ring.x * leaf.x + ring.y * leaf.y > 0);
+  }
+  for (auto &p : o.centre) { // inside the area, whole
+    CHECK(p.x - 22 >= 40); CHECK(p.x + 22 <= 1240);
+    CHECK(p.y - 22 >= 66); CHECK(p.y + 22 <= 680);
+  }
+  NetOut star = layoutNet(netOf(5, {{0, 1, false}, {0, 2, false}, {0, 3, false}, {0, 4, false}}));
+  Vec mid{0, 0};
+  for (int i = 1; i < 5; i++) mid = mid + star.centre[i] * 0.25f;
+  CHECK(std::hypot(star.centre[0].x - mid.x, star.centre[0].y - mid.y) < 30);
+}
+
+TEST_CASE("net: a chain of connections lies along the stage, the first declared on the left") {
+  NetOut o = layoutNet(netOf(5, {{0, 1, false}, {1, 2, false}, {2, 3, false}, {3, 4, false}}));
+  for (int i = 0; i + 1 < 5; i++) {
+    CHECK(o.centre[i + 1].x > o.centre[i].x + 150);                 // left to right, clear of each other
+    CHECK(std::fabs(o.centre[i + 1].y - o.centre[i].y) < 2);        // level
+  }
+  // declared from its middle outward, it is still a row
+  NetOut mid = layoutNet(netOf(3, {{0, 1, false}, {0, 2, false}}));
+  CHECK(std::fabs(mid.centre[1].y - mid.centre[2].y) < 2);
+  CHECK(std::fabs(mid.centre[0].y - mid.centre[1].y) < 2);
+}
+
+TEST_CASE("net: more than fits is drawn closer, inside the area, and says so") {
+  NetOut o = layoutNet(netOf(16, ringOf(16, false)));
+  CHECK(o.overflow);
+  for (auto &p : o.centre) {
+    CHECK(p.x - 75 >= 39); CHECK(p.x + 75 <= 1241);
+    CHECK(p.y - 28 >= 65); CHECK(p.y + 28 <= 681);
+  }
+}

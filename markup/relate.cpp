@@ -217,11 +217,14 @@ std::vector<std::string> Engine::builtFrom(const Obj &o) const {
   return out;
 }
 
-// A ray, a circle or a polygon drawn from named points is known by its points: it takes a name only when the
-// script gives it one. (A typed shape is still named by its id, as ever.)
-bool Engine::namedByItsPoints(const Obj &o) const {
+// What takes a name only when the script gives it one. A stroke between places (a line, an arrow, a ray) is a
+// helper far more often than a thing with a name: of the strokes real lessons left unlabelled, four in five had
+// a handle for an id ("r1", "sA"), and each was written on the stage. A circle or a polygon drawn from named
+// points is known by those points. Any other thing is still named by its id, as ever.
+bool Engine::namedByLabelOnly(const Obj &o) const {
+  if (o.kind == "line" || o.kind == "arrow") return links_.find(o.id) == links_.end();
   if (o.kind == "circle") return named(o, "through") != nullptr;
-  return isRay(o) || (o.kind == "polygon" && !builtFrom(o).empty());
+  return o.kind == "polygon" && !builtFrom(o).empty();
 }
 
 // What is wrong with a thing's relation, in words for whoever wrote it ("" when nothing is).

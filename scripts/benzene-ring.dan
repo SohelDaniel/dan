@@ -1,0 +1,18 @@
+# A molecule from its bonds alone: no coordinates. Every link is a plain connection, so nothing flows and the
+# stage stands the atoms by how they are joined (place/net): six carbons come out as a ring, each hydrogen
+# pointing away from it.
+title "What does benzene look like?"
+part "Six carbons in a ring"
+schema graph
+each k in 1..6: mark c{k} dot carbon label="C"
+link b1 line c1 -- c2
+link b2 line c2 -- c3
+link b3 line c3 -- c4
+link b4 line c4 -- c5
+link b5 line c5 -- c6
+Say: "Benzene has six carbon atoms. Join each to the next and you get a chain with loose ends."
+link b6 line c6 -- c1
+Say: "Now join the [b6]last one back to the first. No ends left: a ring."
+each k in 1..6: mark h{k} dot hydrogen label="H"
+each k in 1..6: link ch{k} line c{k} -- h{k}
+Say: "Each carbon holds one [hydrogen]hydrogen, pointing away from the ring. That's the whole molecule: C six, H six."
