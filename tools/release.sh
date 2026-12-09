@@ -13,7 +13,8 @@
 #   tools/release.sh try                       the package just built, tried in an empty home: it starts, typesets a
 #                                              formula, runs a python block, opens on its set-up, writes nothing into itself
 #   tools/release.sh publish VERSION "notes"   build, try, and put the three files on GitHub as the newest release
-#                                              (with Windows' three when its package for this version is here)
+#                                              (with Windows' three when its package for this version is here, and
+#                                              the four small files first installs and updates are counted by)
 #
 # `tutor release …` is the same command. A release is what `curl -fsSL https://danielsohel.com/dan/install.sh | bash`
 # installs: the website's file fetches install.sh from the newest release, which reads latest.txt beside it.
@@ -52,6 +53,18 @@ PY_SHA=268742d897c489ab565f7d6d00079ddf27cf5960abae4901dfb9abe51a774474
 RL_FILE=raylib-6.0_macos.tar.gz
 RL_URL=https://github.com/raysan5/raylib/releases/download/6.0/$RL_FILE
 RL_SHA=6ae5947fbd36aee4c280e3a2b3e1893316c433e292bda6e94e0f2b037498ad70
+
+# The files an installer asks GitHub for one of, once it has put Dan in place: one name after a first install and
+# another after an update, for each system. GitHub counts how often each file of a release is fetched, and nothing
+# else tells the two apart. The installers (install.sh, install.ps1) and the count (tools/release/downloads.mjs)
+# know these names too: tests/downloads.mjs holds the three together.
+APART=(first-install-macos.txt update-macos.txt first-install-windows.txt update-windows.txt)
+apart_files() { # into the folder $1
+  local f
+  for f in $APART; do
+    print -r -- "Dan's installer asks for this file once, after a first install or after an update, so that the two can be counted apart. It holds nothing else." > $1/$f
+  done
+}
 
 die() { print -u2 -- "release: $*"; exit 1 }
 semver() { [[ "$1" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] }
@@ -191,6 +204,7 @@ build() {
   printf 'version=%s\ndate=%s\nmin_macos=%s\narch=%s\nfile=%s\nsha256=%s\nsize=%s\nnotes=%s\n' \
     $v "$(date +%Y-%m-%d)" $MIN_MACOS $ARCH $file "$(sha $OUT/out/$file)" "$(stat -f %z $OUT/out/$file)" "$notes" > $OUT/out/latest.txt
   cp $REPO/install.sh $OUT/out/install.sh
+  apart_files $OUT/out
   print -r -- $kind > $OUT/kind
   print "built Dan $v ($kind): $(du -sh $PACKED | cut -f1) as an app, $(( $(stat -f %z $OUT/out/$file) / 1000000 )) MB to download"
 }
@@ -294,6 +308,7 @@ console.log(VERSION, INSTALLED, KEPT);' > $box/elsewhere/own.mjs
   want "it wrote nothing into itself" "$(seal)" "$before"
   print -r -- "note what it left in the home: $(cd $box && find Library -mindepth 1 -maxdepth 2 2>/dev/null | sort | tr '\n' ' ')"
   want "and nothing outside the home's Library" "$(cd $box && find . -mindepth 1 -maxdepth 1 ! -name Library ! -name Applications ! -name elsewhere ! -name shot ! -name app.log | tr '\n' ' ')" ""
+  want "the release has the four files first installs and updates are counted by" "$(for f in $APART; do [[ -s $OUT/out/$f ]] || print -n -- "$f "; done)" ""
   # macOS noted the copy it was started from as an app: it is not one to offer anybody
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u $app >/dev/null 2>&1 || true
   rm -rf $box
@@ -332,7 +347,7 @@ publish() {
   local -a windows; windows=(${(f)"$(windows_files $v $head "$last")"}) # before the build: a package that does not fit stops it here
   build $v "$notes"
   try
-  gh release create v$v $OUT/out/Dan-$v-macos-$ARCH.tar.gz $OUT/out/latest.txt $OUT/out/install.sh $windows \
+  gh release create v$v $OUT/out/Dan-$v-macos-$ARCH.tar.gz $OUT/out/latest.txt $OUT/out/install.sh $OUT/out/${^APART} $windows \
     --repo $GITHUB --target $head --title "Dan $v" --notes "$notes" --latest
   (cd $REPO && git fetch -q --tags origin) || true # the tag was made on GitHub: `status` counts the commits since it
   print "published Dan $v. Whoever pastes the install line now gets it; an installed Dan says so under Settings, Check for updates."

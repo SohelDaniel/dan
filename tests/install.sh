@@ -1,13 +1,16 @@
 #!/bin/bash
 # The install-or-update line (install.sh, and the website's file that fetches it: tools/release/site-install.sh),
 # over a made-up release in a scratch folder: a first install, the line pasted again, an update, a download that
-# is not the release, a new app that does not start, a Dan that is open, a Mac it cannot run on. Nothing is asked
-# of the network, nothing is opened, and nothing outside the scratch folder is touched (HOME is in it too).
+# is not the release, a new app that does not start, a Dan that is open, a Mac it cannot run on, and which file it
+# asks for so that first installs and updates are counted apart (the release served on this machine by
+# tests/release-server.mjs, which writes each request down). Nothing is asked of the network, nothing is opened,
+# and nothing outside the scratch folder is touched (HOME is in it too).
 #   bash tests/install.sh        (make test runs it)
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BOX=$(mktemp -d "${TMPDIR:-/tmp}/dan-install-test.XXXXXX")
-trap 'pkill -f "$BOX/Applications/Dan.app/Contents/MacOS/Dan" 2>/dev/null; rm -rf "$BOX"' EXIT
+server=""
+trap 'pkill -f "$BOX/Applications/Dan.app/Contents/MacOS/Dan" 2>/dev/null; [ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$BOX"' EXIT
 REL="$BOX/releases"; APPS="$BOX/Applications"; FAKE_HOME="$BOX/home"; mkdir -p "$FAKE_HOME/Library/Application Support/Dan" "$APPS"
 echo "a lesson" > "$FAKE_HOME/Library/Application Support/Dan/kept.txt"
 cd "$BOX" || exit 1 # the terminal stands in no folder of the tutor's, but for the one case that says so
@@ -32,6 +35,7 @@ publish() {
   printf 'version=%s\ndate=2026-12-10\nmin_macos=%s\narch=%s\nfile=%s\nsha256=%s\nsize=%s\nnotes=What changed in %s.\n' \
     "$v" "${MIN_MACOS:-13.5}" "${ARCH:-arm64}" "$file" "$sha" "$(wc -c < "$REL/download/v$v/$file" | tr -d ' ')" "$v" > "$REL/latest/download/latest.txt"
   cp "$ROOT/install.sh" "$REL/latest/download/install.sh"
+  if [ "$kind" != uncounted ]; then echo "one line" | tee "$REL/download/v$v/first-install-macos.txt" > "$REL/download/v$v/update-macos.txt"; fi
 }
 run() { env HOME="$FAKE_HOME" DAN_RELEASES="file://$REL" DAN_APP_DIR="$APPS" DAN_NO_OPEN=1 DAN_ARCH="${AS_ARCH:-arm64}" DAN_MACOS="${AS_MACOS:-14.2}" bash "$ROOT/install.sh" "$@" 2>&1; }
 here() { cat "$APPS/Dan.app/Contents/Resources/home/VERSION" 2>/dev/null; }
@@ -136,6 +140,46 @@ publish 2.4.0; out=$(run --check)
 check "told to look somewhere other than GitHub, it says where, and how to look on GitHub again" "$(echo "$out" | grep -qF "Looking for releases in file://$REL, not on GitHub" && echo "$out" | grep -qF 'unset DAN_RELEASES' && echo "$out" | grep -q 'Version 2.4.0 is out' && echo ok)" "$out"
 out=$(env HOME="$FAKE_HOME" https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 DAN_APP_DIR="$APPS" DAN_NO_OPEN=1 DAN_ARCH=arm64 DAN_MACOS=14.2 bash "$ROOT/install.sh" --check 2>&1); code=$?
 check "with no such address it says nothing of where it looks (the network is closed to it here: a proxy nobody is at)" "$( [ $code != 0 ] && echo "$out" | grep -q 'could not be reached' && ! echo "$out" | grep -q 'Looking for releases' && echo ok)" "$out"
+
+# ---- a first install and an update are counted apart: each asks for a file of the release that the other does not
+# (GitHub counts how often each file is fetched; here the release is served on this machine and each request written down)
+APPS2="$BOX/Applications2"; mkdir -p "$APPS2"
+: > "$BOX/asked.log"
+node "$ROOT/tests/release-server.mjs" "$REL" "$BOX/asked.log" "$BOX/port" & server=$!
+i=0; while [ ! -s "$BOX/port" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+AT="http://127.0.0.1:$(cat "$BOX/port" 2>/dev/null)"
+served() { : > "$BOX/asked.log"; env HOME="$FAKE_HOME" DAN_RELEASES="$AT" DAN_APP_DIR="$APPS2" DAN_NO_OPEN=1 DAN_ARCH=arm64 DAN_MACOS=14.2 bash "$ROOT/install.sh" "$@" 2>&1; }
+asked() { grep -E -- '/(first-install|update)-macos\.txt$' "$BOX/asked.log" | tr '\n' ' '; } # the counting files asked for in the last run
+here2() { cat "$APPS2/Dan.app/Contents/Resources/home/VERSION" 2>/dev/null; }
+publish 3.0.0; out=$(served); code=$?
+check "a first install asks for the release's first-install file, once, and for no other" "$( [ $code = 0 ] && [ "$(here2)" = 3.0.0 ] && [ "$(asked)" = "GET /download/v3.0.0/first-install-macos.txt " ] && echo ok)" "$out | $(asked)"
+check "and says nothing of it" "$( ! echo "$out" | grep -qi 'count\|first-install' && echo ok)" "$out"
+out=$(served); check "pasted again with nothing to do, it asks for neither" "$(echo "$out" | grep -q 'already the newest' && [ -z "$(asked)" ] && echo ok)" "$out | $(asked)"
+out=$(served --check); check "--check asks for neither" "$( [ -z "$(asked)" ] && echo ok)" "$(asked)"
+publish 3.1.0; out=$(served); code=$?
+check "an update asks for the update file of the version it brought" "$( [ $code = 0 ] && [ "$(here2)" = 3.1.0 ] && [ "$(asked)" = "GET /download/v3.1.0/update-macos.txt " ] && echo ok)" "$out | $(asked)"
+out=$(served --force); check "the same version put in again over a Dan that was here is an update too" "$( [ "$(asked)" = "GET /download/v3.1.0/update-macos.txt " ] && echo ok)" "$(asked)"
+publish 3.2.0 wrongsum; out=$(served); code=$?
+check "a download that is refused is not counted" "$( [ $code != 0 ] && [ "$(here2)" = 3.1.0 ] && [ -z "$(asked)" ] && echo ok)" "$out | $(asked)"
+publish 3.2.0; out=$(DAN_NO_COUNT=1 served); code=$?
+check "DAN_NO_COUNT=1 leaves the request out, and the update is made all the same" "$( [ $code = 0 ] && [ "$(here2)" = 3.2.0 ] && [ -z "$(asked)" ] && echo ok)" "$out | $(asked)"
+publish 3.3.0 uncounted; out=$(served); code=$?
+check "a release that has no such file: the update is made, and nothing is said" "$( [ $code = 0 ] && [ "$(here2)" = 3.3.0 ] && echo "$out" | grep -q 'Dan is updated: 3.2.0 to 3.3.0' && ! echo "$out" | grep -qi 'curl\|404\|not found\|error' && echo ok)" "$out"
+: > "$APPS2/Dan.app/Contents/MacOS/Dan"; out=$(served)
+check "a Dan that did not start and is put right was here before: an update" "$( [ "$(asked)" = "GET /download/v3.3.0/update-macos.txt " ] && echo ok)" "$out | $(asked)"
+publish 3.4.0; : > "$REL/hold"; began=$(date +%s); out=$(served); code=$?; took=$(( $(date +%s) - began )); rm -f "$REL/hold"
+check "a count that is never answered holds the update up a few seconds at most, and does not fail it" "$( [ $code = 0 ] && [ "$(here2)" = 3.4.0 ] && [ $took -le 9 ] && echo ok)" "$took s | $out"
+# A real release tried in a scratch folder (every check of a release before friends are told) is in neither count.
+# The installer is not told where the releases are, so it means GitHub: a `curl` in front of the real one takes
+# GitHub's address to the stand-in, and HTTPS is closed here (a proxy nobody is at), so nothing can reach GitHub.
+mkdir -p "$BOX/front"; github=$(sed -n 's/^GITHUB="\(.*\)"$/\1/p' "$ROOT/install.sh")
+{ echo '#!/bin/bash'; echo 'args=()'
+  echo "for a in \"\$@\"; do case \"\$a\" in \"$github\"*) a=\"$AT\${a#\"$github\"}\";; esac; args+=(\"\$a\"); done"
+  echo "exec \"$(command -v curl)\" \"\${args[@]}\""; } > "$BOX/front/curl"; chmod +x "$BOX/front/curl"
+publish 3.5.0; : > "$BOX/asked.log"
+out=$(env HOME="$FAKE_HOME" PATH="$BOX/front:$PATH" https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 DAN_APP_DIR="$APPS2" DAN_NO_OPEN=1 DAN_ARCH=arm64 DAN_MACOS=14.2 bash "$ROOT/install.sh" 2>&1); code=$?
+check "a real release tried in a scratch folder is in neither count" "$( [ -n "$github" ] && [ $code = 0 ] && [ "$(here2)" = 3.5.0 ] && grep -q '^GET /download/v3.5.0/Dan-' "$BOX/asked.log" && [ -z "$(asked)" ] && ! echo "$out" | grep -q 'Looking for releases' && echo ok)" "$out | $(tr '\n' ' ' < "$BOX/asked.log")"
+kill "$server" 2>/dev/null; wait "$server" 2>/dev/null; server=""
 
 # ---- how the two are written
 check "each is one function called on its last line (a download cut short runs nothing)" "$( [ "$(tail -n 1 "$ROOT/install.sh")" = 'main "$@"' ] && [ "$(tail -n 1 "$ROOT/tools/release/site-install.sh")" = 'main "$@"' ] && echo ok)"

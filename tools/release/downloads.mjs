@@ -10,8 +10,13 @@
 // of people. The developer's own checks of a release with the real line are in it too, which is what `mine.tsv`
 // is for: what is left when those are taken away is the nearest thing there is to "by others".
 //
+// First installs and updates apart: from the release after 1.2.0 an installer that has put Dan in place asks for
+// one more file of the release, one name after a first install and another after an update. Their counts are
+// `first` and `updates`; a release from before has neither (empty in the file, null here). A check of a release
+// in a scratch folder asks for neither, so the two do not add up to the app's count.
+//
 // Three files in one folder (docs/downloads, which the public repository ignores), tabs between the fields:
-//   counts.tsv    day tag system app line list     a row whenever a release's numbers for a system have changed
+//   counts.tsv    day tag system app line list first updates   a row whenever a release's numbers for a system have changed
 //   traffic.tsv   day views visitors clones cloners   the repository page's days (GitHub forgets them after 14)
 //   mine.tsv      when tag system n who note       this Mac's own fetches of the app, one row a sitting
 import fs from 'node:fs';
@@ -21,12 +26,14 @@ import { fileURLToPath } from 'node:url';
 import { page } from './downloads-page.mjs'; // the two name each other: neither uses the other before it is asked for something
 
 // Which file of a release is which. `app` is the download itself, `line` the installer (fetched each time the
-// install line is run, whatever comes of it), `list` what the installer and "Check for updates" both read.
+// install line is run, whatever comes of it), `list` what the installer and "Check for updates" both read,
+// `first` and `updates` the file an installer asks for after a first install and after an update.
 export const SYSTEMS = {
-  mac: { name: 'the Mac', app: (f) => f.endsWith('.tar.gz'), line: 'install.sh', list: 'latest.txt' },
-  windows: { name: 'Windows', app: (f) => f.endsWith('.zip'), line: 'install.ps1', list: 'latest-windows.txt' },
+  mac: { name: 'the Mac', app: (f) => f.endsWith('.tar.gz'), line: 'install.sh', list: 'latest.txt', first: 'first-install-macos.txt', updates: 'update-macos.txt' },
+  windows: { name: 'Windows', app: (f) => f.endsWith('.zip'), line: 'install.ps1', list: 'latest-windows.txt', first: 'first-install-windows.txt', updates: 'update-windows.txt' },
 };
-const COUNTS = ['day', 'tag', 'system', 'app', 'line', 'list'];
+const COUNTS = ['day', 'tag', 'system', 'app', 'line', 'list', 'first', 'updates'];
+const KEPT = ['app', 'line', 'list', 'first', 'updates']; // the numbers of a row
 const TRAFFIC = ['day', 'views', 'visitors', 'clones', 'cloners'];
 const MINE = ['when', 'tag', 'system', 'n', 'who', 'note'];
 const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -46,7 +53,8 @@ export function counted(releases) {
     for (const [system, s] of Object.entries(SYSTEMS)) {
       const files = (r.assets ?? []).filter((a) => s.app(a.name) || a.name === s.line || a.name === s.list);
       const sum = (is) => files.filter((a) => is(a.name)).reduce((n, a) => n + (Number(a.download_count) || 0), 0);
-      if (files.length) rows.push({ tag: r.tag_name, system, app: sum(s.app), line: sum((f) => f === s.line), list: sum((f) => f === s.list) });
+      const one = (name) => { const a = (r.assets ?? []).find((a) => a.name === name); return a ? Number(a.download_count) || 0 : null; }; // null: a release without that file
+      if (files.length) rows.push({ tag: r.tag_name, system, app: sum(s.app), line: sum((f) => f === s.line), list: sum((f) => f === s.list), first: one(s.first), updates: one(s.updates) });
     }
   }
   return rows;
@@ -57,13 +65,13 @@ export function standing(history) {
   const last = new Map();
   for (const r of history) last.set(r.tag + ' ' + r.system, r);
   return [...last.values()].filter((r) => TAG.test(r.tag) && SYSTEMS[r.system] && num(r.app) !== null)
-    .map((r) => ({ ...r, app: num(r.app), line: num(r.line), list: num(r.list) })).sort((a, b) => newestFirst(a.tag, b.tag));
+    .map((r) => ({ ...r, ...Object.fromEntries(KEPT.map((k) => [k, num(r[k])])) })).sort((a, b) => newestFirst(a.tag, b.tag));
 }
 
 // What a day's reading adds to the history: a row for each release and system whose numbers are not the last kept.
 export function added(history, now, day) {
   const last = new Map(history.map((r) => [r.tag + ' ' + r.system, r]));
-  return now.filter((r) => { const was = last.get(r.tag + ' ' + r.system); return !was || ['app', 'line', 'list'].some((k) => num(was[k]) !== r[k]); })
+  return now.filter((r) => { const was = last.get(r.tag + ' ' + r.system); return !was || KEPT.some((k) => num(was[k]) !== (r[k] ?? null)); })
     .map((r) => ({ day, ...r }));
 }
 
@@ -141,6 +149,7 @@ export function series(history, today) {
 }
 
 const range = (a, b) => (a === b ? String(a) : `${a} to ${b}`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // What `tutor release status` prints. `taken`: the last reading ({ day, page: { views, visitors } }) or null;
 // `daily`: 'on' or 'off'; `today`: the day it is.
 export function report({ history, mine, taken, daily, today }) {
@@ -153,8 +162,14 @@ export function report({ history, mine, taken, daily, today }) {
     const all = rows.reduce((n, r) => n + r.app, 0), [least, most] = others(rows, mine);
     out.push(`  ${(s.name + ':').padEnd(9)}${String(all).padStart(4)} in all, ${range(least, most)} by others (this Mac's own checks and updates: ${range(all - most, all - least)})`);
   }
+  const apart = now.filter((r) => r.first !== null && r.updates !== null); // the releases whose installer says which it was
+  if (apart.length) {
+    const of = (system) => { const rows = apart.filter((r) => r.system === system); return rows.length ? `${SYSTEMS[system].name} ${plural(rows.reduce((n, r) => n + r.first, 0), 'first install')} and ${plural(rows.reduce((n, r) => n + r.updates, 0), 'update')}` : ''; };
+    out.push(`  since ${apart.at(-1).tag} the installer says which it was: ${Object.keys(SYSTEMS).map(of).filter(Boolean).join('; ')}`);
+    out.push('  (your own Dan is among them; a check of a release in a scratch folder is in neither)');
+  }
   const tags = [...new Set(now.map((r) => r.tag))], shown = tags.slice(0, 3);
-  const said = (r) => `${SYSTEMS[r.system].name} ${r.app}${r.line === null ? '' : `, the line ${r.line}`}`;
+  const said = (r) => `${SYSTEMS[r.system].name} ${r.app}${r.first === null || r.updates === null ? '' : ` (${r.first} new, ${plural(r.updates, 'update')})`}${r.line === null ? '' : `, the line ${r.line}`}`;
   for (const tag of shown) out.push(`  ${tag.padEnd(8)} ${now.filter((r) => r.tag === tag).map(said).join('; ')}`);
   const older = now.filter((r) => !shown.includes(r.tag));
   if (older.length) out.push(`  earlier  ${Object.entries(SYSTEMS).map(([system, s]) => [s.name, older.filter((r) => r.system === system)]).filter(([, rows]) => rows.length)

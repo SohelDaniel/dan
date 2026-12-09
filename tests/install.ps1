@@ -1,9 +1,10 @@
 # The install-or-update line for Windows (install.ps1, and the website's file that fetches it:
 # tools/release/site-install.ps1), over a made-up release in a scratch folder: a first install, the line pasted
 # again, an update, a download that is not the release, a new app that does not start, a Dan that is open, a PC
-# it cannot run on. Nothing is asked of the network, nothing is opened, and nothing outside the scratch folder is
-# touched (the learner's folder, %LOCALAPPDATA%, is in it too). The app in the release is a stand-in
-# (tests/install-standin.c, built here with clang).
+# it cannot run on, and which file it asks for so that first installs and updates are counted apart (the release
+# served on this machine by tests/release-server.mjs, which writes each request down). Nothing is asked of the
+# network, nothing is opened, and nothing outside the scratch folder is touched (the learner's folder,
+# %LOCALAPPDATA%, is in it too). The app in the release is a stand-in (tests/install-standin.c, built here with clang).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests/install.ps1        (make test runs it on Windows)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -24,7 +25,8 @@ $cmd = "$env:SystemRoot\System32\cmd.exe"; $shell = "$env:SystemRoot\System32\Wi
 $as = @{ Arch = 'AMD64'; Windows = '10.0.26100'; WebView = '155.0.0.0' } # the PC each run is told it is on
 
 # A release as GitHub lays it out: latest/download/{latest-windows.txt,install.ps1} and download/vX/Dan-X-windows-x64.zip.
-# $kind: 'broken' makes an app that does not say its version, 'wrongsum' a list whose checksum is not the file's.
+# $kind: 'broken' makes an app that does not say its version, 'wrongsum' a list whose checksum is not the file's,
+# 'uncounted' a release without the two files an installer asks for one of (a release from before them).
 function Publish($v, $kind = 'good') {
   $stage = "$box\stage"; $file = "Dan-$v-windows-x64.zip"
   if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -39,6 +41,7 @@ function Publish($v, $kind = 'good') {
   $lines = "version=$v", 'date=2026-12-10', 'min_windows=10.0.17763', 'arch=x64', "file=$file", "sha256=$sha", "size=$((Get-Item "$rel\download\v$v\$file").Length)", "notes=What changed in $v."
   [IO.File]::WriteAllLines("$rel\latest\download\latest-windows.txt", $lines)
   Copy-Item "$root\install.ps1" "$rel\latest\download\install.ps1" -Force
+  if ($kind -ne 'uncounted') { Set-Content "$rel\download\v$v\first-install-windows.txt" 'one line'; Set-Content "$rel\download\v$v\update-windows.txt" 'one line' }
 }
 function Told { # the surroundings every run is given: where the releases are, where the app goes, which PC this is
   $env:DAN_RELEASES = 'file:///' + ($rel -replace '\\', '/'); $env:DAN_APP_DIR = $apps; $env:DAN_NO_OPEN = '1'
@@ -186,6 +189,43 @@ $out = Run -Check
 Check 'told to look somewhere other than GitHub, it says where, and how to look on GitHub again' ($out -match 'Looking for releases in file:///\S+, not on GitHub' -and $out -match 'Remove-Item Env:DAN_RELEASES' -and $out -match 'Version 2\.3\.0 is out') $out
 $out = Bare -Check
 Check 'with no such address it says nothing of where it looks' ($code -ne 0 -and $out -match 'could not be reached' -and $out -notmatch 'Looking for releases') $out
+
+# ---- a first install and an update are counted apart: each asks for a file of the release that the other does not
+# (GitHub counts how often each file is fetched; here the release is served on this machine and each request written down)
+$apps2 = "$box\Programs2"; New-Item -ItemType Directory -Force $apps2 | Out-Null
+$askedLog = "$box\asked.log"; Set-Content $askedLog ''
+$server = Start-Process node -ArgumentList "`"$root\tests\release-server.mjs`"", "`"$rel`"", "`"$askedLog`"", "`"$box\port`"" -PassThru -WindowStyle Hidden
+for ($i = 0; $i -lt 150 -and -not (Test-Path "$box\port"); $i++) { Start-Sleep -Milliseconds 100 }
+$at = 'http://127.0.0.1:' + $(if (Test-Path "$box\port") { Get-Content "$box\port" -TotalCount 1 } else { '0' })
+function Served { # the installer over the release as it is served, into a folder of its own
+  Told
+  $env:DAN_RELEASES = $at; $env:DAN_APP_DIR = $apps2
+  Set-Content $askedLog ''
+  $out = & $cmd /c "$shell -NoProfile -ExecutionPolicy Bypass -File `"$root\install.ps1`" $args 2>&1" | Out-String
+  $script:code = $LASTEXITCODE
+  $out
+}
+function Asked { @(Get-Content $askedLog | Where-Object { $_ -match '/(first-install|update)-windows\.txt$' }) -join ' ' } # the counting files asked for in the last run
+function Here2 { if (Test-Path "$apps2\Dan\home\VERSION") { Get-Content "$apps2\Dan\home\VERSION" -TotalCount 1 } else { '' } }
+Publish 3.0.0; $out = Served
+Check "a first install asks for the release's first-install file, once, and for no other" ($code -eq 0 -and (Here2) -eq '3.0.0' -and (Asked) -eq 'GET /download/v3.0.0/first-install-windows.txt') "$out | $(Asked)"
+Check 'and says nothing of it' ($out -notmatch 'count|first-install') $out
+$out = Served; Check 'pasted again with nothing to do, it asks for neither' ($out -match 'already the newest' -and (Asked) -eq '') "$out | $(Asked)"
+$out = Served -Check; Check '-Check asks for neither' ((Asked) -eq '') (Asked)
+Publish 3.1.0; $began = Get-Date; $out = Served; $usual = ((Get-Date) - $began).TotalSeconds
+Check 'an update asks for the update file of the version it brought' ($code -eq 0 -and (Here2) -eq '3.1.0' -and (Asked) -eq 'GET /download/v3.1.0/update-windows.txt') "$out | $(Asked)"
+$out = Served -Force; Check 'the same version put in again over a Dan that was here is an update too' ((Asked) -eq 'GET /download/v3.1.0/update-windows.txt') (Asked)
+Publish 3.2.0 wrongsum; $out = Served
+Check 'a download that is refused is not counted' ($code -ne 0 -and (Here2) -eq '3.1.0' -and (Asked) -eq '') "$out | $(Asked)"
+Publish 3.2.0; $env:DAN_NO_COUNT = '1'; $out = Served; Remove-Item Env:DAN_NO_COUNT
+Check 'DAN_NO_COUNT leaves the request out, and the update is made all the same' ($code -eq 0 -and (Here2) -eq '3.2.0' -and (Asked) -eq '') "$out | $(Asked)"
+Publish 3.3.0 uncounted; $out = Served
+Check 'a release that has no such file: the update is made, and nothing is said' ($code -eq 0 -and (Here2) -eq '3.3.0' -and $out -match 'Dan is updated: 3\.2\.0 to 3\.3\.0' -and $out -notmatch 'curl|404|Not Found|error') $out
+Set-Content "$apps2\Dan\Dan.exe" ''; $out = Served
+Check 'a Dan that did not start and is put right was here before: an update' ((Asked) -eq 'GET /download/v3.3.0/update-windows.txt') "$out | $(Asked)"
+Publish 3.4.0; Set-Content "$rel\hold" ''; $began = Get-Date; $out = Served; $took = ((Get-Date) - $began).TotalSeconds; Remove-Item "$rel\hold"
+Check 'a count that is never answered holds the update up a few seconds at most, and does not fail it' ($code -eq 0 -and (Here2) -eq '3.4.0' -and $took -le $usual + 9) "$([int]$took) s against the usual $([int]$usual) | $out"
+if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
 
 # ---- taking it off
 Publish 2.3.0

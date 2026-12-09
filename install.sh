@@ -9,6 +9,10 @@
 # voice key are not in the app (they are in ~/Library/Application Support/Dan) and are never touched. Nothing
 # asks for a password, and until the new app has been checked nothing on this Mac is changed.
 #
+# When the app is in place it asks GitHub for one more file of the release, a different one after a first install
+# than after an update: GitHub counts how often each file is fetched, and that is all that tells the two apart.
+# The file holds one line and nothing about this Mac is sent. DAN_NO_COUNT=1 leaves the request out.
+#
 #   --force     install the newest release even when this Mac already has it
 #   --check     say which Dan is here and which is the newest, and change nothing
 #   --no-open   do not open Dan afterwards
@@ -16,7 +20,8 @@
 # With options:  curl -fsSL https://danielsohel.com/dan/install.sh | bash -s -- --check
 #
 # For tests: DAN_RELEASES (where the releases are, a file:// folder laid out as GitHub's), DAN_APP_DIR (the folder
-# the app goes in), DAN_ARCH and DAN_MACOS (this Mac's, as the test wants them), DAN_NO_OPEN=1.
+# the app goes in: a release tried there is not counted), DAN_ARCH and DAN_MACOS (this Mac's, as the test wants
+# them), DAN_NO_OPEN=1.
 #
 # Written for the bash every Mac has (3.2). The whole of it is one function called on the last line, so a
 # download cut short runs nothing.
@@ -85,6 +90,15 @@ quit() {
   if gone "$1" 40; then return 0; fi
   kill -9 $(pids_of "$1") 2>/dev/null || true
   gone "$1" 20
+}
+
+# One request for a file that holds nothing, named for what was just done (count VERSION first-install|update).
+# Nothing waits long on it and nothing fails by it. A release tried somewhere else than its real place is not
+# counted; a made-up one (DAN_RELEASES) is asked for its own file, which is how the tests see this.
+count() {
+  if [ -n "${DAN_NO_COUNT:-}" ]; then return 0; fi
+  if [ -n "${DAN_APP_DIR:-}" ] && [ "$RELEASES" = "$GITHUB" ]; then return 0; fi
+  curl --silent --location --connect-timeout 4 --max-time 5 -o /dev/null "$RELEASES/download/v$1/$2-macos.txt" 2>/dev/null || true
 }
 
 main() {
@@ -242,6 +256,7 @@ main() {
   if [ "$open_after" = 1 ]; then
     if open "$DEST" 2>/dev/null; then say "Dan is opening."; else say "Open Dan from $dir."; fi
   elif [ "$was_running" = 1 ]; then say "Open Dan again when you are ready."; fi
+  if [ "$doing" = install ]; then count "$version" first-install; else count "$version" update; fi # a Dan was here before, or none was
 }
 
 main "$@"

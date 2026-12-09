@@ -23,13 +23,33 @@ const release = (tag, mac, windows, more = {}) => ({ tag_name: tag, ...more, ass
 const github = [release('v1.1.0', [3, 2, 4], [2, 3, 2]), release('v1.0.2', [6, 6, 6], null), release('v9.9.9', [50, 50, 50], null, { draft: true }),
   { tag_name: 'nightly', assets: [file('Dan-nightly.tar.gz', 7)] }];
 const now = counted(github);
+const before = { first: null, updates: null }; // a release from before the installers said which it was
 check('each release has a row for each system that has a file there', same(now, [
-  { tag: 'v1.1.0', system: 'mac', app: 3, line: 2, list: 4 }, { tag: 'v1.1.0', system: 'windows', app: 2, line: 3, list: 2 },
-  { tag: 'v1.0.2', system: 'mac', app: 6, line: 6, list: 6 }]), now);
+  { tag: 'v1.1.0', system: 'mac', app: 3, line: 2, list: 4, ...before }, { tag: 'v1.1.0', system: 'windows', app: 2, line: 3, list: 2, ...before },
+  { tag: 'v1.0.2', system: 'mac', app: 6, line: 6, list: 6, ...before }]), now);
 check('a draft and a tag that is no version are not counted', !now.some((r) => r.tag === 'v9.9.9' || r.tag === 'nightly'), now);
 const carried = counted([{ tag_name: 'v1.2.0', assets: [file('Dan-1.2.0-macos-arm64.tar.gz', 1), file('install.sh', 1), file('latest.txt', 1), file('install.ps1', 4), file('latest-windows.txt', 5)] }]);
-check("a release for the Mac alone still counts Windows' installer and list, which it carries", same(carried[1], { tag: 'v1.2.0', system: 'windows', app: 0, line: 4, list: 5 }), carried);
+check("a release for the Mac alone still counts Windows' installer and list, which it carries", same(carried[1], { tag: 'v1.2.0', system: 'windows', app: 0, line: 4, list: 5, ...before }), carried);
 check('nothing from GitHub reads as nothing', same(counted(undefined), []) && same(counted([{ tag_name: 'v1.0.0' }]), []));
+
+// ---- first installs and updates apart: the file an installer asks for after each
+const told = (tag, mac, windows, firsts) => { const r = release(tag, mac, windows); r.assets.push(file('first-install-macos.txt', firsts[0]), file('update-macos.txt', firsts[1]), file('first-install-windows.txt', firsts[2]), file('update-windows.txt', firsts[3])); return r; };
+const apart = counted([told('v1.2.1', [7, 9, 12], [4, 5, 6], [2, 3, 1, 0]), ...github]);
+check('a release whose installers say which it was has both counts for each system', same(apart[0], { tag: 'v1.2.1', system: 'mac', app: 7, line: 9, list: 12, first: 2, updates: 3 })
+  && same(apart[1], { tag: 'v1.2.1', system: 'windows', app: 4, line: 5, list: 6, first: 1, updates: 0 }), apart.slice(0, 2));
+check('a release from before has neither, which is not the same as none', apart[2].first === null && apart[2].updates === null && apart[1].updates === 0, apart[2]);
+check('the four files alone make no row: a release for the Mac that carries them has none for Windows', counted([{ tag_name: 'v1.3.0', assets: [file('Dan-1.3.0-macos-arm64.tar.gz', 1), file('install.sh', 1), file('latest.txt', 1),
+  file('first-install-macos.txt', 1), file('update-macos.txt', 0), file('first-install-windows.txt', 0), file('update-windows.txt', 0)] }]).map((r) => r.system).join() === 'mac');
+const cols = ['day', 'tag', 'system', 'app', 'line', 'list', 'first', 'updates'];
+const filed = (rows) => table(rows.map((r) => cols.map((c) => r[c] ?? '').join('\t')).join('\n'), cols); // as the file gives them back: all text, nothing for null
+const apartDay = added([], apart, '2026-12-10'), apartKept = filed(apartDay);
+check('written down and read back, an update that came is a change and the same numbers are none', same(added(apartKept, apart, '2026-12-11'), [])
+  && same(added(apartKept, apart.map((r) => (r.tag === 'v1.2.1' && r.system === 'mac' ? { ...r, updates: 4 } : r)), '2026-12-11').map((r) => [r.tag, r.system, r.updates]), [['v1.2.1', 'mac', 4]]));
+check('rows kept before there were such counts are no change for a release that has none', same(added(table(now.map((r) => ['2026-12-07', r.tag, r.system, r.app, r.line, r.list].join('\t')).join('\n'), cols), now, '2026-12-08'), []));
+check('what stands keeps them as numbers, and as nothing where there were none', standing(apartKept)[0].first === 2 && standing(apartKept)[0].updates === 3 && standing(apartKept).at(-1).first === null, standing(apartKept));
+const apartText = report({ history: apartKept, mine: [], taken: null, daily: 'on', today: '2026-12-10' }).join('\n');
+check('the report says first installs and updates for each system, from the release that began it', /since v1\.2\.1 the installer says which it was: the Mac 2 first installs and 3 updates; Windows 1 first install and 0 updates/.test(apartText), apartText);
+check('and beside each such release, with older ones as they were', /v1\.2\.1 +the Mac 7 \(2 new, 3 updates\), the line 9; Windows 4 \(1 new, 0 updates\), the line 5/.test(apartText) && /v1\.1\.0 +the Mac 3, the line 2; Windows 2, the line 3/.test(apartText), apartText);
 
 // ---- a day's reading against the history
 const day1 = added([], now, '2026-12-07');
@@ -141,7 +161,12 @@ check('the page says what status says: each system in all and by others, the pag
   && shown.includes('<b>14</b><span>views by 9 visitors') && shown.includes('a reading each day by itself'), shown.slice(0, 400));
 check('it has the chart, the same as a table, the days it grew and each release', shown.includes('<svg') && shown.includes('The same as a table') && shown.includes('<td>2026-12-09</td><td></td><td>+3</td><td>v1.1.0</td>')
   && shown.includes('<tr><td>v1.1.0</td><td>3</td><td>2</td><td>5</td><td>6</td></tr>') && shown.includes('<tr><td>v1.0.0</td><td>6</td><td>5</td><td></td><td></td></tr>'));
-check('it is one file that asks the network for nothing', !/(src|href)=|https?:|@import|url\(/.test(shown));
+check('with no release that says which it was, the table has no columns for it', !shown.includes('<th>new</th>'));
+const apartPage = page({ history: [...past, { day: '2026-12-10', tag: 'v1.2.1', system: 'mac', app: '7', line: '9', list: '9', first: '2', updates: '5' }], mine: sittings, taken: null, daily: 'off', today: '2026-12-10' });
+check('a release whose installer says which it was has its first installs and updates beside the app, and older releases have none', apartPage.includes('<th>Mac: the app</th><th>new</th><th>updates</th><th>its install line</th>')
+  && apartPage.includes('<tr><td>v1.2.1</td><td>7</td><td>2</td><td>5</td><td>9</td><td></td><td></td><td></td><td></td></tr>') && apartPage.includes('<tr><td>v1.0.0</td><td>6</td><td></td><td></td><td>5</td><td></td><td></td><td></td><td></td></tr>')
+  && apartPage.includes('A release tried in a scratch folder is in neither'), apartPage.match(/<tr><td>v1\.2\.1.*?<\/tr>/)?.[0]);
+check('it is one file that asks the network for nothing', !/(src|href)=|https?:|@import|url\(/.test(shown + apartPage));
 check('with nothing counted it says so', page({ history: [], mine: [], taken: null, daily: 'off', today: '2026-12-10' }).includes('Nothing has been counted yet'));
 const file2 = path.join(box, 'page', 'downloads.html');
 const paged = cli('page', '--out', file2, '--repo', 'someone/dan', '--stamp', stamp, '--daily', 'off');
@@ -156,6 +181,15 @@ check('the release tool has the commands: status prints it, page, snapshot, mine
 check('what is kept lies in a folder the public repository ignores', /^\/docs\/downloads\/$/m.test(fs.readFileSync(path.join(root, '.gitignore'), 'utf8')) && tool.includes('docs/downloads'));
 check('the daily job is written for the Mac it is turned on at: no home folder is named in the tool', !/\/Users\/[a-z]/i.test(tool) && !/\/Users\/[a-z]/i.test(fs.readFileSync(path.join(root, 'tools/release/downloads.mjs'), 'utf8')));
 check('both systems are named', Object.keys(SYSTEMS).join() === 'mac,windows');
+// The names of the four files are written in four places, and a count nobody asks for is a count of nothing.
+const text4 = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const names = Object.values(SYSTEMS).flatMap((s) => [s.first, s.updates]);
+check('the release tool makes and publishes the very files the count reads', names.every((n) => tool.includes(n)) && /APART=\(([^)]*)\)/.exec(tool)?.[1].split(/\s+/).sort().join() === [...names].sort().join()
+  && tool.includes('apart_files $OUT/out') && tool.includes('$OUT/out/${^APART}'), names);
+check("and each installer asks for its system's two, by those names", text4('install.sh').includes('/$2-macos.txt') && /count "\$version" first-install; else count "\$version" update/.test(text4('install.sh'))
+  && text4('install.ps1').includes('/$what-windows.txt') && /'first-install' \} else \{ 'update' \}/.test(text4('install.ps1'))
+  && same(names, ['first-install-macos.txt', 'update-macos.txt', 'first-install-windows.txt', 'update-windows.txt']));
+check('the history file is told of its two new fields where it is made', text4('tools/release/downloads.mjs').includes("'list', 'first', 'updates']"));
 
 console.log(failed ? `\n${failed} FAILED` : '\ndownloads: all ok');
 process.exit(failed ? 1 : 0);

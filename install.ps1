@@ -8,6 +8,10 @@
 # settings and the voice key are not in the app (they are in %LOCALAPPDATA%\Dan) and are never touched. Nothing
 # asks for an administrator, and until the new app has been checked nothing on this PC is changed.
 #
+# When the app is in place it asks GitHub for one more file of the release, a different one after a first install
+# than after an update: GitHub counts how often each file is fetched, and that is all that tells the two apart.
+# The file holds one line and nothing about this PC is sent. $env:DAN_NO_COUNT = '1' leaves the request out.
+#
 #   -Force     install the newest release even when this PC already has it
 #   -Check     say which Dan is here and which is the newest, and change nothing
 #   -NoOpen    do not open Dan afterwards
@@ -16,8 +20,8 @@
 # With options:  & ([scriptblock]::Create((irm https://danielsohel.com/dan/install.ps1))) -Check
 #
 # For tests: DAN_RELEASES (where the releases are, a file:/// folder laid out as GitHub's), DAN_APP_DIR (the folder
-# the app's folder goes in), DAN_ARCH, DAN_WINDOWS and DAN_WEBVIEW (this PC's, as the test wants them; DAN_WEBVIEW=none
-# is a PC without the WebView2 Runtime), DAN_NO_OPEN=1.
+# the app's folder goes in: a release tried there is not counted), DAN_ARCH, DAN_WINDOWS and DAN_WEBVIEW (this PC's,
+# as the test wants them; DAN_WEBVIEW=none is a PC without the WebView2 Runtime), DAN_NO_OPEN=1.
 #
 # Written for the PowerShell every Windows has (5.1). The whole of it is one function called on the last line, so
 # a download cut short runs nothing; and it never says `exit` when it was pasted, which would close the window.
@@ -47,6 +51,13 @@ function Install-Dan {
     $bar = if ($Shown -and -not [Console]::IsErrorRedirected) { '--progress-bar' } else { '--silent' }
     & $curl --fail --location $bar --retry 3 --retry-delay 2 --connect-timeout 20 -o $to $url | Out-Null
     $LASTEXITCODE -eq 0
+  }
+  # One request for a file that holds nothing, named for what was just done ('first-install' or 'update').
+  # Nothing waits long on it and nothing fails by it. A release tried somewhere else than its real place is not
+  # counted; a made-up one (DAN_RELEASES) is asked for its own file, which is how the tests see this.
+  function Counted($version, $what) {
+    if ($env:DAN_NO_COUNT -or ($env:DAN_APP_DIR -and $releases -eq $github)) { return }
+    try { & $curl --silent --location --connect-timeout 4 --max-time 5 -o NUL "$releases/download/v$version/$what-windows.txt" | Out-Null } catch { }
   }
   # which Dan a folder holds ('' when it holds none that can be read), and whether it starts
   function VersionOf($folder) {
@@ -268,6 +279,7 @@ function Install-Dan {
     if (-not $NoOpen) {
       try { Start-Process -FilePath (Join-Path $dest 'Dan.exe') -WorkingDirectory $dest; Say 'Dan is opening.' } catch { Say 'Open Dan from the Start menu.' }
     } elseif ($wasRunning) { Say 'Open Dan again when you are ready.' }
+    Counted $version $(if ($doing -eq 'install') { 'first-install' } else { 'update' }) # a Dan was here before, or none was
     return 0
   } catch {
     [Console]::Error.WriteLine("`nDan: $($_.Exception.Message)")

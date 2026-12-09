@@ -116,9 +116,12 @@ export function page({ history, mine, traffic = [], taken, daily, today }) {
       + `<td>${esc([...new Set(d.more.map((m) => m.tag))].join(', '))}</td></tr>`).join('') + '</table>');
 
   const tags = [...new Set(now.map((r) => r.tag))], of = (tag, system) => now.find((r) => r.tag === tag && r.system === system);
-  out.push('<h2>By release</h2>', '<table><tr><th>Release</th>' + Object.keys(SYSTEMS).map((s) => `<th>${esc(Name(s))}: the app</th><th>its install line</th>`).join('') + '</tr>'
-    + tags.map((tag) => `<tr><td>${esc(tag)}</td>${Object.keys(SYSTEMS).map((s) => `<td>${cell(of(tag, s)?.app)}</td><td>${cell(of(tag, s)?.line)}</td>`).join('')}</tr>`).join('') + '</table>',
-    '<p class="quiet" style="margin-top:8px">The app is fetched once by each install or update; the install line each time it is pasted, whatever comes of it.</p>');
+  const apart = now.some((r) => r.first !== null && r.updates !== null); // some release's installer says which it was: two more columns
+  const which = (r) => (apart ? `<td>${cell(r?.first)}</td><td>${cell(r?.updates)}</td>` : '');
+  out.push('<h2>By release</h2>', '<table><tr><th>Release</th>' + Object.keys(SYSTEMS).map((s) => `<th>${esc(Name(s))}: the app</th>${apart ? '<th>new</th><th>updates</th>' : ''}<th>its install line</th>`).join('') + '</tr>'
+    + tags.map((tag) => `<tr><td>${esc(tag)}</td>${Object.keys(SYSTEMS).map((s) => `<td>${cell(of(tag, s)?.app)}</td>${which(of(tag, s))}<td>${cell(of(tag, s)?.line)}</td>`).join('')}</tr>`).join('') + '</table>',
+    '<p class="quiet" style="margin-top:8px">The app is fetched once by each install or update; the install line each time it is pasted, whatever comes of it.'
+    + (apart ? ' New and updates are what the installer said it had done: put Dan on a computer that had none, or replaced one. A release tried in a scratch folder is in neither, and a release from before has no such count.' : '') + '</p>');
 
   const seen = traffic.filter((r) => Number(r.views) > 0 || Number(r.clones) > 0).slice(-14).reverse();
   if (seen.length) out.push('<h2>The repository\'s page, by day</h2>', '<table><tr><th>Day</th><th>Views</th><th>Visitors</th><th>Clones</th><th>Cloners</th></tr>'
