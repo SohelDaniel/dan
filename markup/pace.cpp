@@ -418,6 +418,7 @@ bool Engine::waitsForWord(const Obj &o, int depth) {
     return t && t != &o && waitsForWord(*t, depth + 1);
   };
   if (auto l = links_.find(o.id); l != links_.end()) return on(l->second.a) || on(l->second.b);
+  for (auto &from : builtFrom(o)) if (on(from)) return true; // a segment waits with the point it ends on
   for (const char *k : {"at", "on", "in", "over", "of"})
     if (const Value *v = findProp(o.props, k)) {
       if (v->type != Value::LIST) { if (on(v->str)) return true; continue; }

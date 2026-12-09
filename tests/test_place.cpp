@@ -393,3 +393,82 @@ TEST_CASE("flow: a hierarchy reads top-down; a chain, or a thing with two parent
   FlowMemo m4; // two pipelines from one source: it forks once, but it is a flow
   CHECK(!layoutFlow(flowOf({"img", "px", "hid", "out", "p1", "p2"}, {"img>px", "px>hid", "hid>out", "img>p1", "p1>p2"}), m4).down);
 }
+
+// ---------------------------------------------------------------- constructions: where strokes cross, the nearest point
+#include "../markup/place/construct.hpp"
+
+static Stroke lineThrough(Pt a, Pt b) { Stroke s; s.kind = Stroke::Line; s.a = a; s.b = b; return s; }
+static Stroke circleAt(Pt c, double r) { Stroke s; s.kind = Stroke::Circle; s.a = c; s.r = r; return s; }
+static Stroke curveOf(std::vector<Pt> pts, bool closed = false) { Stroke s; s.kind = Stroke::Curve; s.pts = std::move(pts); s.closed = closed; return s; }
+static bool at(Pt p, double x, double y) { return std::fabs(p.x - x) < 1e-9 && std::fabs(p.y - y) < 1e-9; }
+
+TEST_CASE("construct: two lines cross once, wherever along them; parallel lines never") {
+  auto x = crossings(lineThrough({0, 0}, {1, 1}), lineThrough({0, 4}, {1, 3})); // beyond both pairs of points
+  REQUIRE(x.size() == 1);
+  CHECK(at(x[0], 2, 2));
+  CHECK(crossings(lineThrough({0, 0}, {1, 1}), lineThrough({0, 1}, {1, 2})).empty());
+}
+
+TEST_CASE("construct: a line cuts a circle twice, in order along the line; a tangent touches once; a far line never") {
+  Stroke c = circleAt({0, 0}, 5);
+  auto cut = crossings(lineThrough({-10, 3}, {10, 3}), c);
+  REQUIRE(cut.size() == 2);
+  CHECK(at(cut[0], -4, 3)); // nearer the line's first point
+  CHECK(at(cut[1], 4, 3));
+  auto back = crossings(lineThrough({10, 3}, {-10, 3}), c);
+  REQUIRE(back.size() == 2);
+  CHECK(at(back[0], 4, 3));
+  auto touch = crossings(lineThrough({-1, 5}, {1, 5}), c);
+  REQUIRE(touch.size() == 1);
+  CHECK(at(touch[0], 0, 5));
+  CHECK(crossings(lineThrough({-1, 6}, {1, 6}), c).empty());
+  // asked from the circle's side: the same two points, counter-clockwise from its rightmost point
+  auto round = crossings(c, lineThrough({-10, 3}, {10, 3}));
+  REQUIRE(round.size() == 2);
+  CHECK(at(round[0], 4, 3));
+  CHECK(at(round[1], -4, 3));
+}
+
+TEST_CASE("construct: two circles cross twice, touch once, or stand apart or one inside the other") {
+  auto two = crossings(circleAt({0, 0}, 5), circleAt({6, 0}, 5));
+  REQUIRE(two.size() == 2);
+  CHECK(at(two[0], 3, 4)); // counter-clockwise on the first: the upper one comes first
+  CHECK(at(two[1], 3, -4));
+  auto one = crossings(circleAt({0, 0}, 2), circleAt({5, 0}, 3));
+  REQUIRE(one.size() == 1);
+  CHECK(at(one[0], 2, 0));
+  CHECK(crossings(circleAt({0, 0}, 1), circleAt({5, 0}, 1)).empty());
+  CHECK(crossings(circleAt({0, 0}, 5), circleAt({1, 0}, 1)).empty());
+}
+
+TEST_CASE("construct: a curve is crossed where it is drawn, a crossing at a joint once, a polygon's closing side too") {
+  Stroke vee = curveOf({{0, 2}, {2, 0}, {4, 2}});
+  auto level = crossings(vee, lineThrough({0, 1}, {1, 1}));
+  REQUIRE(level.size() == 2);
+  CHECK(at(level[0], 1, 1)); // along the curve
+  CHECK(at(level[1], 3, 1));
+  auto tip = crossings(vee, lineThrough({0, 0}, {1, 0})); // through the joint of its two pieces
+  REQUIRE(tip.size() == 1);
+  CHECK(at(tip[0], 2, 0));
+  CHECK(crossings(vee, lineThrough({0, 3}, {1, 3})).empty()); // above its ends: a curve is not a line
+  Stroke square = curveOf({{0, 0}, {2, 0}, {2, 2}, {0, 2}}, true);
+  auto through = crossings(lineThrough({-1, 1}, {0, 1}), square);
+  REQUIRE(through.size() == 2);
+  CHECK(at(through[0], 0, 1)); // the side that closes it
+  CHECK(at(through[1], 2, 1));
+  auto arcs = crossings(curveOf({{0, 0}, {4, 4}}), curveOf({{0, 4}, {4, 0}}));
+  REQUIRE(arcs.size() == 1);
+  CHECK(at(arcs[0], 2, 2));
+  CHECK(crossings(curveOf({{0, 0}, {1, 1}}), curveOf({{0, 4}, {4, 0}})).empty()); // they would cross further on
+}
+
+TEST_CASE("construct: the nearest point of a line is the foot of the perpendicular; of a circle, the point facing it") {
+  Pt foot;
+  REQUIRE(nearestOn(lineThrough({0, 0}, {4, 0}), {7, 3}, foot)); // past the second point: a line goes on
+  CHECK(at(foot, 7, 0));
+  REQUIRE(nearestOn(circleAt({1, 1}, 2), {1, 9}, foot));
+  CHECK(at(foot, 1, 3));
+  REQUIRE(nearestOn(curveOf({{0, 0}, {4, 0}}), {7, 3}, foot)); // a curve ends where it ends
+  CHECK(at(foot, 4, 0));
+  CHECK_FALSE(nearestOn(circleAt({1, 1}, 2), {1, 1}, foot)); // from the centre every point is as near
+}

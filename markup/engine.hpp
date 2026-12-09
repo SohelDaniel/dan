@@ -15,6 +15,7 @@
 #include "script.hpp"
 #include "tex.hpp"
 #include "place/check.hpp"
+#include "place/construct.hpp"
 #include "place/flow.hpp"
 #include "place/labels.hpp"
 #include "place/spring.hpp"
@@ -107,6 +108,8 @@ std::set<size_t> texNewGlyphs(const TexLayout &from, const TexLayout &to);
 
 // text over a busy 3D picture: a dark outline, then the text (space.cpp)
 void textOutlined(const std::string &s, Vector2 at, float size, Color c, float ax, float ay);
+
+bool isRay(const Obj &o); // a line from= one thing through= another (relate.cpp)
 
 struct Mark : Obj {
   std::string view;          // the named view it belongs to ("" with a single schema)
@@ -608,6 +611,17 @@ private:
   const Mark *ridden(const Mark &m);                                                 // what it rides, or null
   bool rideCoord(const Mark &m, const std::string &key, double &out, int depth = 0); // the coordinate the ride gives
   bool lineAt(const Mark &line, double x, double &y);
+  // things placed by relation (relate.cpp): from= through=, between= meet= foot=, a circle through=, and names in pts=
+  bool relCoord(const Mark &m, const std::string &key, double &out); // the coordinate its relation gives (x y x1 y1 x2 y2 r)
+  bool pointOf(const std::string &ref, double &x, double &y);        // where a thing is, in its world's numbers
+  bool strokeIn(const Mark &m, place::Stroke &s);                    // a line, circle, curve or polygon as geometry
+  bool builtPoint(const Mark &m, double &x, double &y);
+  bool strokeOf(const std::string &ref, place::Stroke &s);           // ...by its name (a link: the line through its ends)
+  std::vector<std::string> builtFrom(const Obj &o) const;            // the things its relations and its points name
+  bool namedByItsPoints(const Obj &o) const;                         // a built stroke takes a name only when given one
+  std::string relationFault(const Mark &m);                          // what is wrong with its relation, in words
+  struct Built { double x = 0, y = 0; bool has = false; };
+  std::map<std::pair<const Mark *, char>, Built> built_;             // what relations gave, kept while one picture is laid out
   bool solutionAt(const Mark &s, double x, double &y);
   double surfaceAt(const Mark &s, double x, double y, int depth = 0);
   void clearStage();

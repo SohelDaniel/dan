@@ -442,6 +442,21 @@ mark G grid space m=[1,0,0,1]                                        # the plane
 @go morph G.m -> [1,1,0,1] 2s                                        # the whole plane shears, smoothly
 ```
 
+**Say how a thing stands to what is there, not where it is.** Type the few points a figure starts from. Everything after that has a name to lean on: the engine works out the place, nothing can be a hair off, and when a point moves, whatever was built on it follows.
+
+```
+link side line A -- B                             # a segment between two things is a link: it ends at them and follows them
+mark M dot between=[A,B] label="M"                # the point halfway between two (t=0.25: a quarter of the way from A to B)
+mark c circle at=O through=A                      # centred on O and passing through A (or at=O r=3)
+mark P dot meet=[c,side] side=top label="P"       # where two strokes cross: links, lines, circles, curves, a polygon's edge.
+                                                  # They cross twice? Say which: side=top | bottom | left | right
+mark H dot foot=[P,side] label="H"                # the point of a stroke nearest P: on a line, the foot of the perpendicular
+mark b line from=O through=P                      # a ray: from O through P and on to the edge
+mark T polygon pts=[O,A,P]                        # a name wherever a point is asked for (polygon, angle); names and numbers mix
+```
+
+A point's name is its letter. A ray, circle or polygon built from named points is known by them and is named only if you give it a `label`. `{P.x}` and `\val{P.y}` read a built point like any other. If the two strokes do not cross, or a name is not on the stage, the thing has no place and `--check` says so.
+
 **Lists morph too.** `morph sq.pts -> [...]`, `morph G.m -> [...]` and `morph u.to -> [...]` glide number by number (same length). Re-marking an `array` with new `items=` sends each value travelling from its old cell to its new one (a swap visibly swaps).
 
 **Motion with a clock.** Drive positions from a hidden `param` and morph it linearly. This is how physics plays out:

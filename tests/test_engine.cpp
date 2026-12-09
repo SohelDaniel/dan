@@ -695,6 +695,95 @@ TEST_CASE("the derivative example written with on=f puts P, Q and the secant whe
   CHECK(std::fabs(sa->box.h - sb->box.h) < 1);
 }
 
+// ---------------------------------------------------------------- things placed by relation (relate.cpp)
+
+static const char *kThree = "schema plane x=[-1,9] y=[-5,7] grid=false axes=false\nmark O dot x=0 y=0\nmark A dot x=6 y=0\nmark B dot x=2 y=4\n";
+
+TEST_CASE("relations: a built point stands where the same point stands with its numbers typed") {
+  Engine built(instant()), typed(instant());
+  played(built, std::string(kThree) + "link oa line O -- A\n"
+                                      "mark M dot between=[A,B]\nmark Q dot between=[O,A] t=0.25\n"
+                                      "mark c circle at=O through=B label=\"\"\nmark k circle at=A r=5 label=\"\"\n"
+                                      "mark X dot meet=[c,oa]\nmark H dot foot=[B,oa]\n"
+                                      "mark T dot meet=[c,k] side=top\nmark U dot meet=[c,k] side=bottom\n");
+  played(typed, std::string(kThree) + "mark M dot x=4 y=2\nmark Q dot x=1.5 y=0\n"
+                                      "mark X dot x={sqrt(20)} y=0\nmark H dot x=2 y=0\n"
+                                      "mark T dot x={31/12} y={sqrt(20-(31/12)^2)}\nmark U dot x={31/12} y={-sqrt(20-(31/12)^2)}\n");
+  for (const char *id : {"M", "Q", "X", "H", "T", "U"}) {
+    CAPTURE(id);
+    CHECK(samePlace(bodyCentre(built, id), bodyCentre(typed, id)));
+  }
+}
+
+TEST_CASE("relations: a ray runs on to the edge of its view, a name stands where a point is asked for, and all of it follows a point that moves") {
+  Engine e(instant()), typed(instant());
+  played(e, std::string(kThree) + "mark r line from=O through=B\nmark t polygon pts=[O,A,B]\nmark M dot between=[A,B]\n"
+                                  "Say: \"M is at {M.x}, {M.y}; the ray goes through {r.x2}, {r.y2}.\"\n"
+                                  "morph B.x -> 4 0.5s\nSay: \"Now M is at {M.x} and the ray goes through {r.x2}.\"\n");
+  std::vector<std::string> want = {"M is at 4, 2; the ray goes through 2, 4.", "Now M is at 5 and the ray goes through 4."};
+  CHECK(e.spokenLines() == want);
+  played(typed, std::string(kThree) + "morph B.x -> 4 0.5s\nmark r line x1=0 y1=0 x2=7 y2=7\nmark t polygon pts=[0,0, 6,0, 4,4]\nmark M dot x=5 y=2\n");
+  CHECK(samePlace(bodyCentre(e, "M"), bodyCentre(typed, "M")));
+  place::Picture a = e.picture(), b = typed.picture();
+  for (const char *id : {"r", "t"}) {
+    CAPTURE(id);
+    const place::Ink *ia = anyInk(a, id), *ib = anyInk(b, id);
+    REQUIRE((ia && ib));
+    CHECK(std::fabs(ia->box.x - ib->box.x) < 1);
+    CHECK(std::fabs(ia->box.y - ib->box.y) < 1);
+    CHECK(std::fabs(ia->box.w - ib->box.w) < 1);
+    CHECK(std::fabs(ia->box.h - ib->box.h) < 1);
+  }
+}
+
+TEST_CASE("relations: read back as written, and re-read to the same scene; a built stroke takes a name only when given one") {
+  Engine e(instant());
+  played(e, std::string(kThree) + "link oa line O -- A\nmark r line from=O through=B\nmark t polygon pts=[O,A,B]\nmark typed polygon pts=[7,5, 8,5, 8,6]\n"
+                                  "mark c circle at=O through=B\nmark M dot between=[O,A] t=0.25\nmark X dot meet=[r,oa] side=top\nmark H dot foot=[B,oa]\n");
+  std::string back = e.readback(false);
+  for (const char *line : {"mark r line from=O through=B", "pts=[O, A, B]", "mark c circle at=O through=B", "between=[O, A] t=0.25", "meet=[r, oa] side=top", "foot=[B, oa]"}) {
+    CAPTURE(line);
+    CHECK(back.find(line) != std::string::npos);
+  }
+  Engine again(instant());
+  played(again, back);
+  CHECK(again.readback(false) == back);
+  CHECK(e.touchName("r").empty());
+  CHECK(e.touchName("t").empty());
+  CHECK(e.touchName("c").empty());
+  CHECK(e.touchName("typed") == "Typed"); // a shape with its numbers typed is named as ever
+  CHECK(e.touchName("M") == "M");         // and so is a point: its letter is its name
+}
+
+TEST_CASE("relations: a built point may lie on what it was built from, and on the link between the two it lies between") {
+  Engine e(instant());
+  played(e, std::string(kThree) + "link oa line O -- A\nlink ob line O -- B\nmark M dot between=[O,A]\nmark c circle at=O r=3 label=\"\"\nmark X dot meet=[c,ob]\nmark H dot foot=[B,oa]\n");
+  place::Picture p = e.picture();
+  for (auto &d : place::check(p).diags) {
+    CAPTURE(place::describe(p, place::check(p), d));
+    CHECK(d.code != place::Diag::LinkThrough);
+  }
+  // the same points with their numbers typed are strangers to the lines they lie on
+  Engine typed(instant());
+  played(typed, std::string(kThree) + "link oa line O -- A\nmark M dot x=3 y=0\n");
+  place::Picture q = typed.picture();
+  bool through = false;
+  for (auto &d : place::check(q).diags) through = through || d.code == place::Diag::LinkThrough;
+  CHECK(through);
+}
+
+TEST_CASE("relations: what cannot be built has no place and says why; relations in a circle end") {
+  Engine e(instant());
+  played(e, std::string(kThree) + "mark c circle at=O r=1 label=\"\"\nmark k circle at=A r=1 label=\"\"\nmark X dot meet=[c,k]\n"
+                                  "mark N dot between=[A,nobody]\nmark W dot meet=[c,k] side=upper\n"
+                                  "mark P dot between=[Q,A]\nmark Q dot between=[P,B]\n");
+  std::string back = e.readback();
+  CHECK(back.find("relation: X meet=[c, k] has no place: the two do not cross") != std::string::npos);
+  CHECK(back.find("relation: N is built from 'nobody', which is not on the stage") != std::string::npos);
+  CHECK(back.find("relation: W side=upper") != std::string::npos);
+  CHECK(back.find("relation: P between=[Q, A] has no place") != std::string::npos);
+}
+
 TEST_CASE("a rider's trail is the curve it walked: the same stroke as the dot written with the function typed twice") {
   auto trailOf = [](const std::string &text) {
     EngineOptions o; // live: a trail is history over time
@@ -2231,6 +2320,21 @@ TEST_CASE("a hover does not outline what the script tied to a thing and has sinc
   e.appendText("show w1\n");
   run(e, 1.5f);
   CHECK(has(e.relatedTo("f"), "w1")); // and a thing shown again is outlined again
+}
+
+TEST_CASE("relations: a hover shows what a thing was built from and what was built on it; a learner's number reaches what is built on its thing") {
+  Engine e(live());
+  atHand(e, std::string(kThree) + "mark k param value=6 min=1 max=8 set=learner label=\"k\"\nmark A dot x={k} y=0\n"
+                                  "link oa line O -- A\nmark M dot between=[O,A] label=\"M\"\nmark r line from=B through=M\n");
+  auto has = [](const std::vector<std::string> &v, const std::string &s) { return std::find(v.begin(), v.end(), s) != v.end(); };
+  auto ofM = e.relatedTo("M");
+  CHECK(has(ofM, "O"));
+  CHECK(has(ofM, "A"));
+  CHECK(has(ofM, "r")); // the ray drawn through it
+  CHECK(has(e.relatedTo("A"), "M"));
+  CHECK(e.sliderOf("M") == "k"); // M lies between O and A, and A is drawn from k
+  CHECK(e.sliderOf("r") == "k"); // ...and the ray is drawn through M
+  CHECK(e.sliderOf("B").empty());
 }
 
 TEST_CASE("a click asks about a thing only where a lesson is: it pins it, the voice ends its phrase, and a click on nothing lets go") {

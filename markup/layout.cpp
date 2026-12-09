@@ -237,16 +237,29 @@ std::vector<double> Engine::listNums(const Mark &m, const std::string &key) {
   std::vector<double> out;
   const Value *v = findProp(m.props, key);
   if (!v || v->type != Value::LIST) return out;
-  for (auto &s : v->list) out.push_back(num(Value::parse(s)));
+  // a number, or the name of a thing where a point is asked for: pts=[A,B,C] is the triangle on those three
+  const bool space = isSpace(schemaOf(m));
+  auto read = [&](const std::vector<std::string> &items) {
+    std::vector<double> nums;
+    for (auto &s : items) {
+      Value item = Value::parse(s);
+      double x, y;
+      if (item.type != Value::STR || !mark(baseId(s)) || !pointOf(s, x, y)) { nums.push_back(num(item)); continue; }
+      nums.push_back(x);
+      nums.push_back(y);
+      if (space) nums.push_back(num(*mark(baseId(s)), "z"));
+    }
+    return nums;
+  };
+  out = read(v->list);
   // mid-morph: ease from the old numbers (same length) to the new ones
   if (auto it = m.strBlend.find(key); it != m.strBlend.end() && it->second.second < 1) {
     Value old = Value::parse(it->second.first);
-    if (old.type == Value::LIST && old.list.size() == out.size()) {
+    std::vector<double> was = old.type == Value::LIST ? read(old.list) : std::vector<double>();
+    if (was.size() == out.size()) {
       float t = it->second.second;
-      for (size_t i = 0; i < out.size(); i++) {
-        double a = num(Value::parse(old.list[i]));
-        if (std::isfinite(a)) out[i] = a + (out[i] - a) * t;
-      }
+      for (size_t i = 0; i < out.size(); i++)
+        if (std::isfinite(was[i])) out[i] = was[i] + (out[i] - was[i]) * t;
     }
   }
   return out;
@@ -795,8 +808,8 @@ void Engine::layout(float dt) {
   // one picture: what a count reads is read once for all who ask (Engine::call)
   struct OnePicture {
     Engine &e;
-    explicit OnePicture(Engine &of) : e(of) { e.counted_.clear(); e.valuesCounted_ = 0; e.oneLayout_ = true; }
-    ~OnePicture() { e.oneLayout_ = false; e.counted_.clear(); }
+    explicit OnePicture(Engine &of) : e(of) { e.counted_.clear(); e.built_.clear(); e.valuesCounted_ = 0; e.oneLayout_ = true; }
+    ~OnePicture() { e.oneLayout_ = false; e.counted_.clear(); e.built_.clear(); }
   } picture(*this);
   lastDt_ = dt;
   for (auto &[id, m] : marks_) { m.positioned = false; m.anchorBottom = false; m.direct = false; m.culled = false; }

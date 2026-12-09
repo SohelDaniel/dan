@@ -284,6 +284,32 @@ Say: "It moves across steadily and |falls|falls faster and faster."
 @falls morph t.value 0 -> 3 2.5s ease=linear
 ```
 
+### A figure built from its own points
+Use when the picture is geometry: a construction, a triangle and its special points, a reflection, rays of light.
+Type only the points the figure starts from. Every later thing is said by how it stands to them, so the picture
+is exact, and one `morph` of a starting point shows the claim holding for every shape, not just the one drawn.
+Tools: `link s line A -- B` (a side), `between=[A,B]`, `meet=[s,t]` (`side=top` when they cross twice),
+`foot=[P,s]`, `circle at=O through=A`, `line from=O through=P` (a ray), names in `pts=[A,B,C]`.
+```
+schema plane x=[-1,9] y=[-1,6.5] grid=false axes=false
+mark A dot x=0 y=0 label="A"
+mark B dot x=8 y=0 label="B"
+mark C dot x=3 y=5.5 label="C"
+mark tri polygon pts=[A,B,C]
+Say: "Take any triangle."
+mark Ma dot between=[B,C] label=""
+mark Mb dot between=[A,C] label=""
+link ma line A -- Ma color=teal
+link mb line B -- Mb color=teal
+mark G dot meet=[ma,mb] label="G"
+Say: "Join two corners to the middle of the side across from each. The two lines cross at [G]G."
+mark Mc dot between=[A,B] label=""
+link mc line C -- Mc color=yellow
+Say: "Now the [mc]third one. Nothing forced it through G, and it goes through G anyway."
+Say: "Move a corner |far|anywhere you like: all three still meet."
+@far morph C.x -> 6.5 2s
+```
+
 ### Functions, slopes and areas
 Use for rates, derivatives, integrals, growth: the curve itself, with the thing the idea is about drawn on it.
 Tools: `schema axes` with `xlabel`/`ylabel`; `path fn=`; a point on the curve as `dot on=f x=` (morph its `x` to slide it; `{p.y}`

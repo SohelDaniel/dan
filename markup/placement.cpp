@@ -310,6 +310,20 @@ place::Picture Engine::picture() {
       if (const Value *v = findProp(m->props, k); v && v->type == Value::STR)
         if (auto t = idx.find(baseId(v->str)); t != idx.end()) p.allow(i, t->second);
   }
+  // built from other things (relate.cpp): a crossing lies on both strokes, a ray starts at its point, and a point
+  // between two lies on the link that joins them
+  for (auto &[id, i] : idx) {
+    Mark *m = mark(id);
+    if (!m) continue;
+    const auto from = builtFrom(*m);
+    if (from.empty()) continue;
+    auto names = [&](const std::string &end) { return std::find(from.begin(), from.end(), baseId(end)) != from.end(); };
+    for (auto &name : from)
+      if (auto t = idx.find(name); t != idx.end()) p.allow(i, t->second);
+    for (int j = 0; j < (int)p.ink.size(); j++)
+      if (auto l = links_.find(p.ink[j].id); l != links_.end() && p.ink[j].kind == place::Ink::Link)
+        if (names(l->first) || (names(l->second.a) && names(l->second.b))) p.allow(i, j);
+  }
   addFrames(p);
   // each thing's part of the stage: its own, a name its owner's, a link its first end's
   for (auto &k : p.ink) {
@@ -461,6 +475,13 @@ bool Engine::lineEnds(const Mark &m, Vector2 &A, Vector2 &B, bool &hs) {
     double sl = (y2 - y1) / (x2 - x1), ox = x1, oy = y1;
     x1 = axes_.xmin; y1 = oy + sl * (x1 - ox);
     x2 = axes_.xmax; y2 = oy + sl * (x2 - ox);
+  } else if (isRay(m) && (x2 != x1 || y2 != y1)) { // on from the point it is drawn through, to the edge of the view
+    double dx = x2 - x1, dy = y2 - y1, far = 1e18;
+    if (dx != 0) far = std::min(far, ((dx > 0 ? axes_.xmax : axes_.xmin) - x1) / dx);
+    if (dy != 0) far = std::min(far, ((dy > 0 ? axes_.ymax : axes_.ymin) - y1) / dy);
+    far = std::max(far, 1.0); // never short of that point
+    x2 = x1 + dx * far;
+    y2 = y1 + dy * far;
   }
   if (!std::isfinite(y1) || !std::isfinite(y2)) return false;
   A = axes_.toScreen((float)x1, (float)y1);

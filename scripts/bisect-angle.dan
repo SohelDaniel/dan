@@ -1,0 +1,30 @@
+# Halving an angle with a compass, built by relation: three typed points, and everything else is said by how it
+# stands to them. Open the angle at the end and the whole construction follows.
+title "How do you cut an angle exactly in half, with no protractor?"
+part "Halve an angle with a compass"
+schema plane x=[-1,9] y=[-1,7.5] grid=false axes=false
+mark O dot x=0 y=0 label="O"
+mark E dot x=8.5 y=0 label=""
+mark F dot x=4.2 y=7.2 label=""
+link arm1 line O -- E
+link arm2 line O -- F
+Say: "Here's an angle at [O]O. We get a compass and a ruler, and no way of measuring."
+mark c circle at=O r=4 label="" opacity=0.4
+mark A dot meet=[c,arm1] label="A"
+mark B dot meet=[c,arm2] label="B"
+Say: "Put the compass on O and swing. It marks [A]A and [B]B, the same distance out along each arm."
+hide c
+mark ca circle at=A r=3.4 label="" opacity=0.4
+mark cb circle at=B r=3.4 label="" opacity=0.4
+mark P dot meet=[ca,cb] side=right label="P"
+Say: "Same opening, once from A and once from B. The two arcs cross at [P]P, which is equally far from both."
+mark bis line from=O through=P color=yellow
+Say: "Rule a line from O through P. That's the half."
+hide ca
+hide cb
+link ap line A -- P color=orange
+link bp line B -- P color=orange
+Say: "Why? O to A equals O to B, and [ap]A to P equals [bp]B to P. Two triangles with the same three sides, so the two angles at O match."
+stress bis
+Say: "And it never depended on this angle. |open|Open it wider and the same steps land on the new half."
+@open morph F.x -> 0.8 2s

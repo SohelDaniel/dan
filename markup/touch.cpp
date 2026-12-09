@@ -264,6 +264,8 @@ std::vector<std::string> Engine::relatedTo(const std::string &ref) {
   for (auto &[lid, l] : links_)
     if (baseId(l.a) == id || baseId(l.b) == id) { add(lid); add(baseId(l.a) == id ? l.b : l.a); }
   if (m) tied(*m, [&](const std::string &s) { add(s); });
+  if (m) for (auto &from : builtFrom(*m)) add(from); // what it is built from, and what is built on it
+  for (auto &[oid, o] : marks_) { auto f = builtFrom(o); if (std::find(f.begin(), f.end(), id) != f.end()) add(oid); }
   for (auto &[oid, o] : marks_) tied(o, [&](const std::string &s) { if (baseId(s) == id) add(oid); });
   for (auto &[oid, o] : marks_) {
     TexPtr L = effectiveKind(o) == "tex" && o.positioned ? texNow(o) : nullptr;

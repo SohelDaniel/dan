@@ -22,10 +22,12 @@ static const std::set<std::string> kPositional = {"x",  "y",     "t",     "at", 
                                                   "grid", "axes", "equal", "index", "cells", "items", "n", "m", "xlabel", "ylabel",
                                                   "vx", "vy", "levels", "labels", "trail", "colors",
                                                   "parts", "by", "bylabels", "bycolors",
-                                                  "z", "z1", "z2", "dz", "zt", "normal", "units", "zlabel", "drop"};
+                                                  "z", "z1", "z2", "dz", "zt", "normal", "units", "zlabel", "drop",
+                                                  "through", "between", "meet", "foot"};
 static const std::set<std::string> kTextKeys = {"label", "name", "text", "set", "fn",   "of",   "color",
                                                 "shape", "ease", "unit", "note", "title", "tex",
-                                                "at", "to", "side", "style", "cmap", "levels", "trail", "drop", "units"};
+                                                "at", "to", "side", "style", "cmap", "levels", "trail", "drop", "units",
+                                                "from", "through"};
 // riders: what can be ridden (on=), and what can ride it
 static bool rideable(const std::string &kind) { return isCurveKind(kind) || kind == "line" || kind == "arrow" || kind == "surface"; }
 static bool canRide(const std::string &kind) { return kind == "dot" || kind == "label" || kind == "vector"; }
@@ -816,6 +818,9 @@ double Engine::num(const Obj &o, const std::string &key, bool *ok, int depth) {
   if (findProp(o.props, "on")) // a rider: the coordinate its curve gives it comes from the relation, whatever else was written
     if (auto it = marks_.find(o.id); it != marks_.end())
       if (double r; rideCoord(it->second, key, r, depth)) { if (ok) *ok = true; return r; }
+  if (!key.empty() && (key[0] == 'x' || key[0] == 'y' || key[0] == 'r')) // built from other things: the same (relate.cpp)
+    if (auto it = marks_.find(o.id); it != marks_.end())
+      if (double r; relCoord(it->second, key, r)) { if (ok) *ok = true; return r; }
   if (std::isfinite(histT_)) { // as it was at histT_ (trails)
     double h;
     if (histValue(o.id, key, histT_, h)) { if (ok) *ok = true; return h; }
@@ -902,7 +907,13 @@ bool Engine::related(const std::string &a, const std::string &b) {
     auto of = [](Mark *m) { auto v = findProp(m->props, "of"); return v ? v->str : std::string(); };
     if (of(ma) == b || of(mb) == a) return true;
   }
-  return false;
+  // built one from the other (relate.cpp): a ray and the point it starts at, a crossing and the strokes that cross
+  auto built = [&](const Mark *m, const std::string &from) {
+    if (!m) return false;
+    auto f = builtFrom(*m);
+    return std::find(f.begin(), f.end(), from) != f.end();
+  };
+  return built(ma, b) || built(mb, a);
 }
 
 std::vector<std::string> Engine::boxNameLines(const Mark &m) { return wrap(displayName(m), 22, 260); }
@@ -922,6 +933,7 @@ std::vector<std::pair<std::string, std::string>> Engine::boxRows(const Mark &m) 
 std::string Engine::displayName(const Obj &o) const {
   if (auto v = findProp(o.props, "label"); v && v->type == Value::STR) return v->str;
   if (auto v = findProp(o.props, "name"); v && v->type == Value::STR) return v->str;
+  if (namedByItsPoints(o)) return "";
   std::string s = o.id;
   for (auto &c : s) if (c == '_') c = ' ';
   if (!s.empty()) s[0] = (char)std::toupper((unsigned char)s[0]);
@@ -1974,6 +1986,7 @@ bool Engine::leansOn(const std::string &id, const std::string &on, int depth) {
   Obj *o = find(id);
   if (!o || depth > 4 || id == on) return false;
   auto through = [&](const std::string &other) { return other == on || (other != id && find(other) && leansOn(other, on, depth + 1)); };
+  for (auto &from : builtFrom(*o)) if (through(from)) return true;
   for (auto &p : o->props) {
     if (p.val.type == Value::STR && (p.key == "on" || p.key == "of" || p.key == "at" || p.key == "in" || p.key == "over")) {
       if (through(baseId(p.val.str))) return true;
@@ -2663,6 +2676,9 @@ std::string Engine::readback(bool comments) {
             evals.push_back(m.id + "." + key + " = " + fmtNum(v) + " (on " + r->id + ")");
             if (!std::isfinite(v)) warn("value: " + m.id + "." + key + " on " + r->id + " is not a number there (outside its domain?)");
           }
+      for (const char *key : {"x", "y", "x1", "y1", "x2", "y2", "r"}) // what its relation gives it: nothing is stored
+        if (double v; relCoord(m, key, v) && std::isfinite(v)) evals.push_back(m.id + "." + key + " = " + fmtNum(v) + " (built)");
+      if (std::string fault = relationFault(m); !fault.empty()) warn("relation: " + fault);
       o << "\n";
     } else if (auto lt = links_.find(id); lt != links_.end()) {
       const Link &l = lt->second;
