@@ -98,3 +98,104 @@ One run a question. Six second parts. The simulated student reads words and cann
 arms on the same questions it is fair to about six points at six lessons. The restatement shows most in parts
 three to five of a real lesson, and this run has parts one and two. No learner is in any of it: whether a
 lesson without the repeated question is easier to follow is theirs to say.
+
+# Results: the first wording
+
+2026-12-09, the same evening. Two runs of the changed prompt (the second because the first missed two lines, as
+the bar says), thirty-two answers; and, after the fact, the released prompt once more on the ten first parts,
+to see how far the two missed lines move by themselves. Opus with long thinking, the same judges. Three
+judgements failed to parse or were made twice and stand as last made (one lesson of run 2, one of the released
+prompt's second run; one more of run 2 by my slip).
+
+The wording tried:
+
+> **Say the frame out loud, once, in the first breath.** The learner cannot see your plan, so tell them the name
+> they asked about and the one plain question it answers, in words of your own for this lesson. Once is enough:
+> from then on the question stands on the stage as the title, and the parts to come are on the learner's
+> timeline. So do not count the steps for them, and do not open a later part by saying the question again: a
+> later part goes on from where the last one stopped, and its last sentences say what it did for the question.
+
+| | released | released again | run 1 | run 2 | both runs | the bar | |
+|---|---|---|---|---|---|---|---|
+| **A** part two opens by saying the question again | 3 of 6 | | 0 of 6 | 0 of 6 | 0 of 12 | at most 1 in 6 | holds |
+| … in the removed sentence's words | 2 | | 0 | 0 | 0 | none | holds |
+| a count of steps announced | 3 of 10 | 3 of 10 | 0 | 0 | 0 of 20 | at most 1 in 10 | holds |
+| "Everything from here" | 2 | 2 | 0 | 0 | 0 | none | holds |
+| **B** the title is a question | 10 | 10 | 10 | 10 | 20 of 20 | at least 9 in 10 | holds |
+| the first two sentences hold a question | 5 | 3 | 3 | 3 | 6 of 20 | at least 4 in 10 | **missed** |
+| **C** decodable | 16 of 16 | 10 of 10 | 16 | 16 | 32 of 32 | all | holds |
+| first parts check clean | 8 | 9 | 9 | 9 | 18 of 20 | at least 7 in 10 | holds |
+| both parts check clean | 5 of 6 | | 6 | 5 | 11 of 12 | at least 4 in 6 | holds |
+| **D** exam, first parts | 63 of 120 | 61 of 120 | 61 | 59 | 50% | at least 47% | holds |
+| exam, two parts | 39 of 72 | | 39 | 41 | 56% | at least 46% | holds |
+| lost moments, first parts | 1.7 | 1.3 | 1.4 | 1.8 | 1.6 | at most 2.2 | holds |
+| lost moments, two parts | 2.2 | | 1.7 | 1.5 | 1.6 | at most 2.9 | holds |
+| claims the stage does not show | 5 of 96 | 7 of 97 | 13 of 97 | 9 of 88 | 12% | at most 9% | **missed** |
+| sentences that read algebra aloud | 7% | 6% | 8% | 7% | 8% | at most 12% | holds |
+| spoken words, median of first parts | 216 | 227 | 199 | 198 | 198 | at most 270 | holds |
+| **E** ends on a question | 9 | 7 | 8 | 6 | 14 of 20 | at least 7 in 10 | holds |
+| a map of parts | 4 | 4 | 4 | 5 | 9 of 20 | at least 3 in 10 | holds |
+| part two's spoken words, median | 196 | | 163 | 166 | | | |
+
+**By the bar: not adopted.**
+
+**What it did.** Everything it was for: no second part opens by saying the question again (0 of 12 where the
+released prompt does in 3 of 6), no first part counts the steps (0 of 20 where it does in 3 of 10, twice), and
+the two sentences that came back word for word are gone. Second parts are a sixth shorter. The exam, the lost
+moments, the checks and the plain talk are where they were; lost moments over two parts are lower, where I had
+feared they would be higher.
+
+**What it cost.** Twice as many claims the stage does not show: 12% of 185 against 6% of 193 for the released
+prompt's two runs, in both runs of each. By where they fall in a lesson:
+
+| claims not shown | released | released again | run 1 | run 2 |
+|---|---|---|---|---|
+| in the first two sentences | 1 | 1 | 4 | 3 |
+| in the middle | 3 | 3 | 4 | 2 |
+| in the last two sentences | 1 | 3 | 5 | 4 |
+
+The middle of a lesson is as it was. The rise is at its two ends, which is where this wording did more than
+take two things out. "In words of your own" replaced a first sentence that only frames (it claims nothing the
+stage could show) with one that tells something, an everyday case or the answer itself, before any picture is
+there. And "its last sentences say what it did for the question" is a clause I added as a reason; a part's
+last sentences are where the other rise is. The lessons also have a seventh fewer sentences for the same
+words (136 and 137 against 159 and 156): longer sentences, each carrying more.
+
+**The other missed line says nothing about the change.** The first two sentences hold a question in 3 of 10 in
+both runs, where the bar asked 4. The released prompt's own second run gives 3 of 10 too: the bar's line was
+set from one draw of 5.
+
+**What I expected and did not.** The rise in claims not shown. A first sentence that tells in place of one
+that frames. Second parts opening more often on "one thing changes": 1 and 2 of 6, the released prompt 1.
+
+# A second wording, and its bar, written before any run of it
+
+The bar above says a missed line is followed by a second run of the same wording, "not a new wording tried
+until one passes". The second run was made, and the first wording is dropped. A second wording is tried all
+the same, once, for a reason found in the data and not in a wish to pass: the first wording did three things
+nobody asked for (a first sentence in the tutor's own words in place of the framing one, the framing
+sentence's example taken out, a clause about a part's last sentences added), and its cost lies where those
+three act. The second wording only takes out what the trial is about.
+
+> **Say the frame out loud, in the first breath.** The learner cannot see your plan, so tell them: the name
+> they asked about, the one plain question it answers, and that everything from here is to answer it ("Least
+> squares answers one simple question: when your measurements disagree, what's the best single answer?
+> Everything from here is to answer that."). Say it once: the question then stands on the stage as the title
+> and the parts to come are on the learner's timeline, so the steps are not counted aloud and a later part
+> does not open by saying the question again.
+
+The worked lesson's first spoken line loses only ", in four small steps". Nothing else changes.
+
+**The run.** As for the first wording: ten first parts and six second parts, twice, the two runs pooled.
+
+**The bar.** The same lines and the same numbers, held against both runs pooled, with two corrections made
+here, before the run: "Everything from here" is no longer asked to be gone (that sentence stays in this
+wording), and the first two sentences are to hold a question in at least 3 of 10 (the released prompt's two
+runs give 5 and 3). Adopted on trial only if every line holds. **No third wording follows this one**: if a
+line fails, the two habits stay as they are in the prompt, and what a learner can do about them is a line in
+their own note, which the first test found is followed every time.
+
+**What I expect.** Part two opens by saying the question again in at most 1 of 12; no count of steps; claims
+the stage does not show back near the released prompt's 6%; "Everything from here" in about 4 of 20 first
+parts, as now. Where I could be wrong: the longer sentences may come from taking the count out and not from
+what I added, and then the claims stay high.
