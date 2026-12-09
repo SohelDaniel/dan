@@ -1,0 +1,12 @@
+[
+  { "id": "zscore", "type": "formula", "q": "what is a z-score and how do I use it?" },
+  { "id": "normal", "type": "formula", "q": "what does the formula of the normal distribution mean? what are its parts?" },
+  { "id": "stddev", "type": "formula", "q": "what is standard deviation and why is there a square root in its formula?" },
+  { "id": "binomial", "type": "formula", "q": "explain the binomial formula, the one with n choose k" },
+  { "id": "bayesf", "type": "formula", "q": "I know what Bayes' theorem says in words, but explain the formula itself" },
+  { "id": "chain", "type": "formula", "q": "why does the chain rule multiply the two derivatives?" },
+  { "id": "varsum", "type": "formula", "q": "why does the variance of a sum of independent things add up?" },
+  { "id": "leastsq", "type": "formula", "q": "where does the least squares formula for the best line come from?" },
+  { "id": "geosum", "type": "formula", "q": "why is the sum of a geometric series a over 1 minus r?" },
+  { "id": "expect", "type": "formula", "q": "what is expected value, with the formula?" }
+]

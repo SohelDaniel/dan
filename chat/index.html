@@ -760,17 +760,18 @@ let toastTimer = null;
 function countNote() {
   const a = info.about || {};
   if (!a.installed || a.count === false || a.countTold) return;
+  if (document.querySelector('dialog[open]')) return; // under a window nobody reads it: the next load says it
   a.countTold = true;
-  toast('Dan counts the days it is used. Nothing says who you are.', 'Settings', () => $('#settings').click());
+  toast('Dan counts the days it is used. Nothing says who you are.', 'Settings', () => $('#settings').click(), 15000);
   post('/api/count', { told: true });
 }
-function toast(text, action = '', run = null) {
+function toast(text, action = '', run = null, stays = 8000) {
   const t = $('#toast');
   clearTimeout(toastTimer);
   t.innerHTML = `<span>${esc(text)}</span>` + (action ? `<button type="button">${esc(action)}</button>` : '');
   t.hidden = false;
   if (action) t.querySelector('button').onclick = () => { t.hidden = true; run(); };
-  toastTimer = setTimeout(() => { t.hidden = true; }, 8000);
+  toastTimer = setTimeout(() => { t.hidden = true; }, stays);
 }
 document.addEventListener('mousedown', (e) => { if (menuOn && !e.target.closest('#menu, [data-more]')) closeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOn) { const b = menuOn.btn; closeMenu(); b.focus(); } });
@@ -1551,6 +1552,7 @@ async function offerSetup() {
   try { const s = await get('/api/setup'); if (info) { info.setup = { ...info.setup, ...s }; flagSetup(); } if (!canAnswer(s)) openSetup(); } catch {}
 }
 $('#welcomeLater').onclick = $('#welcomeDone').onclick = () => $('#welcome').close();
+$('#welcome').addEventListener('close', () => countNote()); // the set-up was in the way of the note that days of use are counted
 async function saveKey(input, note) {
   const r = await post('/api/key', { inworld: input.value });
   if (r.error) { note.textContent = r.error; return false; }

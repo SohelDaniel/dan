@@ -56,7 +56,8 @@ check('keeps a no, and says so to the page', server.includes("...(counting ? {} 
 check('it is counted until the learner says no, and not before they were told', server.includes("let counting = saved.count !== false, told = saved.countTold === true;") && server.includes('on: counting && told')
   && choices({ told: true }).told === true && !('told' in choices({ told: 'yes' })) && server.includes("...(told ? { countTold: true } : {})"));
 check('the page says so once, with the way to Settings, and tells the server it has', html.includes("if (!a.installed || a.count === false || a.countTold) return;")
-  && html.includes("toast('Dan counts the days it is used. Nothing says who you are.', 'Settings', () => $('#settings').click());") && html.includes("post('/api/count', { told: true });")
+  && html.includes("toast('Dan counts the days it is used. Nothing says who you are.', 'Settings', () => $('#settings').click(), 15000);") && html.includes("post('/api/count', { told: true });")
+  && html.includes("if (document.querySelector('dialog[open]')) return;")
   && /info = await get\('\/api\/info'\);\n\s*countNote\(\);/.test(html));
 check('Settings has the switch, shown only in an installed Dan, with what is sent in words', html.includes('id="countOn"') && html.includes("post('/api/count', { on: e.target.checked })")
   && html.includes("$('#countRow').hidden = !a.installed") && /fetches one small file from GitHub\..*nothing about you or your lessons/s.test(html));
