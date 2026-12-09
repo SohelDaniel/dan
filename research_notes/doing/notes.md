@@ -120,6 +120,63 @@ does (section 5). The model writes; the engine draws, speaks and checks.
 **Order.** The learner's step, checked by the engine. A trial of a voice made on the computer, ears first.
 Python out of the app. A drawing layer of our own. The window, the interface and Node last, or never.
 
+## 7. An explainer, not a drill: where an explanation loses the learner
+
+**The purpose, restated.** Dan is opened the way a video is: for an idea that has not landed. Practice is done
+elsewhere, on a course's own problems. A question put in front of the learner in the middle of that is skipped:
+of 184 learner messages 31 are "continue" or one word, and Continue is what is pressed when a part ends on a
+question. So section 5's first proposal, a step that is the learner's, is withdrawn as the next thing to build;
+at most it is something a learner asks for. The studies of section 1 compare a skill practised with a tool and
+without one. For somebody who practises elsewhere, what Dan must not fail at is the explanation itself.
+
+**Where it fails: the step from the picture to the formula.** Counted over the 181 kept answers
+(`measure/formula-steps.py`; "a formula" is a `tex` mark: 112 answers have one):
+
+| | answers of 112 |
+|---|---|
+| a part of a formula shares its name, so its colour, with a thing or kind in the picture | 38 |
+| a sentence points inside a formula | 16 |
+| a note (a brace, a label) hangs on a part of a formula | 23 |
+| four or more formula steps in one answer | 37 |
+
+Of 357 formula steps 216 replace what stood and none adds a line under it. Once formulas begin there are a
+median three sentences to a step.
+
+**One real lesson read line by line** (a limit theorem in probability, two parts). Part one is pictures only
+and clear. Part two brings three new quantities in four sentences. Each formula line replaces the one before,
+so the worked numbers are gone when the general letters arrive. The quantities are named in everyday words
+only (the plain-talk habit doing its job) and are never joined to the letters a course writes them with. The
+curve's own formula and its parameters are never on the stage. The one idea the picture rests on, that a bar's
+area and not its height is the chance, is said once in passing.
+
+**What others found** (search summaries). Mayer: people learn more when the names and characteristics of the
+main concepts come first (pre-training: 5 of 5 tests, median d 0.85 in one listing), when a lesson comes in
+pieces at the learner's pace (segmenting: 0.76 to 0.79), and when what matters is marked (signaling: 26 of 28
+tests, 0.70 in one overview). Ainsworth: finding a thing in one representation is easy, linking it across two
+is the hard part and a skill of its own, and learners often do not do it unaided; linking done wholly for the
+learner can leave them passive. No study found tests colour for an equation beside its graph.
+
+**A view, nothing built.** All four keep the lesson a video: nothing asks the learner anything.
+
+1. *A symbol wears its thing's colour.* The engine has it (a formula's part named after a kind in the picture
+   takes that kind's colour; a hover on one lights the other). The tutor does it in a third of formula
+   lessons. A habit and a toolbox move, measured on the formula lessons regenerated.
+2. *What the lesson leans on stays in sight.* A definition the formula uses stands small on the stage before
+   the formula does, in the course's letters with what each letter is; a plain word and its letter are joined
+   once ("the middle, which a course writes μ").
+3. *A formula grows.* The worked line stays above the general one. (A line added under a formula is a patch
+   that waits: the axiom audit's D10.)
+4. *Pace is the learner's own.* A line in the learner's note ("stop after each new equation until I press
+   play") kept by the stage's own pause; never a question. What differs between learners belongs in that note;
+   1 to 3 are for everyone.
+
+**The voice.** Section 6's trial is no longer proposed as a way to the voice. How fast a voice made on the
+computer is on an older laptop is not known, and the sound of the voice is part of the teaching. At most it is
+what a learner hears who gave no key, where today there is silence.
+
+**Order, in place of section 6's.** The moment a formula arrives. Python out of the app. A drawing layer of
+our own last. No learner's step unless asked for.
+
 ## Sources
 
 - Bastani et al. Generative AI without guardrails can harm learning. PNAS 2025.
@@ -137,3 +194,12 @@ Python out of the app. A drawing layer of our own. The window, the interface and
 - Kokoro-82M: weights under Apache 2.0; speed figures from its Core ML and MLX ports and one outside
   benchmark. https://huggingface.co/mattmireles/kokoro-coreml ; https://github.com/gabrimatic/kokoro-mlx
   (summaries; self-reported; nothing found on word times)
+- Mayer. Multimedia Learning; Mayer and Pilegard, Principles for managing essential processing (segmenting,
+  pre-training, modality), Cambridge Handbook of Multimedia Learning.
+  https://www.cambridge.org/core/books/cambridge-handbook-of-multimedia-learning/principles-for-managing-essential-processing-in-multimedia-learning-segmenting-pretraining-and-modality-principles/4110A2275F6DCD02DAB1F8B37BA7E5CE
+  (summaries; the figures differ between editions)
+- Mayer. Research-based principles for designing multimedia instruction.
+  https://www.unh.edu/teaching-learning-resource-hub/sites/default/files/media/2023-06/itow-research-based-principles-for-designing-multimedia-instruction-mayer.pdf
+  (summary)
+- Ainsworth. The functions of multiple representations (1999); DeFT (2006).
+  https://nottingham-repository.worktribe.com/OutputFile/1472944 (summary)
