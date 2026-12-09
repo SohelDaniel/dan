@@ -48,3 +48,36 @@ If any fails, the prompt stays as it is and the result is written down.
 One run a question; first answers; the reader is a model and is lenient (a marker that happens to carry the
 letter as its name counts as tied). Whether a lesson that says each letter is easier to follow at the voice's
 pace is for a person to say.
+
+## Result (the same day, after the bar): not adopted
+
+One run a question, Opus with long thinking, first answers.
+
+| | today's prompt | with the habit | the bar | |
+|---|---|---|---|---|
+| symbols said by the time they stand | 48% of 23 | 74% of 19 | at least 75% | missed by one symbol |
+| never said | 26% | 0% | at most 10% | met |
+| tied to the picture | 39% | 53% | at least 60% | missed |
+| answers that check clean | 7 of 8 | 8 of 8 | at most one fewer | met |
+| layout's worst moment, median | 97.0 | 97.0 | at most 3 lower | met |
+| answers under 80 | 3 | 3 | at most one more | met |
+| spoken words, median | 306 | 258 | at most 25% more | met |
+| the simulated student's exam | 53 | 58 | not more than 6 lower | met |
+| control six: formula lines | 16 | 16 | at most a fifth more | met |
+| control six: spoken words, median | 207 | 246 | at most 15% more | missed (19%) |
+
+Three criteria missed, two of them narrowly, so by the rule written above the prompt stays as it is. The
+direction is plain on every row that is about formulas: nothing is left unsaid, the exam is not lower, the
+answers are not longer. What is still missing is "later": a formula that arrives whole on one sentence and has
+its letters named in the next ones (Bayes' P, the variance's X and Y, an expectation's x and P). The control's
+longer answers are six answers, one run: probably noise, and the bar does not get to say "probably".
+
+The change as it was tried is kept beside the measure, to be applied and tried again with a second wording
+(`git apply research_notes/simulated-student/formula-letters.patch`): the habit in the prompt's "Take nothing
+for granted" and the toolbox move "A textbook's formula, one letter at a time".
+
+**What does meet the need today, with no release**: four lines in the learner's own note. Tried on the same
+eight questions against the same baseline: said by then 48% to 62%, never said 26% to 10%, tied to the picture
+39% to 66%, the course's letters written 22 times where 5, all eight check clean, 277 spoken words against 306.
+The note is the learner's own to write, so it carries no bar of the prompt's; it is how "per student" was asked
+for.
