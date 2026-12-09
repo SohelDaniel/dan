@@ -201,3 +201,81 @@ their own note, which the first test found is followed every time.
 the stage does not show back near the released prompt's 6%; "Everything from here" in about 4 of 20 first
 parts, as now. Where I could be wrong: the longer sentences may come from taking the count out and not from
 what I added, and then the claims stay high.
+
+# Results: the second wording
+
+2026-12-09, late evening. Two runs, thirty-two answers, the same judges; every judgement parsed.
+
+| | released | released again | run 1 | run 2 | both runs | the bar | |
+|---|---|---|---|---|---|---|---|
+| **A** part two opens by saying the question again | 3 of 6 | | 0 of 6 | 0 of 6 | 0 of 12 | at most 1 in 6 | holds |
+| … in the removed sentence's words | 2 | | 0 | 0 | 0 | none | holds |
+| a count of steps announced | 3 of 10 | 3 of 10 | 0 | 0 | 0 of 20 | at most 1 in 10 | holds |
+| "Everything from here" (kept by this wording) | 2 | 2 | 3 | 3 | 6 of 20 | | |
+| **B** the title is a question | 10 | 10 | 10 | 10 | 20 of 20 | at least 9 in 10 | holds |
+| the first two sentences hold a question | 5 | 3 | 3 | 4 | 7 of 20 | at least 3 in 10 | holds |
+| **C** decodable | 16 of 16 | 10 of 10 | 16 | 16 | 32 of 32 | all | holds |
+| first parts check clean | 8 | 9 | 9 | 10 | 19 of 20 | at least 7 in 10 | holds |
+| both parts check clean | 5 of 6 | | 6 | 6 | 12 of 12 | at least 4 in 6 | holds |
+| **D** exam, first parts | 63 of 120 | 61 of 120 | 66 | 63 | 54% | at least 47% | holds |
+| exam, two parts | 39 of 72 | | 48 | 41 | 62% | at least 46% | holds |
+| lost moments, first parts | 1.7 | 1.3 | 1.4 | 1.6 | 1.5 | at most 2.2 | holds |
+| lost moments, two parts | 2.2 | | 2.0 | 1.5 | 1.8 | at most 2.9 | holds |
+| claims the stage does not show | 5 of 96 | 7 of 97 | 18 of 97 | 7 of 101 | 13% | at most 9% | **missed** |
+| sentences that read algebra aloud | 7% | 6% | 4% | 4% | 4% | at most 12% | holds |
+| spoken words, median of first parts | 216 | 227 | 213 | 204 | 210 | at most 270 | holds |
+| **E** ends on a question | 9 | 7 | 7 | 6 | 13 of 20 | at least 7 in 10 | **missed**, by one |
+| a map of parts | 4 | 4 | 5 | 4 | 9 of 20 | at least 3 in 10 | holds |
+| part two's spoken words, median | 196 | | 190 | 190 | | | |
+
+**By the bar: not adopted.** As written above, no third wording follows: the two habits stay in the prompt as
+they are.
+
+**What it did.** What it was for, as the first wording did: no second part says the question again (0 of 12),
+no first part counts the steps (0 of 20). Nothing else moved that the bar can see: the checks, the exam, the
+lost moments, the length (second parts are as long as the released prompt's, where the first wording's were a
+sixth shorter).
+
+**The two lines it missed, read closely.**
+
+*Claims the stage does not show*, lesson by lesson (bayes, clt, entropy, fourier, hashtable, quadratic,
+attention, bigo, falling, pythagoras):
+
+| | not shown | by lesson |
+|---|---|---|
+| released | 5 of 96 | 1 2 0 0 1 0 0 1 0 0 |
+| released again | 7 of 97 | 0 0 0 1 2 2 0 0 2 0 |
+| first wording, run 1 | 13 of 97 | 0 2 1 1 3 1 0 2 3 0 |
+| first wording, run 2 | 9 of 88 | 3 0 1 1 1 0 1 1 1 0 |
+| second wording, run 1 | 18 of 97 | 1 **8** 0 0 4 0 1 2 2 0 |
+| second wording, run 2 | 7 of 101 | 1 1 1 0 0 0 0 1 3 0 |
+
+Eight of run 1's eighteen are one lesson whose picture never appeared, for a reason that has nothing to do
+with the wording (below). Without that lesson the two runs give 17 of 184, 9.2%: over the line by one claim.
+A run is ten lessons, one lesson can hold eight of a run's claims, and two runs of one prompt differ by as much
+as the line is from the baseline. So this trial cannot say that taking the two sentences out costs shown
+claims, and cannot say that it does not: three of the four runs of a changed prompt are above both runs of the
+released one, and the fourth is level with it.
+
+*Ends on a question*: 13 of 20 where 14 were asked. The released prompt's own two runs give 9 and 7.
+
+**What I expected and did not find.** That the first wording's cost lay in what it added and a wording that
+only takes out would not have it: one run agrees (7%), one does not (12% without the lost picture). Not
+supported.
+
+**What follows.** The prompt is as released. Both wordings are kept as patches that apply to it
+(`research_notes/teaching-constraints/question-once-first-wording.patch`, `…-second-wording.patch`); the table
+is made by `research_notes/teaching-constraints/measure/question-once.py`. A learner who wants either habit
+gone has it today with a line of their own note, which the earlier test found followed in 6 of 6 lessons each:
+"Don't repeat the lesson's main question at the start of each part. Just carry on from where we stopped." and
+"Don't tell me how many steps or parts are coming." If the trial is ever taken up again, it needs more lessons
+a run before a line on shown claims can decide anything: thirty, by the spread seen here, not ten.
+
+**Found on the way: a draw takes no third index.** The reference gives a draw an index and "one more index" for
+another stream (`randint(1, 6, k, 2)`). A simulation with two counters needs three: die i of game g, on a
+stream of its own so the coin that rigs the die is not the die's own draw. The tutor wrote exactly that,
+`coin(w, i, g, 3)`, and `rand(1, s, 2)` beside `rand(1, s)`; the engine has no value for it, every thing drawn
+from it has no place, and the picture is not there. Of the 378 checks made for this trial and the afternoon's,
+six have it: five lessons (one is in both of its checks), all on the bell curve or on entropy, under four
+different prompts, the released one among them. A lesson whose dots have no value still counts as "check clean" here (the lints are `value:`, not
+an axiom warning), so only the claims judge saw it. Not fixed in this trial.
