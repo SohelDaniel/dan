@@ -184,7 +184,9 @@ three act. The second wording only takes out what the trial is about.
 > and the parts to come are on the learner's timeline, so the steps are not counted aloud and a later part
 > does not open by saying the question again.
 
-The worked lesson's first spoken line loses only ", in four small steps". Nothing else changes.
+The worked lesson's first spoken line loses only ", in four small steps", and the comment over it, which says
+"then how many steps", says "said once" (found on making the variant, before any run: left as it was it
+would say the opposite of the habit). Nothing else changes.
 
 **The run.** As for the first wording: ten first parts and six second parts, twice, the two runs pooled.
 
