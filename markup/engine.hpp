@@ -341,6 +341,10 @@ public:
   // stop what is playing: the rest of the script so far runs instantly (state stays consistent), voice stops
   void interrupt();
   void emit(const std::string &ev);         // "@ev <ev>" on stdout when events are on
+  // The board beside the stage (board.cpp): every state a formula has held and the sentence it came in. Kept
+  // only when asked for; it draws nothing and a run with it plays as one without.
+  void keepBoard() { board_.on = true; }
+  std::string boardJson();
   void logTime(const std::string &ev);      // appends "<clock> ev" to timeline (not when instant)
   void reset();                             // back to t=0
   void update(float dt);
@@ -640,6 +644,17 @@ private:
   void drawPulses();
   void drawFinger();
   Finger finger_;
+  struct Written { // one formula of one scene, as the board keeps it
+    int scene;
+    std::string id, ink;                          // ink: the colour the whole formula is written in ("": the stage's ink)
+    struct State { int say; bool cued; std::string tex; }; // cued: it came on a word of that sentence; tex "": it has left the stage
+    std::vector<State> states;
+    std::map<std::string, std::string> colours;   // a colour or thing a part is written in -> #rrggbb
+  };
+  struct Board { bool on = false; int scene = 0; long last = -1; std::vector<Written> cards; std::map<std::string, size_t> open; } board_;
+  int sayOf(long step) const;
+  void noteWritten(long step);
+  void boardBefore(size_t idx);
   void pointTo(const std::string &ref, float within = 0, size_t atWord = SIZE_MAX); // send the pointer to a thing
   void leadFinger();                        // it sets off a moment before the next word that points
   bool inPassing(const std::string &target, size_t word); // a guess the voice is not plainly on: no pointer for it

@@ -76,6 +76,7 @@ three questions, no account.
 | **A lesson you can steer** | A lesson comes in short parts on a bar like a video's: back a sentence, pause, a timeline with a chapter for each part. A tool the lesson leans on comes up as a card that opens a deeper lesson on it and brings you back to your sentence. When a part ends on a question, its answers are there to tap. The next part is written while you listen, so Continue does not wait. |
 | **Lessons** | Every lesson is kept as its script and shown as a cover: a picture of its stage under the question it answers. The ones with a part still to come are on top, then a shelf for each course and subject. A click plays the script again on the stage. |
 | **Explain again** | One button under the stage. The lesson stops at its sentence, that step is explained another way on the same picture, and the lesson goes on from the sentence it stopped at. |
+| **The board** | Every formula the stage writes is kept beside it, with the lines it held before the stage replaced them. A line lights up when the tutor comes back to it, a click plays the sentence that wrote it, and you can take a card off or keep one on top. The engine keeps the board from the script: the tutor writes nothing extra and is never shown it. |
 | **From any Claude chat** | The tutor is also an MCP server. In Claude Code or the Claude desktop app, say "show me this on the stage" and the chat's Claude hands a brief to the tutor, which explains it the way it always does. |
 | **Save a video** | One click renders the lesson to mp4 with the narration. |
 | **Write Dan yourself** | `tutor write` opens an editor beside the stage. What you type plays as you type it, with the lints and the readback alongside. |
@@ -268,7 +269,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 
 | path | what |
 |---|---|
-| `main.cpp` | the CLI: play, `--check`, `--readback`, `--snapshot`, `--layout-report`, `--record`, `--stdin` |
+| `main.cpp` | the CLI: play, `--check`, `--readback`, `--snapshot`, `--layout-report`, `--board`, `--record`, `--stdin` |
 | `markup/script.*` | the parser: verbs, kinds, schemas, `[id]` pointers and `{expr}` in `Say` |
 | `markup/engine.*` | model and timeline: steps, cues, morphs, history, readback, lints, the prescan, the shadow engine |
 | `markup/layout.cpp` | per-frame layout: ranges, the formula band, schema layouts, pointers, easing |
@@ -291,6 +292,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `chat/mcp/` | the MCP server (stdio) and its registration with Claude Code and the desktop app |
 | `chat/aside.mjs`, `chat/compute.mjs`, `chat/ingest.mjs` | "Explain again"; sandboxed python blocks; files the learner uploads |
 | `chat/lessons.mjs`, `chat/covers.mjs` | the Lessons page: a chat read as a lesson, what goes on top and on which shelf; a lesson's cover, drawn by the engine in the background |
+| `markup/board.cpp`, `chat/board.mjs`, `chat/tex.mjs` | the board beside the stage: the engine says what every formula held and in which sentence (`--board`), the server makes rows of it and the page draws them with the stage's own typesetter |
 | `chat/opening.mjs`, `chat/openings/` | a new chat's opening: a question and its picture, playing silently on the stage until the learner asks their own |
 | `chat/cards.mjs`, `chat/ahead.mjs`, `chat/usage.mjs` | a card and the side lesson it opens; the next part, written while this one plays, and the guard on it; what every call to Claude took (`tutor usage`) |
 | `tools/write.*`, `tools/eval/`, `tools/mine/` | the playground, the evaluation harness (Claude writes, a judge scores frames), mining 3Blue1Brown's code for idioms |

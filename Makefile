@@ -47,7 +47,7 @@ endif
 LIB_SRC := rm/raymanim.cpp $(OS_SRC) $(BIDI_SRC) markup/viz/viz.cpp markup/viz/space.cpp
 PLACE_SRC := $(wildcard markup/place/*.cpp)
 VIZ_SRC := $(wildcard markup/viz/*.cpp)
-MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/touch.cpp markup/hand.cpp markup/relate.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/calc.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/stretch.cpp markup/tex.cpp
+MK_SRC  := $(PLACE_SRC) markup/placement.cpp markup/annotate.cpp markup/pace.cpp markup/finger.cpp markup/touch.cpp markup/hand.cpp markup/board.cpp markup/relate.cpp markup/area.cpp markup/controls.cpp markup/camera.cpp markup/fields.cpp markup/trails.cpp markup/binding.cpp markup/expr.cpp markup/calc.cpp markup/script.cpp markup/engine.cpp markup/layout.cpp markup/space.cpp markup/render.cpp markup/tts.cpp markup/stretch.cpp markup/tex.cpp
 
 all: tutor$X manim_demo$X $(LOADER)
 
@@ -134,6 +134,7 @@ test: $(UNIT)
 	node tests/cards.mjs
 	node tests/ahead.mjs
 	node tests/lessons.mjs
+	node tests/board.mjs
 	node tests/opening.mjs
 	node tests/hear.mjs
 	node tests/update.mjs

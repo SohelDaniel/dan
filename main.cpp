@@ -7,6 +7,7 @@
 //   ./tutor scripts/bank.dan --speed 1.5     played at one and a half times the speed, as a video is (pitch kept)
 //   ./tutor scripts/bank.dan --record out.mp4
 //   ./tutor scripts/bank.dan --readback      no window: run to the end, print the scene as markup
+//   ./tutor scripts/bank.dan --board         no window: every formula the stage writes and the sentence it comes in, as JSON
 //   ./tutor scripts/bank.dan --check         no window: decodability test (readback -> parse -> same scene)
 //   ./tutor s.dan --snapshot out --at 2,5.5,end   frames at those times -> out_2.png ... (hidden window, muted)
 //   ./tutor s.dan --snapshot out --cover     a lesson's cover: the picture alone (no keys, no caption band), half size
@@ -117,7 +118,7 @@ int main(int argc, char **argv) {
   bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
-  bool readbackOnly = false, check = false, live = false, prepareVoice = false, app = false, cover = false;
+  bool readbackOnly = false, check = false, board = false, live = false, prepareVoice = false, app = false, cover = false;
   int port = 4747;
   mk::EngineOptions opt;
   if (const char *v = std::getenv("TUTOR_VOICE"); v && *v) opt.tts.voiceId = v; // --voice-id wins
@@ -135,6 +136,7 @@ int main(int argc, char **argv) {
     else if (a == "--record" && i + 1 < argc) record = argv[++i];
     else if (a == "--readback") readbackOnly = true;
     else if (a == "--check") check = true;
+    else if (a == "--board") board = true;
     else if (a == "--prepare-voice") prepareVoice = true;
     else if (a == "--stdin") live = true;
     else if (a == "--app") app = live = true;
@@ -272,6 +274,20 @@ int main(int argc, char **argv) {
     }
     std::fprintf(stderr, "\n");
     return failed ? 1 : 0;
+  }
+
+  // ---------------------------------------------------------- the board: what the stage wrote, with no window
+  if (board) {
+    SetTraceLogLevel(LOG_ERROR); // stdout carries the board
+    opt.instant = true;
+    opt.shadow = true; // no layout and no typesetting: what was written is in the script and its values
+    opt.voice = false;
+    mk::Engine eng(opt);
+    eng.keepBoard();
+    eng.load(path); // a line the parser refused is not on the stage either: the board is of what is
+    eng.runToEnd();
+    std::printf("%s", eng.boardJson().c_str());
+    return 0;
   }
 
   // ---------------------------------------------------------- headless modes

@@ -144,11 +144,15 @@ const { VERSION, INSTALLED, KEPT } = await import(at('paths.mjs'));
 console.log(r.error ? 'refused in words' : 'ran: ' + JSON.stringify(r.data));
 console.log(s.length > 30000 && s.includes('## The language') && s.includes('```scene') ? 'prompt' : 'no prompt: ' + s.length);
 console.log(VERSION, INSTALLED, KEPT.replaceAll('\\', '/'));
+const { svg } = await import(at('tex.mjs'));
+console.log((await svg('\\frac{1}{3}')).startsWith('<svg') ? 'row' : 'no row');
 EOF
   got=$(bare TUTOR_DATA="$(cygpath -w "$data")" "$app/bin/node.exe" own.mjs "$home" "$box/elsewhere/py" 2>&1 | tr -d '\r' || true)
   want "a python block is refused in words (computed scenes are off on Windows)" "$(echo "$got" | sed -n 1p)" "refused in words"
   want "the tutor's prompt is built from the files inside it" "$(echo "$got" | sed -n 2p)" "prompt"
   want "the server knows its version and the learner's folder" "$(echo "$got" | sed -n 3p)" "$v true $data"
+  want "a row of the board is typeset by the MathJax inside it" "$(echo "$got" | sed -n 4p)" "row"
+  want "the engine says what a lesson wrote, for the board" "$(bare "$dan" f.dan --board 2>/dev/null | tr -d '\r' | grep -o '"id": "[fw]"' | tr -d '\n')" '"id": "f""id": "w"'
 
   # the app itself as a first start: hidden, on the test port
   if held; then no "the test port $TRY_PORT is free" "something listens on it"; else

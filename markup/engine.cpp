@@ -1372,6 +1372,7 @@ bool Engine::viewToCome(const Step &s) const {
 
 void Engine::execStep(size_t idx) {
   countsKnown_ = false; // what is written changes: which things are read as whole numbers is asked afresh
+  boardBefore(idx);
   const Step &s = script_.steps[idx];
   if (s.main.verb == Verb::SAY) sayStep_ = idx;
   // A line that waits for a word is made in the view it was written under. Its word comes while the sentence

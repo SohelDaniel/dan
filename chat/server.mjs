@@ -32,6 +32,8 @@ import { cardOf, cardLesson, cardAsk, cardNote, backNote } from './cards.mjs';
 import { GO_ON, METER_HIGH, nextWanted, aheadNote, fits, playedNote, guard } from './ahead.mjs';
 import { turnsOf, lessonOf, page as lessonsPage } from './lessons.mjs';
 import { covers } from './covers.mjs';
+import { boards, boardOf, laidOut, keep, KEPT, posOf, throughOf, heardAll } from './board.mjs';
+import { svg as texSvg } from './tex.mjs';
 import { openings, pick, named } from './opening.mjs';
 import { kindOf, looksLikeText, blocksFor, label } from './ingest.mjs';
 import { CLEAN_ENV, claudeArgs, chatHome, ask as askOnce, startError, savedSession, lostSession, failure, modelHelp, signedIn, CLAUDE_INSTALL, claude as claudeRun, claudeAt, signInLine } from './claude.mjs';
@@ -121,6 +123,7 @@ const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid |
   subject: meta.subject || '', // the field the lesson belongs to, as the tutor's plan said (the library files by it)
   from: meta.from || null, // a card's side lesson: the lesson and the sentence it was opened at ({ chat, turn, say, tool })
   lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {},
+  wrote: null, // how far the stage has written this lesson as the learner heard it, for the board (`writtenTo`): null until asked
   course: courses.course(meta.course) ? meta.course : null, // the course this chat belongs to, if any
   sent: meta.sent || [] }); // course files this chat's Claude has already been given
 
@@ -308,6 +311,7 @@ function onStageEvent(ev) {
   } else if (kind === 'end') {
     const uid = +rest;
     if (speech.current && speech.current.uid === uid) { speech.lines.push(speech.current.text); speech.current = null; }
+    writtenUpTo(true);
     broadcast({ t: 'end', uid });
   } else if (kind === 'idle') {
     speech.speaking = false;
@@ -321,7 +325,10 @@ function onStageEvent(ev) {
       if (state === 'playing') aside.began = true;
       else if (state === 'ended' && aside.began) return void endAside('back');
     }
+    writtenUpTo(false);
     broadcast({ t: 'place', ...playerInfo() });
+  } else if (kind === 'point') { // where the pointer goes: the board lights what it keeps of that thing
+    try { broadcast({ t: 'point', ref: String(JSON.parse(rest)) }); } catch {}
   } else if (kind === 'input') {
     submit(JSON.parse(rest), 'stage');
   } else if (kind === 'explain') { // "?…" typed on the paused stage: this moment explained again, with what was asked
@@ -683,6 +690,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
 
   // ---- the reply stream: a fence parser (plan / python / scene / memory), then beats to the stage
   const stateBefore = read('state.dan');
+  writtenTo(); // the board shows what has been heard: counted before this answer adds anything
   fs.writeFileSync(file('turn.dan'), '');
   // an earlier part was being played again, or a side explanation: the answer goes on the stage as the lesson left it
   if (sideOnStage || (onStage.length && onStage[onStage.length - 1] !== S.turn)) loadStage(read('state.dan'));
@@ -720,6 +728,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
     if (times.stage === null) { times.stage = S.turnAt(); broadcast({ t: 'drawing' }); }
     const chunk = lines.join('\n') + '\n';
     fs.appendFileSync(file('turn.dan'), chunk); // the record is what was actually shown
+    boardReport(); // what this beat writes is read ahead of the voice; the page shows it when its sentence is heard
     for (const l of lines) if (l.trim().startsWith('Say:')) { msg.spoken.push(spokenText(l)); firstTime.left++; } // the transcript keeps the words
     appendStage(chunk);
   };
@@ -1013,6 +1022,40 @@ function cover(id, turn = 0) {
     theme: path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : '', tag: { chat: id, turn } });
 }
 
+// ------------------------------------------------------------ the board beside the stage (chat/board.mjs)
+// What the stage has written in this lesson, kept: every line every formula has held. The engine is asked
+// whenever the lesson's text has grown and nobody waits for it: the page is told when the board is read.
+const written = boards({ dir: work('.tutor_cache', 'boards'), tutor: TUTOR, cwd: WORK, made: (chat) => { if (chat === S.id) broadcast({ t: 'board' }); } });
+function boardReport() {
+  const spec = stageSpec(look, scheme());
+  return written.ask({ text: partTexts().join('\n'), spec, theme: path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : '', tag: S.id });
+}
+// How far the lesson has been heard, as board.mjs counts (`posOf` through the whole lesson): the board shows
+// nothing the stage has not written yet, and the live part is read ahead of the voice. A chat as it is opened
+// has been heard to the end of its finished parts.
+function writtenTo() {
+  if (S.wrote === null) S.wrote = heardAll(lessonParts(turnFiles()));
+  return S.wrote;
+}
+function writtenUpTo(ended) { // the stage is at a sentence, or has finished it
+  const { parts, here } = aside ? {} : playerInfo();
+  if (here) S.wrote = Math.max(writtenTo(), posOf(throughOf(parts, here), ended));
+}
+// What the learner did with their board, kept with the chat.
+const boardKept = () => { try { return { ...KEPT, ...JSON.parse(read('board.json')) }; } catch { return KEPT; } };
+async function boardNow() {
+  const { cards, removed } = laidOut(boardOf(boardReport(), lessonParts(partTexts())), boardKept());
+  const drawn = (list) => Promise.all(list.map(async (c) => ({ key: c.key, id: c.id, ink: c.ink, turn: c.turn, top: !!c.top,
+    rows: await Promise.all(c.rows.map(async (r) => ({ ...r, svg: await texSvg(r.tex, c.colours) }))) })));
+  return { cards: await drawn(cards), removed: await drawn(removed), upTo: writtenTo() };
+}
+function boardKeep(b) { // take a card off, put it back, keep it on top, let it go down
+  if (!boardOf(boardReport(), lessonParts(partTexts())).some((c) => c.key === b.card)) return { error: 'no such card' };
+  fs.writeFileSync(file('board.json'), JSON.stringify(keep(boardKept(), String(b.do || ''), b.card)));
+  broadcast({ t: 'board' });
+  return { ok: true };
+}
+
 // the maps as the page shows them: this chat's lesson, and its course
 const mapInfo = () => {
   const c = S.course ? courses.course(S.course) : null;
@@ -1061,6 +1104,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-cache' });
     return res.end(fs.readFileSync(png));
   }
+  if (req.method === 'GET' && url.pathname === '/api/board') return json(res, await boardNow());
   if (req.method === 'GET' && url.pathname === '/api/voices') return json(res, { voices: await voiceList() });
   if (req.method === 'GET' && url.pathname === '/api/memory') return json(res, { text: fs.readFileSync(MEMORY, 'utf8'), path: MEMORY });
   if (req.method !== 'POST') return json(res, { error: 'not found' }, 404);
@@ -1112,6 +1156,7 @@ const server = http.createServer(async (req, res) => {
     }
     return json(res, { error: 'not found' }, 404);
   }
+  if (url.pathname === '/api/board') return json(res, boardKeep(b));
   if (url.pathname === '/api/player') return json(res, await player(b)); // the bar under the stage: play, pause, back, forward, a line gone to
   if (url.pathname === '/api/map') { fs.writeFileSync(file('map.md'), String(b.text ?? '').trim() + '\n'); broadcast({ t: 'map', ...mapInfo() }); return json(res, mapInfo()); }
   if (S.busy) return json(res, { error: 'busy' }, 409);

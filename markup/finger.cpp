@@ -298,6 +298,8 @@ void Engine::pointTo(const std::string &ref, float within, size_t atWord) {
   f.want.clear();
   f.leaving = false;
   f.lost = 0;
+  emit("point " + jsonStr(ref)); // where the voice is: the page lights what it keeps of that thing (the board)
+  logTime("point " + ref);
   // How long it stays: to the end of the sentence the word stands in, and a moment more. A spoken block can hold
   // three sentences; held to the block's end, it sat on a thing for fifteen seconds of talk about something else.
   f.untilSay = -1;

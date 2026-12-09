@@ -273,11 +273,15 @@ const s = buildSystem();
 const { VERSION, INSTALLED, KEPT } = await import(home + "/chat/paths.mjs");
 console.log(r.error || `${r.data.m} ${r.data.f} ${r.data.n}`);
 console.log(s.length > 30000 && s.includes("## The language") && s.includes("```scene") ? "prompt" : "no prompt: " + s.length);
-console.log(VERSION, INSTALLED, KEPT);' > $box/elsewhere/own.mjs
+console.log(VERSION, INSTALLED, KEPT);
+const { svg } = await import(home + "/chat/tex.mjs");
+console.log((await svg("\\frac{1}{3}")).startsWith("<svg") ? "row" : "no row");' > $box/elsewhere/own.mjs
   got=$(cd $box/elsewhere && env -i HOME=$box PATH=$res/bin:/usr/bin:/bin TUTOR_DATA="$data" $res/bin/node own.mjs $home $box/elsewhere/py 2>&1 || true)
   want "a python block runs on the Python inside it, in its sandbox" "$(print -r -- $got | sed -n 1p)" "3 1/2 3"
   want "the tutor's prompt is built from the files inside it" "$(print -r -- $got | sed -n 2p)" "prompt"
   want "the server knows its version and the learner's folder" "$(print -r -- $got | sed -n 3p)" "$v true $data"
+  want "a row of the board is typeset by the MathJax inside it" "$(print -r -- $got | sed -n 4p)" "row"
+  want "the engine says what a lesson wrote, for the board" "$(bare $dan f.dan --board 2>/dev/null | grep -o '"id": "[fw]"' | tr -d '\n')" '"id": "f""id": "w"'
 
   # the app itself as a first start: hidden, on the test port
   if lsof -ti tcp:$TRY_PORT -sTCP:LISTEN >/dev/null 2>&1; then no "the test port $TRY_PORT is free" "something listens on it"; else

@@ -3496,3 +3496,42 @@ TEST_CASE("a count's own rules stand: a thing whose value counts its property is
   CHECK(std::isnan(asked(knot, "r.u"))); // count(w) reads z, whose maxof(u) reads r: a circle of counts
   CHECK(std::isnan(asked(knot, "z.w")));
 }
+
+// ---- the board beside the stage (markup/board.cpp): the engine says what every formula has held and in which
+// sentence. It is the page's to show and never ink: the scene reads back the same with it kept.
+static bool holds(const std::string &all, const std::string &piece) { return all.find(piece) != std::string::npos; }
+
+TEST_CASE("the board: every line a formula held, with the sentence that wrote it; a new scene is a new card") {
+  const char *lesson = "schema free\nmark n param value=3 range=[0,9]\nmark f tex tex=\"a = \\val{n}\"\nmark u dot teal label=\"u\"\n"
+                       "Say: \"One.\"\nmorph f.tex -> \"a = \\val{n} \\qquad \\textcolor{u}{b} = 2\"\nSay: \"Two |now|.\"\n@now morph n.value -> 5\n"
+                       "Say: \"Three.\"\nhide f\nSay: \"Four.\"\nscene \"Again\"\nmark f tex tex=\"c = 1\"\nSay: \"Five.\"\n";
+  Engine e(instant());
+  e.keepBoard();
+  played(e, lesson);
+  std::string b = e.boardJson();
+  CHECK(holds(b, "\"says\": 5"));
+  CHECK(holds(b, "{\"say\": 0, \"cued\": false, \"tex\": \"a = 3\"}"));                                     // written before the first sentence: there as it starts
+  CHECK(holds(b, "{\"say\": 1, \"cued\": false, \"tex\": \"a = 3 \\\\qquad \\\\textcolor{u}{b} = 2\"}"));   // the line between two sentences belongs to the second
+  CHECK(holds(b, "{\"say\": 1, \"cued\": true, \"tex\": \"a = 5 \\\\qquad \\\\textcolor{u}{b} = 2\"}"));    // a number changed on a word: its value as it then was
+  CHECK(holds(b, "{\"say\": 3, \"cued\": false, \"tex\": \"\"}"));                                          // hidden: nothing of it is on the stage
+  CHECK(holds(b, "\"scene\": 0, \"id\": \"f\""));
+  CHECK(holds(b, "\"scene\": 1, \"id\": \"f\""));                                                           // ids start fresh with a scene
+  CHECK(holds(b, "{\"say\": 4, \"cued\": false, \"tex\": \"c = 1\"}"));
+  CHECK(holds(b, "\"colours\": {\"u\": \"#"));                                                              // a part written in a thing's name wears that thing's colour
+
+  Engine plain(instant()); // the board is not ink: the scene is what it was without it
+  played(plain, lesson);
+  CHECK(plain.readback(false) == e.readback(false));
+  CHECK(holds(plain.boardJson(), "\"cards\": []")); // and an engine nobody asked keeps none
+}
+
+TEST_CASE("the stage says where the pointer goes, so the board can light what it keeps of that thing") {
+  initFonts();
+  Engine e(live());
+  REQUIRE(e.loadText("mark a box label=\"alpha\"\nmark b box label=\"beta\"\n"
+                     "Say: \"Of these two, look first at [a]alpha, which we will go on about for a good while yet.\"\n"));
+  REQUIRE(untilPointerOn(e, "a"));
+  bool told = false;
+  for (auto &ev : e.timeline) told = told || ev.find(" point a") != std::string::npos;
+  CHECK(told);
+}

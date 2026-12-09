@@ -207,6 +207,22 @@
   .panehead { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 10px; color: var(--soft); }
   .tabs button { padding: 3px 8px; border-radius: var(--r); color: var(--muted); }
   .tabs button.on { color: var(--fg); background: var(--raised); }
+  .tabs b, .hb b { margin-left: 5px; font-weight: 600; font-size: 11px; color: var(--accent); } .tabs b:empty, .hb b:empty { display: none; }
+  /* the board: every line the lesson's formulas have held, kept beside the stage (chat/board.mjs). A row that is on
+     the stage now is marked; one the pointer is on is lit for that sentence, then as it was */
+  #boardList { flex: 1; overflow-y: auto; padding: 4px 12px 16px; min-height: 0; }
+  .bcard { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 3px 4px 6px 8px; margin-bottom: 10px; }
+  .bcard.off { opacity: .55; }
+  .bhd { display: flex; align-items: center; gap: 6px; min-height: 26px; color: var(--muted); font-size: 11.5px; }
+  .bhd b { color: var(--soft); font-weight: 600; } .bhd span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bhd .ib { width: 22px; height: 22px; opacity: 0; } .bhd .ib .ic { width: 13px; height: 13px; }
+  .bcard:hover .bhd .ib, .bhd .ib.on, .bcard.off .bhd .ib { opacity: 1; } .bhd .ib.on { color: var(--accent); }
+  .brow { display: block; width: 100%; text-align: left; padding: 6px 8px; border-left: 2px solid transparent; border-radius: 0 6px 6px 0; color: var(--fg); opacity: .6; font-size: 14px; overflow-x: auto; }
+  .brow svg { display: block; max-width: 100%; height: auto; } .brow code { font-size: 11.5px; white-space: pre-wrap; }
+  .brow:hover { background: var(--raised); opacity: 1; }
+  .brow.on { opacity: 1; border-left-color: var(--accent); }
+  .brow.lit { animation: lit 2.8s ease-out; }
+  @keyframes lit { 0%, 55% { background: var(--select); } 100% { background: transparent; } }
   /* the lesson's parts, each with the stage as it left it; the ones to come are named by the map */
   #partsList { flex: 1; overflow-y: auto; padding: 4px 12px 16px; min-height: 0; }
   .part { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: center; width: 100%; padding: 6px; border-radius: 8px; text-align: left; }
@@ -353,6 +369,7 @@
     <div class="grow"></div>
     <button class="hb" id="video" title="Save this lesson as a video with its narration (in your Movies folder)"><i data-ic="video"></i><span>Save video</span></button>
     <button class="hb" id="save" title="Keep what is on the stage now, to load again by name"><i data-ic="bookmark"></i><span>Keep picture</span></button>
+    <button class="hb" id="boardBtn" title="Every formula the lesson has written, with the lines it had before"><i data-ic="sigma"></i><span>Board</span><b id="boardBtnN"></b></button>
     <button class="hb" id="talkBtn" title="The lesson's parts, and what was said as text"><i data-ic="panel-right"></i><span>Parts</span></button>
   </header>
   <div id="lesson" hidden><div class="q" id="lq"></div><div class="steps"><span class="nowtext" id="nowtext"></span></div></div>
@@ -403,9 +420,10 @@
 </main>
 
 <aside id="talk">
-  <div class="panehead"><span class="tabs"><button type="button" id="tabParts" class="on">Parts</button><button type="button" id="tabTalk">Transcript</button></span><button id="talkClose" class="ib" title="Close"><i data-ic="x"></i></button></div>
+  <div class="panehead"><span class="tabs"><button type="button" id="tabParts" class="on">Parts</button><button type="button" id="tabBoard">Board<b id="boardN"></b></button><button type="button" id="tabTalk">Transcript</button></span><button id="talkClose" class="ib" title="Close"><i data-ic="x"></i></button></div>
   <div id="log" hidden></div>
   <div id="partsList"></div>
+  <div id="boardList" hidden></div>
 </aside>
 
 <dialog id="setDlg">
@@ -516,7 +534,7 @@ function dress(t) {
   r.colorScheme = 0.299 * red + 0.587 * green + 0.114 * blue > 140 ? 'light' : 'dark'; // the system's own menus and scrollbars follow
   shown = ''; place(); // the trial's window takes its ground from here
 }
-const wear = () => get('/api/theme?scheme=' + (darkMac.matches ? 'night' : 'day')).then(dress, () => {});
+const wear = () => get('/api/theme?scheme=' + (darkMac.matches ? 'night' : 'day')).then(dress, () => {}).then(() => current && loadBoard()); // a part's colour on the board is the look's
 wear();
 window.addEventListener('focus', wear);
 darkMac.addEventListener('change', wear);
@@ -931,6 +949,7 @@ async function load() {
   log.scrollTop = log.scrollHeight;
   $('#hint').textContent = ''; $('#hint').classList.remove('turn');
   $('#side .row.on')?.scrollIntoView({ block: 'nearest' });
+  loadBoard();
 }
 // Settings carries a dot while something is still missing (no Claude Code, no voice key): a new user looks there
 const pct = (x) => Math.round(x * 100) + '%';
@@ -1113,7 +1132,14 @@ es.onmessage = (msg) => {
     $('#hint').textContent = ''; $('#hint').classList.remove('turn');
     return;
   }
-  if (e.t === 'place') { info.player = e; playerBar(); return; }
+  if (e.t === 'place') { // a new sentence has not been said out yet: what comes on its words is not on the board
+    const was = info.player?.here;
+    if (was?.turn !== e.here?.turn || was?.say !== e.here?.say) saidOut = false;
+    info.player = e; playerBar(); boardList(); return;
+  }
+  if (e.t === 'board') return void loadBoard();
+  if (e.t === 'point') return boardLit(e.ref);
+  if (e.t === 'end') { saidOut = true; boardList(); }
   if (e.t === 'aside') return asideEvent(e);
   if (e.t === 'touch') { info.touch = e.thing; header(); if (e.thing) input.focus(); return; } // a thing clicked on the stage, or let go of
   if (e.t === 'say' && e.again) { saidAgain(e.text, e.uid); if (!info.speaking) { info.speaking = true; header(); } return; }
@@ -1320,7 +1346,7 @@ $('#talkBtn').onclick = $('#talkClose').onclick = () => {
   document.body.classList.toggle('talk', talkOn || !isApp);
   $('#talkBtn').classList.toggle('on', talkOn);
   place(); log.scrollTop = log.scrollHeight;
-  partsList();
+  partsList(); boardList();
 };
 // The pane opens on the lesson's parts, each with the stage as it left it (a click plays that part); what was
 // said, as text, is the tab beside it. The pictures are asked for only while the pane is there to show them.
@@ -1335,17 +1361,79 @@ function partsList() {
   if (html === partsShown) return; // (the bar says where the lesson is with every sentence: the pictures are not asked for again)
   $('#partsList').innerHTML = partsShown = html;
 }
-$('#tabTalk').onclick = $('#tabParts').onclick = (e) => {
-  partsOn = e.currentTarget.id === 'tabParts';
-  $('#tabParts').classList.toggle('on', partsOn); $('#tabTalk').classList.toggle('on', !partsOn);
-  $('#partsList').hidden = !partsOn; log.hidden = partsOn;
-  if (!partsOn) log.scrollTop = log.scrollHeight;
-  partsList();
+$('#tabTalk').onclick = $('#tabParts').onclick = $('#tabBoard').onclick = (e) => {
+  partsOn = e.currentTarget.id === 'tabParts'; boardOn = e.currentTarget.id === 'tabBoard';
+  $('#tabParts').classList.toggle('on', partsOn); $('#tabBoard').classList.toggle('on', boardOn); $('#tabTalk').classList.toggle('on', !partsOn && !boardOn);
+  $('#partsList').hidden = !partsOn; $('#boardList').hidden = !boardOn; log.hidden = partsOn || boardOn;
+  if (!partsOn && !boardOn) log.scrollTop = log.scrollHeight;
+  partsList(); boardList();
+};
+// ---- the board: every line the lesson's formulas have held, kept beside the stage, so that what the stage has
+// replaced is still there to read (chat/board.mjs). The engine says what was written and in which sentence. The
+// page shows a row once that sentence has been heard, marks the rows that are on the stage now, and lights a
+// formula's rows while the pointer is on it. The learner takes a card off or keeps one on top; the tutor is told
+// nothing of any of it.
+let boardOn = false, board = { cards: [], removed: [], upTo: -1 }, boardShown = '', saidOut = false;
+// where the stage is, as the board counts sentences (board.mjs, posOf): a sentence through the whole lesson, and
+// whether it has been said out. With no part on the stage the lesson stands as it was left.
+function boardAt() {
+  const p = info.player;
+  if (!p?.here) return Infinity; // (during a side explanation `here` is the sentence the lesson was cut at)
+  const through = p.parts.filter((x) => x.turn < p.here.turn).reduce((n, x) => n + x.says, 0) + p.here.say;
+  return 2 * through + (saidOut || p.state === 'ended' ? 1 : 0);
+}
+async function loadBoard() {
+  const got = await get('/api/board');
+  board = { ...got, upTo: Math.max(got.upTo, board.session === current ? board.upTo : -1), session: current };
+  boardList();
+}
+function boardList() {
+  const at = boardAt();
+  if (at !== Infinity && board.session === current) board.upTo = Math.max(board.upTo, at);
+  const heard = (list) => list.map((c) => ({ ...c, rows: c.rows.filter((r) => r.spans[0][0] <= board.upTo) })).filter((c) => c.rows.length);
+  const cards = heard(board.cards), removed = heard(board.removed);
+  $('#boardN').textContent = $('#boardBtnN').textContent = cards.length || '';
+  $('#boardBtn').classList.toggle('on', boardOn && talkOn);
+  if (!boardOn || !(talkOn || !isApp)) return;
+  const parts = Object.fromEntries((info.player?.parts || []).filter((x) => x.says).map((x, i) => [x.turn, { n: i + 1, name: x.name }]));
+  const there = (r) => r.spans.some(([from, until]) => from <= at && (until === null || at < until));
+  const row = (c) => (r) => `<button type="button" class="brow${there(r) ? ' on' : ''}" data-turn="${r.turn}" data-say="${r.say}" data-parts="${esc([...r.tex.matchAll(/\\textcolor\{([^}]+)\}/g)].map((m) => m[1]).join(' '))}"
+      ${c.ink ? `style="color:${esc(c.ink)}" ` : ''}title="Hear the sentence that wrote this">${r.svg || `<code>${esc(r.tex)}</code>`}</button>`;
+  const card = (off) => (c) => `<div class="bcard${off ? ' off' : ''}" data-card="${esc(c.key)}" data-id="${esc(c.id)}"><div class="bhd"><b>${parts[c.turn]?.n || c.turn}</b><span>${esc(parts[c.turn]?.name || '')}</span>${off
+      ? `<button type="button" class="ib" data-do="back" title="Put it back on the board">${ic('undo-2')}</button>`
+      : `<button type="button" class="ib${c.top ? ' on' : ''}" data-do="${c.top ? 'down' : 'top'}" title="${c.top ? 'Let it go back to its place' : 'Keep it on top'}">${ic('arrow-up')}</button><button type="button" class="ib" data-do="remove" title="Take it off the board">${ic('x')}</button>`}</div>${
+      (off ? c.rows.slice(-1) : c.rows).map(row(c)).join('')}</div>`;
+  const html = cards.map(card(false)).join('') + (removed.length ? '<p class="none">Taken off</p>' + removed.map(card(true)).join('') : '') ||
+    '<p class="none">Every formula the lesson writes is kept here, with the lines it had before.</p>';
+  if (html === boardShown) return;
+  const before = $('#boardList').querySelectorAll('.brow').length;
+  $('#boardList').innerHTML = boardShown = html;
+  const rows = $('#boardList').querySelectorAll('.bcard:not(.off) .brow.on');
+  if ($('#boardList').querySelectorAll('.brow').length > before) rows[rows.length - 1]?.scrollIntoView({ block: 'nearest' }); // what was just written is in view
+}
+// The pointer is on a thing: what the board keeps of it that is on the stage now is lit, for the time a sentence
+// takes, and is then as it was. `f[part]`: the rows that part is written in, when the board can tell.
+function boardLit(ref) {
+  const id = ref.replace(/\[.*$/, ''), part = (/\[([A-Za-z_]\w*)\]/.exec(ref) || [])[1];
+  const rows = [...$('#boardList').querySelectorAll('.bcard:not(.off) .brow.on')].filter((r) => r.closest('.bcard').dataset.id === id);
+  const named = rows.filter((r) => part && r.dataset.parts.split(' ').includes(part));
+  for (const r of named.length ? named : rows) { r.classList.remove('lit'); void r.offsetWidth; r.classList.add('lit'); }
+  (named[0] || rows[0])?.scrollIntoView({ block: 'nearest' });
+}
+$('#boardList').onclick = (e) => {
+  const what = e.target.closest('[data-do]'), card = e.target.closest('[data-card]'), row = e.target.closest('.brow');
+  if (what && card) return void post('/api/board', { do: what.dataset.do, card: card.dataset.card }); // every page is told: t 'board'
+  if (row) press('to', { turn: Number(row.dataset.turn), say: Number(row.dataset.say) });
+};
+$('#boardBtn').onclick = () => {
+  if (isApp && talkOn && boardOn) return $('#talkBtn').click(); // a second press puts the pane away
+  if (isApp && !talkOn) $('#talkBtn').click();
+  $('#tabBoard').click();
 };
 // News that is only in the transcript (an answer that failed, a video saved) is put in front of the learner.
 function showTalk() {
   if (isApp && !talkOn) $('#talkBtn').click();
-  if (partsOn) $('#tabTalk').click();
+  if (partsOn || boardOn) $('#tabTalk').click();
 }
 $('#partsList').onclick = (e) => { const b = e.target.closest('[data-turn]'); if (b) press('to', { turn: Number(b.dataset.turn), say: 0 }); };
 $('#new').onclick = async () => { await post('/api/new'); show('chat'); load(); input.focus(); };
@@ -1497,8 +1585,9 @@ load().then(() => {
   const m = /^#course\/([a-z0-9-]+)$/.exec(location.hash);
   if (m) return coursePage(m[1]);
   if (location.hash === '#lessons') return lessonsPage();
-  if (location.hash === '#transcript' || location.hash === '#parts') $('#talkBtn').click(); // opened with the pane showing
+  if (['#transcript', '#parts', '#board'].includes(location.hash)) $('#talkBtn').click(); // opened with the pane showing
   if (location.hash === '#transcript') $('#tabTalk').click();
+  if (location.hash === '#board') $('#tabBoard').click();
   place();
 });
 </script>
