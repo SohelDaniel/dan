@@ -319,7 +319,11 @@ tutor release build --local && tutor release try   # the whole app as a package,
 one stale comment in the streamed readback (the model lines are identical).
 
 Measuring with Claude in the loop (`tools/eval/`): Claude writes scenes for a question set, a judge scores
-frames 1 to 5 on picture and teaching, and `sentences.mjs` asks whether each spoken claim is shown. The judge's
+frames 1 to 5 on picture and teaching, and `sentences.mjs` asks whether each spoken claim is shown. `student.mjs`
+is a simulated student: an exam written without seeing the lesson, answered closed-book by a model that watched
+it, graded blind, and held by its controls (no lesson scores nothing; it cannot see what the picture adds:
+`research_notes/simulated-student/notes.md`); `symbols.mjs` asks, for each symbol a formula brings, whether the
+lesson had said what it stands for by then. The judge's
 noise is about ±0.15, so changes are run twice before being believed. Numbers from the history: on 20
 derivations, sentences with two or more formula changes went from 15-21% to 0-4%; on spatial questions the 3D
 schema raised the picture score from 2.88 to 3.46.
