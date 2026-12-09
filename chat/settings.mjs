@@ -31,5 +31,7 @@ export function choices(b) {
   if (typeof b?.look === 'string' && /^[a-z]+$/.test(b.look)) c.look = b.look; // one of the looks on offer (chat/theme.mjs)
   if (MODES.includes(b?.mode)) c.mode = b.mode; // the look's light or dark version, or the Mac's
   if (b?.scheme === 'day' || b?.scheme === 'night') c.scheme = b.scheme; // the Mac's appearance, as the page reports it
+  if (typeof b?.count === 'boolean') c.count = b.count; // whether a day of use is counted (chat/count.mjs)
+  if (b?.told === true) c.told = true; // the learner has been shown that days of use are counted
   return c;
 }

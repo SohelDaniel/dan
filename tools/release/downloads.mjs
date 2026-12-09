@@ -20,8 +20,14 @@
 // A real first install or update comes with a fetch of the app, which is how a lone fetch is known; it is
 // written down in strays.tsv (`tutor release stray`) and left out of what is said from then on.
 //
+// Days of use: from the release after 1.3.0 an installed Dan asks for one more file of its own release once on a
+// day the tutor answers in it (chat/count.mjs; the learner turns it off in Settings). Its count is `used`: how
+// many days Dan was used, all installs of that release together. What it grew by between two readings a day
+// apart is how many installs were in use that day. A request, as every count here: it says nothing of who, and
+// whoever opens the file from the release's page is in it.
+//
 // Four files in one folder (docs/downloads, which the public repository ignores), tabs between the fields:
-//   counts.tsv    day tag system app line list first updates   a row whenever a release's numbers for a system have changed
+//   counts.tsv    day tag system app line list first updates used   a row whenever a release's numbers for a system have changed
 //   traffic.tsv   day views visitors clones cloners   the repository page's days (GitHub forgets them after 14)
 //   mine.tsv      when tag system n who note       this Mac's own fetches of the app, one row a sitting
 //   strays.tsv    when tag system which n note     lone fetches of a counting file (`which`: first or updates)
@@ -35,11 +41,11 @@ import { page } from './downloads-page.mjs'; // the two name each other: neither
 // install line is run, whatever comes of it), `list` what the installer and "Check for updates" both read,
 // `first` and `updates` the file an installer asks for after a first install and after an update.
 export const SYSTEMS = {
-  mac: { name: 'the Mac', app: (f) => f.endsWith('.tar.gz'), line: 'install.sh', list: 'latest.txt', first: 'first-install-macos.txt', updates: 'update-macos.txt' },
-  windows: { name: 'Windows', app: (f) => f.endsWith('.zip'), line: 'install.ps1', list: 'latest-windows.txt', first: 'first-install-windows.txt', updates: 'update-windows.txt' },
+  mac: { name: 'the Mac', app: (f) => f.endsWith('.tar.gz'), line: 'install.sh', list: 'latest.txt', first: 'first-install-macos.txt', updates: 'update-macos.txt', used: 'used-macos.txt' },
+  windows: { name: 'Windows', app: (f) => f.endsWith('.zip'), line: 'install.ps1', list: 'latest-windows.txt', first: 'first-install-windows.txt', updates: 'update-windows.txt', used: 'used-windows.txt' },
 };
-const COUNTS = ['day', 'tag', 'system', 'app', 'line', 'list', 'first', 'updates'];
-const KEPT = ['app', 'line', 'list', 'first', 'updates']; // the numbers of a row
+const COUNTS = ['day', 'tag', 'system', 'app', 'line', 'list', 'first', 'updates', 'used'];
+const KEPT = ['app', 'line', 'list', 'first', 'updates', 'used']; // the numbers of a row
 const TRAFFIC = ['day', 'views', 'visitors', 'clones', 'cloners'];
 const MINE = ['when', 'tag', 'system', 'n', 'who', 'note'];
 const STRAYS = ['when', 'tag', 'system', 'which', 'n', 'note'];
@@ -63,7 +69,7 @@ export function counted(releases) {
       const files = (r.assets ?? []).filter((a) => s.app(a.name) || a.name === s.line || a.name === s.list);
       const sum = (is) => files.filter((a) => is(a.name)).reduce((n, a) => n + (Number(a.download_count) || 0), 0);
       const one = (name) => { const a = (r.assets ?? []).find((a) => a.name === name); return a ? Number(a.download_count) || 0 : null; }; // null: a release without that file
-      if (files.length) rows.push({ tag: r.tag_name, system, app: sum(s.app), line: sum((f) => f === s.line), list: sum((f) => f === s.list), first: one(s.first), updates: one(s.updates) });
+      if (files.length) rows.push({ tag: r.tag_name, system, app: sum(s.app), line: sum((f) => f === s.line), list: sum((f) => f === s.list), first: one(s.first), updates: one(s.updates), used: one(s.used) });
     }
   }
   return rows;
@@ -97,6 +103,31 @@ export function lately(history, days = 3) {
   }
   return [...by].sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, days)
     .map(([day, more]) => ({ day, more: [...more].map(([key, n]) => ({ tag: key.split(' ')[0], system: key.split(' ')[1], n })) }));
+}
+
+// The days of use, as the readings show them: { all: { mac, windows }, days: [{ day, mac, windows }] (oldest first:
+// what each system's number grew by at that day's reading), week, month (the last 7 and 30 days, both systems) },
+// or null when no release counts them yet. A reading a day is what makes a day's growth "installs in use that
+// day"; readings further apart add their days up.
+export function use(history, today) {
+  const last = new Map(), by = new Map(), all = Object.fromEntries(Object.keys(SYSTEMS).map((s) => [s, 0]));
+  let counts = false;
+  for (const r of [...history].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+    const used = num(r.used), key = r.tag + ' ' + r.system;
+    if (used === null || !TAG.test(r.tag) || !SYSTEMS[r.system]) continue;
+    counts = true;
+    const n = used - (last.get(key) ?? 0);
+    last.set(key, used);
+    if (n <= 0) continue;
+    all[r.system] += n;
+    const d = by.get(r.day) ?? { day: r.day, ...Object.fromEntries(Object.keys(SYSTEMS).map((s) => [s, 0])) };
+    d[r.system] += n;
+    by.set(r.day, d);
+  }
+  if (!counts) return null;
+  const days = [...by.values()], within = (n) => days.filter((d) => (Date.parse(today) - Date.parse(d.day)) / 86400000 < n)
+    .reduce((sum, d) => sum + Object.keys(SYSTEMS).reduce((m, s) => m + d[s], 0), 0);
+  return { all, days, week: today ? within(7) : null, month: today ? within(30) : null };
 }
 
 // How many of a system's downloads were anybody else's: [at least, at most]. A row of mine.tsv is one sitting
@@ -213,6 +244,11 @@ export function report({ history, mine, strays = [], taken, daily, today }) {
       if (n) out.push(`  ${r.tag} on ${SYSTEMS[r.system].name}: ${n} more of these than its app was fetched for, so ${n === 1 ? 'one is' : 'they are'} no install (tutor release stray ${r.tag.slice(1)} ${r.system} first|update ${n} "what")`);
     }
   }
+  const u = use(history, today); // the days Dan was used, where a release counts them
+  if (u) {
+    out.push(`  days of use (an installed Dan says so once on a day it teaches): ${Object.entries(SYSTEMS).map(([system, s]) => `${s.name} ${u.all[system]}`).join(', ')}; ${u.week} in the last 7 days, ${u.month} in the last 30`);
+    for (const d of u.days.slice(-3).reverse()) out.push(`           ${d.day}: ${Object.entries(SYSTEMS).filter(([system]) => d[system]).map(([system, s]) => `${s.name} ${plural(d[system], 'install')} in use`).join(', ')}`);
+  }
   const tags = [...new Set(now.map((r) => r.tag))], shown = tags.slice(0, 3);
   const said = (r) => `${SYSTEMS[r.system].name} ${r.app}${r.first === null || r.updates === null ? '' : ` (${r.first} new, ${plural(r.updates, 'update')})`}${r.line === null ? '' : `, the line ${r.line}`}`;
   for (const tag of shown) out.push(`  ${tag.padEnd(8)} ${now.filter((r) => r.tag === tag).map(said).join('; ')}`);
@@ -298,7 +334,7 @@ function main(argv) {
     let taken = null;
     try { taken = JSON.parse(read(opt.stamp)); } catch { /* never taken */ }
     fs.mkdirSync(path.dirname(opt.out), { recursive: true });
-    fs.writeFileSync(opt.out, page({ ...kept(opt.dir), taken, daily: opt.daily, today: day }));
+    fs.writeFileSync(opt.out, page({ ...kept(opt.dir), taken, daily: opt.daily, today: day, repo: opt.repo }));
     console.log(`the downloads as a page: ${opt.out}`);
   } else { console.error('downloads.mjs status|snapshot|mine|stray|page'); return 1; }
   return 0;

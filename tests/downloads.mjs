@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { counted, standing, added, lately, others, ownRow, mineRow, cleared, tooMany, strayRow, trafficWith, report, snapshot, kept, table, series, SYSTEMS } from '../tools/release/downloads.mjs';
+import { counted, standing, added, lately, others, ownRow, mineRow, cleared, tooMany, strayRow, trafficWith, report, snapshot, kept, table, series, use, SYSTEMS } from '../tools/release/downloads.mjs';
 import { page, chart } from '../tools/release/downloads-page.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,7 +23,7 @@ const release = (tag, mac, windows, more = {}) => ({ tag_name: tag, ...more, ass
 const github = [release('v1.1.0', [3, 2, 4], [2, 3, 2]), release('v1.0.2', [6, 6, 6], null), release('v9.9.9', [50, 50, 50], null, { draft: true }),
   { tag_name: 'nightly', assets: [file('Dan-nightly.tar.gz', 7)] }];
 const now = counted(github);
-const before = { first: null, updates: null }; // a release from before the installers said which it was
+const before = { first: null, updates: null, used: null }; // a release from before the installers said which it was, and before Dan counted its days of use
 check('each release has a row for each system that has a file there', same(now, [
   { tag: 'v1.1.0', system: 'mac', app: 3, line: 2, list: 4, ...before }, { tag: 'v1.1.0', system: 'windows', app: 2, line: 3, list: 2, ...before },
   { tag: 'v1.0.2', system: 'mac', app: 6, line: 6, list: 6, ...before }]), now);
@@ -35,8 +35,8 @@ check('nothing from GitHub reads as nothing', same(counted(undefined), []) && sa
 // ---- first installs and updates apart: the file an installer asks for after each
 const told = (tag, mac, windows, firsts) => { const r = release(tag, mac, windows); r.assets.push(file('first-install-macos.txt', firsts[0]), file('update-macos.txt', firsts[1]), file('first-install-windows.txt', firsts[2]), file('update-windows.txt', firsts[3])); return r; };
 const apart = counted([told('v1.2.1', [7, 9, 12], [4, 5, 6], [2, 3, 1, 0]), ...github]);
-check('a release whose installers say which it was has both counts for each system', same(apart[0], { tag: 'v1.2.1', system: 'mac', app: 7, line: 9, list: 12, first: 2, updates: 3 })
-  && same(apart[1], { tag: 'v1.2.1', system: 'windows', app: 4, line: 5, list: 6, first: 1, updates: 0 }), apart.slice(0, 2));
+check('a release whose installers say which it was has both counts for each system', same(apart[0], { tag: 'v1.2.1', system: 'mac', app: 7, line: 9, list: 12, first: 2, updates: 3, used: null })
+  && same(apart[1], { tag: 'v1.2.1', system: 'windows', app: 4, line: 5, list: 6, first: 1, updates: 0, used: null }), apart.slice(0, 2));
 check('a release from before has neither, which is not the same as none', apart[2].first === null && apart[2].updates === null && apart[1].updates === 0, apart[2]);
 check('the four files alone make no row: a release for the Mac that carries them has none for Windows', counted([{ tag_name: 'v1.3.0', assets: [file('Dan-1.3.0-macos-arm64.tar.gz', 1), file('install.sh', 1), file('latest.txt', 1),
   file('first-install-macos.txt', 1), file('update-macos.txt', 0), file('first-install-windows.txt', 0), file('update-windows.txt', 0)] }]).map((r) => r.system).join() === 'mac');
@@ -238,7 +238,35 @@ check('the release tool makes and publishes the very files the count reads', nam
 check("and each installer asks for its system's two, by those names", text4('install.sh').includes('/$2-macos.txt') && /count "\$version" first-install; else count "\$version" update/.test(text4('install.sh'))
   && text4('install.ps1').includes('/$what-windows.txt') && /'first-install' \} else \{ 'update' \}/.test(text4('install.ps1'))
   && same(names, ['first-install-macos.txt', 'update-macos.txt', 'first-install-windows.txt', 'update-windows.txt']));
-check('the history file is told of its two new fields where it is made', text4('tools/release/downloads.mjs').includes("'list', 'first', 'updates']"));
+check('the history file is told of its new fields where it is made', text4('tools/release/downloads.mjs').includes("'list', 'first', 'updates', 'used']"));
+
+// ---- days of use: the file an installed Dan asks for once on a day it teaches
+const usedIn = (tag, mac, windows) => { const r = told(tag, [5, 5, 5], [3, 3, 3], [1, 1, 1, 1]); r.assets.push(file('used-macos.txt', mac), file('used-windows.txt', windows)); return r; };
+const useOne = counted([usedIn('v1.4.0', 2, 0)]);
+check('a release that counts days of use has the count for each system', useOne[0].used === 2 && useOne[1].used === 0, useOne);
+let useHist = added([], counted([told('v1.3.0', [9, 9, 9], [4, 4, 4], [2, 2, 1, 1])]), '2026-12-09');
+check('with no release that counts them there are no days of use to speak of', use(useHist, '2026-12-12') === null && !report({ history: useHist, mine: [], taken: null, daily: 'on', today: '2026-12-12' }).join('\n').includes('days of use'));
+useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.0', 0, 0)]), '2026-12-10'));
+check('a release that has counted none yet says so as nothing', same(use(useHist, '2026-12-12'), { all: { mac: 0, windows: 0 }, days: [], week: 0, month: 0 }), use(useHist, '2026-12-12'));
+useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.0', 3, 1)]), '2026-12-11'));
+useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.0', 5, 1)]), '2026-12-12'));
+useHist = useHist.concat(added(useHist, counted([usedIn('v1.4.1', 2, 2), usedIn('v1.4.0', 6, 1)]), '2026-12-13'));
+const useNow = use(useHist, '2026-12-13');
+check('what the count grew by at a day\'s reading is the installs in use that day, releases together', same(useNow.days, [{ day: '2026-12-11', mac: 3, windows: 1 }, { day: '2026-12-12', mac: 2, windows: 0 }, { day: '2026-12-13', mac: 3, windows: 2 }]), useNow.days);
+check('and the sums: all, the last 7 days, the last 30', same(useNow.all, { mac: 8, windows: 3 }) && useNow.week === 11 && useNow.month === 11 && use(useHist, '2026-12-19').week === 5 && use(useHist, '2027-01-20').month === 0, useNow);
+const useSaid = report({ history: useHist, mine: [], taken: null, daily: 'on', today: '2026-12-13' }).join('\n');
+check('status says the days of use and the newest days', useSaid.includes('days of use') && useSaid.includes('the Mac 8, Windows 3; 11 in the last 7 days, 11 in the last 30') && useSaid.includes('2026-12-13: the Mac 3 installs in use, Windows 2 installs in use'), useSaid);
+const usePage = page({ history: useHist, mine: [], taken: { day: '2026-12-13' }, daily: 'on', today: '2026-12-13', repo: 'someone/dan' });
+check('the page has them as a number, a table and a sentence to quote', usePage.includes('<span>Days of use</span><b>11</b>') && usePage.includes('<h2>Days of use</h2>') && usePage.includes('<td>2026-12-12</td><td>2</td><td></td>')
+  && usePage.includes('In use on 11 install-days in the last 30 days (11 in the last 7).'), usePage.slice(usePage.indexOf('Days of use'), usePage.indexOf('Days of use') + 200));
+check('what is quoted is the careful end, with its source and its day, and never "users"', /Downloaded at least \d+ times by other people \(Mac \d+, Windows \d+\), over 3 releases since 2026-12-09\./.test(usePage)
+  && usePage.includes('api.github.com/repos/someone/dan/releases') && usePage.includes('read 2026-12-13') && !/\busers\b(?!")/.test(usePage.replace('never "users"', '')), usePage.slice(usePage.indexOf('To quote'), usePage.indexOf('To quote') + 500));
+check('a page with no release that counts use says nothing of it', !page({ history: added([], counted(github), '2026-12-08'), mine: [], taken: null, daily: 'off', today: '2026-12-08' }).includes('Days of use'));
+// the names of the two files: the release tool makes and publishes them, the app asks for its system's
+const appCount = await import(new URL('../chat/count.mjs', import.meta.url));
+const usedNames = Object.values(SYSTEMS).map((s) => s.used);
+check('the release tool makes and publishes the files days of use are counted by, and the app asks for those', /USED=\(([^)]*)\)/.exec(tool)?.[1].split(/\s+/).sort().join() === [...usedNames].sort().join()
+  && tool.includes('for f in $USED; do') && tool.includes('$OUT/out/${^USED}') && same(Object.values(appCount.FILES), usedNames) && same(Object.keys(appCount.FILES), Object.keys(SYSTEMS)), usedNames);
 
 console.log(failed ? `\n${failed} FAILED` : '\ndownloads: all ok');
 process.exit(failed ? 1 : 0);

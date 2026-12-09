@@ -442,6 +442,10 @@
     <div class="cmd"><code id="updCmd"></code><button class="btn" data-copy="updCmd">Copy</button></div>
     <p><a id="updPage" target="_blank" rel="noopener">How updating works</a></p>
   </div>
+  <div id="countRow" hidden>
+    <label>Count the days I use Dan <input type="checkbox" id="countOn"></label>
+    <p>On a day you learn with Dan, it fetches one small file from GitHub. GitHub tells Dan's maker how many times that file was fetched, and nothing else: no name, nothing about you or your lessons.</p>
+  </div>
   <h2 class="next">What the tutor takes</h2>
   <div id="meter"></div>
   <h2 class="next">How the tutor teaches you</h2>
@@ -752,6 +756,14 @@ async function deleteChat(s) {
   });
 }
 let toastTimer = null;
+// Said once, before anything is counted: an installed Dan counts the days it is used (chat/count.mjs).
+function countNote() {
+  const a = info.about || {};
+  if (!a.installed || a.count === false || a.countTold) return;
+  a.countTold = true;
+  toast('Dan counts the days it is used. Nothing says who you are.', 'Settings', () => $('#settings').click());
+  post('/api/count', { told: true });
+}
 function toast(text, action = '', run = null) {
   const t = $('#toast');
   clearTimeout(toastTimer);
@@ -925,6 +937,7 @@ function emptyState() {
 }
 async function load() {
   info = await get('/api/info');
+  countNote();
   flagSetup(); offerSetup();
   current = info.session;
   if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
@@ -1474,6 +1487,8 @@ function aboutNotes() {
   const a = info.about || {};
   $('#aboutVersion').textContent = a.installed ? `Dan ${a.version}` : 'Dan, run from its repository: git updates it.';
   $('#updCheck').hidden = !a.installed;
+  $('#countRow').hidden = !a.installed; // a Dan run from its repository counts nothing
+  $('#countOn').checked = a.count !== false;
   $('#updNote').textContent = ''; $('#updHow').hidden = true;
 }
 function updShow(r) {
@@ -1580,6 +1595,7 @@ function lookPicked() {
 $('#look').onchange = (e) => post('/api/look', { look: e.target.value }).then(dress).then(lookPicked);
 $('#mode').onchange = (e) => post('/api/look', { mode: e.target.value }).then(dress).then(lookPicked);
 $('#voice').onchange = (e) => post('/api/voice', { on: e.target.checked });
+$('#countOn').onchange = (e) => post('/api/count', { on: e.target.checked });
 $('#voiceId').onchange = (e) => post('/api/voice', { voice: e.target.value });
 load().then(() => {
   const m = /^#course\/([a-z0-9-]+)$/.exec(location.hash);

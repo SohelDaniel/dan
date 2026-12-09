@@ -1,7 +1,7 @@
 // The downloads as a page to look at: `tutor release page`. One file that fetches nothing: what is kept in
 // docs/downloads as a number for each system, a line for each system over the days, the releases and the days
 // as tables. It shows the same numbers `tutor release status` prints and makes none of its own.
-import { SYSTEMS, standing, cleared, others, lately, series } from './downloads.mjs';
+import { SYSTEMS, standing, cleared, others, lately, series, use } from './downloads.mjs';
 
 // One colour a system, by day and by night. The two were checked apart for colour-blind eyes on both grounds;
 // words stay in the page's ink, and each line carries its name at its end.
@@ -67,6 +67,7 @@ figure { margin: 0; position: relative; } svg { display: block; width: 100%; hei
 .cross { stroke: var(--quiet); stroke-width: 1; }
 #tip { position: absolute; top: 8px; pointer-events: none; background: var(--ground); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; visibility: hidden; }
 table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: right; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--rule); }
+.quote { margin: 0 0 8px; padding-left: 20px; max-width: 64ch; } .quote li { margin: 0 0 6px; }
 th { font-weight: 500; font-size: 13px; } th:first-child, td:first-child { text-align: left; } details { margin-top: 10px; } summary { cursor: pointer; font-size: 13px; }
 `;
 
@@ -89,8 +90,8 @@ document.getElementById('over').addEventListener('pointerleave', hide);
 
 // The page. `history`, `mine`, `traffic`: what is kept; `taken`: the last reading or null; `daily`: 'on' or
 // 'off'; `today`: the day it is.
-export function page({ history, mine, strays = [], traffic = [], taken, daily, today }) {
-  const now = cleared(standing(history), strays), days = series(history, today);
+export function page({ history, mine, strays = [], traffic = [], taken, daily, today, repo = '' }) {
+  const now = cleared(standing(history), strays), days = series(history, today), used = use(history, today);
   const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dan: downloads</title><style>${STYLE}</style></head><body><main>`;
   if (!now.length || !days.length) return `${head}<h1>Dan: downloads</h1><p>Nothing has been counted yet: <code>tutor release snapshot</code> takes a reading.</p></main></body></html>`;
   const out = [head, '<h1>Dan: downloads</h1>',
@@ -101,6 +102,7 @@ export function page({ history, mine, strays = [], traffic = [], taken, daily, t
     const [least, most] = others(rows, mine);
     out.push(`<div class="tile"><span>${esc(Name(system))}</span><b>${rows.reduce((n, r) => n + r.app, 0)}</b><span>${range(least, most)} by others than this Mac</span></div>`);
   }
+  if (used) out.push(`<div class="tile"><span>Days of use</span><b>${Object.values(used.all).reduce((n, v) => n + v, 0)}</b><span>${used.week} in the last 7 days, ${used.month} in the last 30</span></div>`);
   if (taken?.page) out.push(`<div class="tile"><span>The repository's page</span><b>${esc(taken.page.views)}</b><span>views by ${esc(taken.page.visitors)} visitors in 14 days</span></div>`);
   out.push(`<div class="tile"><span>The daily count</span><b>${daily === 'on' ? 'on' : 'off'}</b><span>${daily === 'on' ? 'a reading each day by itself' : 'tutor release daily on'}</span></div>`, '</div>');
 
@@ -115,6 +117,13 @@ export function page({ history, mine, strays = [], traffic = [], taken, daily, t
     + grew.map((d) => `<tr><td>${esc(d.day)}</td>${c.systems.map((s) => { const n = d.more.filter((m) => m.system === s).reduce((a, m) => a + m.n, 0); return `<td>${n ? '+' + n : ''}</td>`; }).join('')}`
       + `<td>${esc([...new Set(d.more.map((m) => m.tag))].join(', '))}</td></tr>`).join('') + '</table>');
 
+  if (used) out.push('<h2>Days of use</h2>', used.days.length
+    ? `<table><tr><th>Day read</th>${Object.keys(SYSTEMS).map((s) => `<th>${esc(Name(s))}: installs in use</th>`).join('')}</tr>`
+      + [...used.days].reverse().map((d) => `<tr><td>${esc(d.day)}</td>${Object.keys(SYSTEMS).map((s) => `<td>${d[s] || ''}</td>`).join('')}</tr>`).join('') + '</table>'
+    : '<p>None counted yet.</p>',
+    '<p class="quiet" style="margin-top:8px">An installed Dan asks GitHub for one small file once on a day the tutor answers in it, unless its learner turned that off in Settings. '
+    + 'With a reading a day, what the number grew by is how many installs were in use that day. Your own Dan is among them, and so is anybody who opens the file from the release\'s page.</p>');
+
   const tags = [...new Set(now.map((r) => r.tag))], of = (tag, system) => now.find((r) => r.tag === tag && r.system === system);
   const apart = now.some((r) => r.first !== null && r.updates !== null); // some release's installer says which it was: two more columns
   const which = (r) => (apart ? `<td>${cell(r?.first)}</td><td>${cell(r?.updates)}</td>` : ''), lone = now.reduce((n, r) => n + r.lone, 0);
@@ -128,6 +137,15 @@ export function page({ history, mine, strays = [], traffic = [], taken, daily, t
   if (seen.length) out.push('<h2>The repository\'s page, by day</h2>', '<table><tr><th>Day</th><th>Views</th><th>Visitors</th><th>Clones</th><th>Cloners</th></tr>'
     + seen.map((r) => `<tr><td>${esc(r.day)}</td><td>${cell(r.views)}</td><td>${cell(r.visitors)}</td><td>${cell(r.clones)}</td><td>${cell(r.cloners)}</td></tr>`).join('') + '</table>',
     '<p class="quiet" style="margin-top:8px">Clones are mostly crawlers. GitHub forgets these days after two weeks, which is why they are kept here.</p>');
+
+  // Sentences that can be said elsewhere as they stand: the careful end of each range, what was counted, by whom, when.
+  const least = Object.keys(SYSTEMS).map((system) => [system, others(now.filter((r) => r.system === system), mine)[0]]).filter(([system]) => now.some((r) => r.system === system));
+  const since = history.map((r) => r.day).filter(Boolean).sort()[0], read = taken?.day ?? today;
+  out.push('<h2>To quote</h2>', '<ul class="quote">',
+    `<li>Downloaded at least ${least.reduce((n, [, v]) => n + v, 0)} times by other people (${least.map(([system, v]) => `${esc(Name(system))} ${v}`).join(', ')}), over ${tags.length} release${tags.length === 1 ? '' : 's'} since ${esc(since)}.</li>`,
+    used ? `<li>In use on ${used.month} install-days in the last 30 days (${used.week} in the last 7).</li>` : '',
+    `<li>Source: GitHub's own count of each release file${repo ? `, public at <code>api.github.com/repos/${esc(repo)}/releases</code>` : ''}, read ${esc(read)}. The developer's own test downloads are taken out.</li>`,
+    '</ul>', '<p class="quiet">These count requests, not people: say "downloads" and "install-days", never "users".</p>');
 
   out.push('<h2>What the number is</h2>',
     '<p>A request that reached GitHub\'s address for the file, whether or not the file then arrived. One address asking again within seconds is counted once, and two minutes later again. '

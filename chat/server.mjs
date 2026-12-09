@@ -44,7 +44,8 @@ import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
 import { WORK, ENGINE, INSTALLED, VERSION, kept, work } from './paths.mjs';
-import { whereIs, open as openInSystem, reveal, portHolders, videosHome, pageFor, spawn, spawnSeen } from './system.mjs';
+import { count as countUse } from './count.mjs';
+import { WINDOWS, whereIs, open as openInSystem, reveal, portHolders, videosHome, pageFor, spawn, spawnSeen } from './system.mjs';
 import * as update from './update.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)); // the server's own files: the page, the icons, the openings
@@ -70,6 +71,10 @@ const { model: defaultModel, effort: defaultEffort } = modelOf(saved, flag); // 
 // (mac: its appearance as the page last reported it, kept as `scheme` in the file).
 let look = lookOf(saved.look), mode = modeOf(saved.mode), mac = saved.scheme === 'day' ? 'day' : 'night';
 const scheme = () => schemeOf(mode, mac);
+// A day of use is counted (chat/count.mjs) unless the learner said no in Settings, and not before the page has
+// told them that it is (`told`: a note shown once, kept).
+let counting = saved.count !== false, told = saved.countTold === true;
+const used = () => countUse({ installed: INSTALLED, version: VERSION, system: WINDOWS ? 'windows' : 'mac', on: counting && told, stamp: work('.tutor_cache', 'used') });
 // A choice made in Settings takes effect and is kept at once (chat/settings.mjs).
 function choose(b) {
   const c = choices(b);
@@ -79,7 +84,9 @@ function choose(b) {
   if (c.look) look = lookOf(c.look);
   if (c.mode) mode = c.mode;
   if (c.scheme) mac = c.scheme;
-  writeSettings(SETTINGS, { voice, speed, mute: voiceOff, look, mode, scheme: mac, ...(saved.developer ? { developer: saved.developer } : {}) });
+  if ('count' in c) counting = c.count;
+  if (c.told) told = true;
+  writeSettings(SETTINGS, { voice, speed, mute: voiceOff, look, mode, scheme: mac, ...(counting ? {} : { count: false }), ...(told ? { countTold: true } : {}), ...(saved.developer ? { developer: saved.developer } : {}) });
 }
 // what a stage (the lesson's, a video's) is told about the voice and the look
 const voiceArgs = () => [...(mute ? ['--mute'] : []), ...(voice ? ['--voice-id', voice] : []), ...(rate !== 1 ? ['--rate', String(rate)] : [])];
@@ -783,6 +790,7 @@ function runTurn(text, source, model = defaultModel, attached = []) {
       fs.writeFileSync(file('state.dan'), state);
       snapshotFrame(live);
       cover(S.id); // the Lessons page's picture of this lesson, drawn now so that it is there when the page is opened
+      used(); // a day on which the tutor answered is a day of use: counted once, and nobody waits for it
       msg.stage = { ok: c.ok, lints: c.lints, turn, state: read('state.dan') };
       broadcast({ t: 'stage', ...msg.stage });
     } else S.lints = computeIssues;
@@ -902,7 +910,7 @@ signedNow(); // asked as the server starts, so the first page already knows
 const setup = () => ({ claude: !!claudeAt(), signedIn: claudeAt() ? signed.is : null, voiceKey: !!voiceKey(), ffmpeg: onPath('ffmpeg') });
 const setupSteps = () => ({ install: CLAUDE_INSTALL, signIn: signInLine() }); // the set-up's own lines to paste
 // which Dan this is: a release's version in an installed app, "dev" in a checkout of the repository
-const about = () => ({ version: update.numbers(VERSION) ? VERSION : 'dev', installed: INSTALLED, page: update.PAGE });
+const about = () => ({ version: update.numbers(VERSION) ? VERSION : 'dev', installed: INSTALLED, page: update.PAGE, count: counting, countTold: told });
 
 // ------------------------------------------------------------ the voices Inworld offers (asked once per run)
 let voices = null;
@@ -1181,6 +1189,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/chat') { const r = chatMenu(b); return json(res, { ...r, session: S.id }, r.error ? 409 : 200); }
   if (url.pathname === '/api/look') { wear({ look: b.look, mode: b.mode }); return json(res, pageTheme({ look, scheme: scheme(), mode, tutor: TUTOR })); } // a look, or its light or dark version, picked in Settings
   if (url.pathname === '/api/speed') { const r = setSpeed(b); return json(res, r, r.error ? 400 : 200); }
+  if (url.pathname === '/api/count') { choose({ count: b.on, told: b.told }); return json(res, { count: counting }); } // Settings: whether a day of use is counted; the page: that it has said so
   if (url.pathname === '/api/voice') { // on/off, which voice: the stage restarts on the current scene
     choose({ on: b.on, voice: b.voice });
     fs.writeFileSync(file('live.dan'), atRest());
