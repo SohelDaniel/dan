@@ -15,8 +15,9 @@ namespace mk::calc {
 // false: no function of that name takes that many numbers
 bool fn(const std::string &name, const std::vector<double> &args, double &out);
 
-// The i-th draw of stream j: a number in [0, 1) that depends on nothing else
-double uniform(double i, double j = 0);
+// The i-th draw of stream j: a number in [0, 1) that depends on nothing else. k is one more number to tell draws
+// apart by, for a simulation whose two counters are i and j; left at 0 it is the draw of i and j alone
+double uniform(double i, double j = 0, double k = 0);
 
 // Which arguments of a function are whole numbers by what the function is (bit i: argument i): the n of fact(n),
 // both of choose(n, k), the number and the width of unsigned(x, 8), the numbers that say which draw. 0: none

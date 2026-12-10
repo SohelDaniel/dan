@@ -3186,6 +3186,36 @@ TEST_CASE("a number the learner moves reruns a simulation: the same sixty games,
   for (int g = 1; g <= 60; g++) CHECK(valueOf(again, "g" + std::to_string(g), "heads") == half[g - 1]);
 }
 
+
+// As a real lesson on the bell curve wrote it: a loaded die is a coin (does this roll come up 1?) and a fair die
+// behind it, roll i of game g. The coin needs a draw that is not the die's own, so it is given a number of its own.
+static const char *kLoaded = "schema numberline prop=avg range=[1,6] bin=0.25\n"
+                             "mark n param value=4 range=[1,30] set=learner label=\"dice\"\n"
+                             "mark w param value=0.5 range=[0,1] set=learner label=\"how loaded\"\n"
+                             "each g in 1..40: mark g{g} dot game avg={sum(i, 1, n, if(coin(w, i, g, 3), 1, randint(1, 6, i, g)))/n}\n"
+                             "each g in 1..40: mark f{g} label fair={sum(i, 1, n, randint(1, 6, i, g))/n} label=\"\"\n";
+
+TEST_CASE("a draw takes a third number: every game of a loaded die has its average, a place and no lint") {
+  Engine e(instant());
+  played(e, kLoaded);
+  CHECK(!hasLint(e, "is not a number"));
+  int moved = 0;
+  for (int g = 1; g <= 40; g++) {
+    const double avg = valueOf(e, "g" + std::to_string(g), "avg"), fair = valueOf(e, "f" + std::to_string(g), "fair");
+    REQUIRE_MESSAGE((avg >= 1 && avg <= 6), "game " << g << " has the average " << avg);
+    CHECK(avg <= fair); // a roll the coin took is a 1, the others are the fair die's own
+    moved += avg < fair;
+  }
+  CHECK(moved > 25); // four rolls a game at a chance of a half: nearly every game has one
+  e.appendText("morph w.value -> 0\n");
+  e.runToEnd();
+  for (int g = 1; g <= 40; g++) CHECK(valueOf(e, "g" + std::to_string(g), "avg") == valueOf(e, "f" + std::to_string(g), "fair"));
+  e.appendText("morph w.value -> 1\n");
+  e.runToEnd();
+  for (int g = 1; g <= 40; g++) CHECK(valueOf(e, "g" + std::to_string(g), "avg") == 1);
+  CHECK(!hasLint(e, "is not a number"));
+}
+
 TEST_CASE("a number in a base and a bound form are said as they are shown: 127 plus one in eight bits, the root of two") {
   Engine e(instant());
   played(e, "mark a param value=100 label=\"a\"\nmark b param value=27 label=\"b\"\n"

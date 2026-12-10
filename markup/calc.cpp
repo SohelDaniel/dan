@@ -35,10 +35,14 @@ uint64_t keyOf(double v) { // draws are asked for by whole numbers; any other nu
   std::memcpy(&bits, &v, sizeof bits);
   return bits ^ 0xD6E8FEB86659FD93ULL;
 }
-double draw(double i, double j, uint64_t salt) {
-  if (!std::isfinite(i) || !std::isfinite(j)) return NaN;
-  uint64_t h = mix(mix(keyOf(i) + 0x9E3779B97F4A7C15ULL) ^ mix(keyOf(j) + salt));
-  return (double)(h >> 11) * (1.0 / 9007199254740992.0); // the top 53 bits: [0, 1)
+// A draw is asked for by up to three numbers: which draw, of which stream, and one more for a simulation that has
+// spent both on its counters (flip i of game g: the coin beside the die of that flip needs a draw of its own). The
+// third is part of the draw only when it is not 0, so a draw asked for by two numbers is the number it always was.
+double draw(double i, double j, double k, uint64_t salt) {
+  if (!std::isfinite(i) || !std::isfinite(j) || !std::isfinite(k)) return NaN;
+  uint64_t h = mix(keyOf(i) + 0x9E3779B97F4A7C15ULL) ^ mix(keyOf(j) + salt);
+  if (const uint64_t further = keyOf(k)) h ^= mix(further + 0xC2B2AE3D27D4EB4FULL);
+  return (double)(mix(h) >> 11) * (1.0 / 9007199254740992.0); // the top 53 bits: [0, 1)
 }
 
 double factorial(double n) {
@@ -118,7 +122,7 @@ bool pattern(double v, double bits, uint64_t &out, int &n) {
 
 } // namespace
 
-double uniform(double i, double j) { return draw(i, j, 0xA24BAED4963EE407ULL); }
+double uniform(double i, double j, double k) { return draw(i, j, k, 0xA24BAED4963EE407ULL); }
 
 std::string inBase(double v, int base, int digits) {
   int64_t w;
@@ -143,7 +147,7 @@ unsigned wholeArgs(const std::string &n) {
     {"gcd", 3}, {"lcm", 3}, {"fact", 1}, {"choose", 3}, {"isprime", 1}, {"band", 3}, {"bor", 3}, {"bxor", 3},
     {"shl", 3}, {"shr", 3}, {"bit", 3}, {"ones", 1}, {"unsigned", 3}, {"signed", 3}, {"bnot", 3},
     {"bin", 3}, {"oct", 3}, {"hex", 3}, {"binompmf", 3}, {"binomcdf", 3}, {"poissonpmf", 1}, {"poissoncdf", 1},
-    {"geompmf", 1}, {"rand", 3}, {"randn", 3}, {"randint", 15}, {"coin", 6}};
+    {"geompmf", 1}, {"rand", 7}, {"randn", 7}, {"randint", 31}, {"coin", 14}};
   auto it = args.find(n);
   return it == args.end() ? 0 : it->second;
 }
@@ -226,21 +230,21 @@ bool fn(const std::string &n, const std::vector<double> &a, double &out) {
   }
   if (n == "erf" && c == 1) { out = std::erf(a[0]); return true; }
   if (n == "gamma" && c == 1) { out = std::tgamma(a[0]); return true; }
-  // ---- draws: the last one or two numbers say which draw (and of which stream)
-  if (n == "rand" && (c == 1 || c == 2)) { out = uniform(a[0], c == 2 ? a[1] : 0); return true; }
-  if (n == "randint" && (c == 3 || c == 4)) { // a whole number from a to b, both possible
-    double u = uniform(a[2], c == 4 ? a[3] : 0);
+  // ---- draws: the last numbers say which draw: one, or with it a stream, or with both one more (draw, above)
+  const auto at = [&](size_t i) { return i < c ? a[i] : 0.0; }; // a number left out is 0
+  if (n == "rand" && c >= 1 && c <= 3) { out = uniform(a[0], at(1), at(2)); return true; }
+  if (n == "randint" && c >= 3 && c <= 5) { // a whole number from a to b, both possible
+    double u = uniform(a[2], at(3), at(4));
     out = whole(a[0], p) && whole(a[1], q) && q >= p ? (double)p + std::floor(u * (double)(q - p + 1)) : NaN;
     return true;
   }
-  if (n == "coin" && (c == 2 || c == 3)) { // 1 with chance p: the same draw for every p, so it turns over once as p grows
-    double u = uniform(a[1], c == 3 ? a[2] : 0);
+  if (n == "coin" && c >= 2 && c <= 4) { // 1 with chance p: the same draw for every p, so it turns over once as p grows
+    double u = uniform(a[1], at(2), at(3));
     out = std::isnan(u) || std::isnan(a[0]) ? NaN : (double)(u < a[0]);
     return true;
   }
-  if (n == "randn" && (c == 1 || c == 2)) { // a standard normal draw (Box and Muller)
-    double j = c == 2 ? a[1] : 0;
-    double u = draw(a[0], j, 0x3C6EF372FE94F82BULL), v = draw(a[0], j, 0x1F83D9ABFB41BD6BULL);
+  if (n == "randn" && c >= 1 && c <= 3) { // a standard normal draw (Box and Muller)
+    double u = draw(a[0], at(1), at(2), 0x3C6EF372FE94F82BULL), v = draw(a[0], at(1), at(2), 0x1F83D9ABFB41BD6BULL);
     out = std::sqrt(-2 * std::log(1 - u)) * std::cos(2 * M_PI * v);
     return true;
   }

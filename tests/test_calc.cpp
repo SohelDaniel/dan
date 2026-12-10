@@ -166,6 +166,65 @@ TEST_CASE("draws: the same draw is the same number, and many of them are spread 
   CHECK(std::isnan(fn("randint", {6, 1, 0}))); // from 6 to 1 is no range
 }
 
+TEST_CASE("draws: a third number, for a simulation with two counters that needs a second draw of its own") {
+  // left out is 0, so every draw of before is the number it was
+  CHECK(calc::uniform(7, 2, 0) == calc::uniform(7, 2));
+  CHECK(calc::uniform(7, 0, 0) == calc::uniform(7));
+  CHECK(calc::uniform(7, 2, 1) != calc::uniform(7, 2));
+  CHECK(calc::uniform(7, 2, 1) != calc::uniform(7, 1, 2)); // which number stands where is part of which draw
+  CHECK(calc::uniform(7, 2, 1) != calc::uniform(7, 2, 2));
+  // the same on every system, for ever: worked out a second time in another language, as the three above
+  CHECK(calc::uniform(1, 1, 1) == Approx(0.869278492336206).epsilon(1e-15));
+  CHECK(calc::uniform(3, 1, 2) == Approx(0.8903349473392955).epsilon(1e-15));
+  CHECK(calc::uniform(3, 2, 1) == Approx(0.6868694223164441).epsilon(1e-15));
+  for (double i : {0.0, 1.0, 5.0}) {
+    CHECK(fn("rand", {i, 2, 0}) == fn("rand", {i, 2}));
+    CHECK(fn("randint", {1, 6, i, 2, 0}) == fn("randint", {1, 6, i, 2}));
+    CHECK(fn("coin", {0.4, i, 2, 0}) == fn("coin", {0.4, i, 2}));
+    CHECK(fn("randn", {i, 2, 0}) == fn("randn", {i, 2}));
+  }
+  // flip i of game g: the coin and the die of one flip are one draw (heads at 1/2 is the die at 1 to 3) unless the
+  // coin is given a number of its own, and then neither knows of the other
+  const int games = 200, flips = 100, n = games * flips;
+  int same = 0, own = 0, heads = 0, faces[7] = {0};
+  double sum = 0, normal = 0, normalSq = 0;
+  for (int g = 1; g <= games; g++) {
+    for (int i = 1; i <= flips; i++) {
+      const double die = fn("randint", {1, 6, (double)i, (double)g});
+      same += fn("coin", {0.5, (double)i, (double)g}) == (die <= 3);
+      const double coin = fn("coin", {0.5, (double)i, (double)g, 3});
+      own += coin == (die <= 3);
+      heads += (int)coin;
+      faces[(int)fn("randint", {1, 6, (double)i, (double)g, 3})]++;
+      const double u = fn("rand", {(double)i, (double)g, 3});
+      REQUIRE((u >= 0 && u < 1));
+      sum += u;
+      const double z = fn("randn", {(double)i, (double)g, 3});
+      normal += z;
+      normalSq += z * z;
+    }
+  }
+  CHECK(same == n);
+  CHECK(own / (double)n == Approx(0.5).epsilon(0.03));
+  CHECK(heads / (double)n == Approx(0.5).epsilon(0.03));
+  for (int f = 1; f <= 6; f++) CHECK_MESSAGE(faces[f] / (double)n == Approx(1 / 6.0).epsilon(0.06), "face " << f);
+  CHECK(sum / n == Approx(0.5).epsilon(0.02));
+  CHECK(normal / n == Approx(0).scale(1).epsilon(0.03));
+  CHECK(normalSq / n == Approx(1).epsilon(0.04));
+  for (int i = 0; i < 50; i++) { // on a number of its own a coin still turns over once as its chance grows
+    int turns = 0;
+    for (int p = 1; p <= 100; p++) turns += fn("coin", {p / 100.0, (double)i, 4, 3}) != fn("coin", {(p - 1) / 100.0, (double)i, 4, 3});
+    CHECK_MESSAGE(turns <= 1, "draw " << i);
+  }
+  CHECK(std::isnan(fn("coin", {0.5, 1, 1, NAN})));
+  CHECK(std::isnan(fn("randint", {1, 6, 1, 1, NAN})));
+  double out = 0; // and no more than three: a number too many is still said, not swallowed
+  CHECK(!calc::fn("rand", {1, 2, 3, 4}, out));
+  CHECK(!calc::fn("coin", {0.5, 1, 2, 3, 4}, out));
+  CHECK(!calc::fn("randint", {1, 6, 1, 2, 3, 4}, out));
+  CHECK(!calc::fn("randn", {1, 2, 3, 4}, out));
+}
+
 TEST_CASE("small linear algebra: det, the eigenvalues of a 2 by 2, dot and norm") {
   CHECK(fn("det", {2, 1, 1, 3}) == 5);
   CHECK(fn("det", {2, 0, 0, 0, 3, 0, 0, 0, 4}) == 24);
@@ -321,6 +380,10 @@ TEST_CASE("a number is read as a whole number only where a function takes one: i
   CHECK(value("bit(if(b > 2.2, b, 9), 0)", &s) == 0); // the test reads 2.37, the branch taken is the whole number asked for
   CHECK(value("randint(1, 6, b)", &s) == value("randint(1, 6, 2)")); // which draw is a whole number
   CHECK(value("coin(p, b)", &s) == value("coin(0.3, 2)"));
+  CHECK(value("coin(p, 1, 1, b)", &s) == value("coin(0.3, 1, 1, 2)")); // and so is each number after it
+  CHECK(value("rand(1, 1, b)", &s) == value("rand(1, 1, 2)"));
+  CHECK(value("randn(1, 1, b)", &s) == value("randn(1, 1, 2)"));
+  CHECK(value("randint(1, 6, 1, 1, b)", &s) == value("randint(1, 6, 1, 1, 2)"));
   CHECK(s.whole == false); // and afterwards the stage is read as before
 
   std::string err;
@@ -328,7 +391,10 @@ TEST_CASE("a number is read as a whole number only where a function takes one: i
   exprWholeNames(*parseExpr("choose(n, 2) + sin(x) + bit(a + b, 3 - k) + binompmf(j, m, p) + floor(t) + sum(i, 1, top, q)", err), names);
   std::sort(names.begin(), names.end());
   CHECK(names == std::vector<std::string>{"a", "b", "j", "k", "m", "n", "top"});
-  CHECK(calc::wholeArgs("coin") == 6);  // coin(p, i, stream): not the chance
+  CHECK(calc::wholeArgs("coin") == 14); // coin(p, i, stream, one more): not the chance
+  CHECK(calc::wholeArgs("randint") == 31);
+  CHECK(calc::wholeArgs("rand") == 7);
+  CHECK(calc::wholeArgs("randn") == 7);
   CHECK(calc::wholeArgs("sqrt") == 0);
 }
 
