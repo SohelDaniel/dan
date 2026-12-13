@@ -37,7 +37,7 @@ function listIn(dir) {
   return names.filter((d) => !d.startsWith('.')).flatMap((d) => {
     const m = readJson(path.join(dir, d, 'session.json'));
     return m ? [{ id: d, title: m.title || 'New chat', turns: m.turn || 0, updated: m.updated || 0, course: m.course || null, subject: m.subject || '',
-      named: !!m.named, from: m.from || null }] : []; // named: by the learner. from: the lesson and the sentence a card's side lesson was opened at
+      named: !!m.named, from: m.from || null, starter: m.starter || '' }] : []; // named: by the learner. from: the lesson and the sentence a card's side lesson was opened at. starter: the lesson that came with the app it was opened from
   }).sort((a, b) => b.updated - a.updated);
 }
 export const list = (root) => listIn(root);

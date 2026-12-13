@@ -1,0 +1,18 @@
+[
+ {"name": "tour", "subject": "", "ask": "Show me what you can do.", "title": "A tour: six little worlds"},
+ {"name": "standard-deviation", "subject": "statistics", "ask": "Explain what the standard deviation is."},
+ {"name": "derivative", "subject": "calculus", "ask": "What is a derivative?"},
+ {"name": "five-heads", "subject": "probability", "ask": "If I flip a coin 10 times, how likely are exactly 5 heads, and what changes if the coin is biased?"},
+ {"name": "farthest-throw", "subject": "physics", "ask": "Why does throwing a ball at 45° make it go the farthest? Let me try different angles myself."},
+ {"name": "expectation", "subject": "probability", "ask": "Explain what expectation is in probability."},
+ {"name": "permutations", "subject": "combinatorics", "ask": "Explain permutations."},
+ {"name": "span", "subject": "linear algebra", "ask": "Explain the span in linear algebra."},
+ {"name": "binary-search", "subject": "computer science", "ask": "How does binary search work?"},
+ {"name": "change-of-basis", "subject": "linear algebra", "ask": "Explain change of basis: the same point, written in a different basis."},
+ {"name": "limit", "subject": "calculus", "ask": "Explain the formal definition of a limit."},
+ {"name": "differential-equations", "subject": "calculus", "ask": "Explain ordinary differential equations."},
+ {"name": "latch", "subject": "computer science", "ask": "How does an AND-OR latch remember one bit?"},
+ {"name": "second-law", "subject": "physics", "ask": "Explain Newton's second law."},
+ {"name": "heart", "subject": "biology", "ask": "How does blood move through the heart?"},
+ {"name": "fractions", "subject": "algebra", "ask": "Why is the sum of two rational numbers rational?"}
+]

@@ -1,0 +1,28 @@
+title "How likely is exactly 5 heads in 10 flips?"
+part "Five heads, then a bent coin"
+schema numberline prop=heads range=[0,10] bin=1
+mark p param value=0.5 range=[0,1] set=learner label="chance of heads"
+mark ex tex tex="P(\text{exactly 5 heads}) = \val{binompmf(5, 10, p)}"
+Say: "Short answer: about a quarter of the time. Exactly, it's [ex]{binompmf(5, 10, p)}."
+each g in 1..120: mark g{g} dot game heads={sum(i, 1, 10, coin(p, i, g))}
+Say: "Here are {count(heads)} [game]games of ten flips each, every dot stacked on how many heads it got."
+Say: "They crowd around five, but three games in four land beside it, on four, six, or further out."
+morph ex.tex -> "P = \textcolor{ways}{\binom{10}{5}} \times \textcolor{each}{\left(\tfrac{1}{2}\right)^{10}} = \val{binompmf(5, 10, p)}" 1.2s
+mark wk1 brace of=ex[each] label="½ × ½ × … ten times = 1/1024"
+Say: "Why a quarter? Any one exact run, say heads, tails, heads and so on, has chance [ex[each]]a half, ten times over: one in 1024."
+mark wk2 brace of=ex[ways] label="(10·9·8·7·6)/(5·4·3·2·1) = 252"
+Say: "And there are [ex[ways]]252 different runs with exactly five heads, one for each way to pick which five flips are the heads."
+tool "Counting combinations"
+Say: "252 runs, each worth one in 1024: that's your quarter."
+hide wk1
+with hide wk2
+morph ex.tex -> "P = \textcolor{ways}{\binom{10}{5}}\; \textcolor{each}{p^5\,(1-p)^5} = \val{binompmf(5, 10, p)}" 1.2s
+Say: "Bend the coin and only [ex[each]]this part changes. The [ex[ways]]252 ways stay; each run now pays the coin's chance of heads for every head, and of tails for every tail."
+mark avg label heads={mean(heads)} value={mean(heads)} color=yellow label="average"
+Say: "Right now the [avg]average sits at {mean(heads)}."
+stress p
+Say: "Tilt the coin to |tilt|eighty percent heads."
+@tilt morph p.value -> 0.8 3s
+Say: "Every game slides right, the [avg]average moves to {mean(heads)}, and exactly five drops to [ex]{binompmf(5, 10, p)}."
+Say: "So bias doesn't change how many ways there are to get five; it piles the chance onto the runs that look like the coin, and the middle goes rare."
+Say: "The slider's yours, so try a coin that favours tails. Or if the 252 felt like magic, say so and I'll show where it comes from."

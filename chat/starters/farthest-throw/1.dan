@@ -1,0 +1,24 @@
+title "Why 45° goes farthest"
+schema plane x=[0,11] y=[0,6] grid=false
+mark th param value=30 range=[5,85] label="launch angle θ (°)" set=learner
+mark s param value=0
+mark ground line x1=0 y1=0 x2=11 y2=0
+mark arc path fn={x*tan(th*pi/180) - x^2/(20*cos(th*pi/180)^2)} domain=[0,{10*sin(2*th*pi/180)}] color=grey
+mark ball dot x={s*land.x} y={20*sin(th*pi/180)^2*(s - s^2)} r=8 trail=all color=orange label="ball"
+mark land dot x={10*sin(2*th*pi/180)} y=0 shape=diamond color=teal label="lands"
+mark R tex tex="\text{distance} = \frac{v^2}{g}\,\sin 2\theta = \val{10*sin(2*th*pi/180)}\,\text{m}"
+Say: "Same throwing speed every time; only the |go|angle changes. Here's thirty degrees."
+@go morph s.value 0 -> 1 1.5s ease=linear
+Say: "The distance depends on two things fighting each |other|other."
+@other morph R.tex -> "\text{distance} = \textcolor{blue}{\text{speed across}} \times \textcolor{red}{\text{time in the air}}" 1s
+Say: "Aim low and you move across fast, but you hit the ground almost at once. Aim high and you hang in the air, but barely move |across|across."
+@across morph R.tex -> "\text{distance} \propto \textcolor{blue}{\cos\theta}\times\textcolor{red}{\sin\theta} = \tfrac12\sin 2\theta" 1.2s
+Say: "Cos falls as sin rises. Their product peaks right where they're |equal|equal: forty-five degrees."
+@equal morph th.value 30 -> 45 1.5s
+Say: "Now ten |max|metres, the most this throw can do."
+@max morph R.tex -> "\text{distance} = \frac{v^2}{g}\,\sin 2\theta = \val{10*sin(2*th*pi/180)}\,\text{m}" 0.8s
+with indicate land
+Say: "Watch sixty: it lands |same|exactly where thirty did. Angles that pair up around forty-five tie."
+@same morph th.value 45 -> 60 1.5s
+Say: "Your turn: drag the angle slider and watch the landing spot. Try 20 and 70."
+Say: "One caveat: with air resistance the best angle drops a bit below forty-five. Want to see that?"

@@ -147,7 +147,7 @@ pack() { # pack VERSION local|full
   cp $REPO/README.md $REPO/LICENSE $home/                     # the prompt reads the language out of the README
   cp -R $REPO/themes $home/themes
   cp $REPO/chat/*.mjs $REPO/chat/index.html $REPO/chat/prompt.md $REPO/chat/course-prompt.md $REPO/chat/toolbox.md $home/chat/
-  cp -R $REPO/chat/examples $REPO/chat/openings $REPO/chat/icons $home/chat/
+  cp -R $REPO/chat/examples $REPO/chat/openings $REPO/chat/starters $REPO/chat/icons $home/chat/
   cp $REPO/tools/tex/tex2paths.mjs $REPO/tools/tex/package.json $home/tools/tex/
   # MathJax as the typesetter loads it (its compiled modules), and the one package those ask for by name
   local mj=$REPO/tools/tex/node_modules
@@ -268,6 +268,10 @@ Say: "Here it is."' > $box/elsewhere/f.dan
   local f failed=""
   for f in $home/chat/examples/*.dan $home/chat/openings/*.dan; do bare $dan $f --check >/dev/null 2>&1 || failed+="${f:t} "; done
   want "its worked examples and openings check clean" "$failed" ""
+  failed=""
+  for f in $home/chat/starters/*(N/); do cat $f/[0-9]*.dan > $box/elsewhere/starter.dan; bare $dan starter.dan --check >/dev/null 2>&1 || failed+="${f:t} "; done
+  [[ -d $home/chat/starters/tour ]] || failed="none are in it"
+  want "the lessons that come with it check clean" "$failed" ""
 
   # the server's own modules on the Node inside it: a computed scene on the Python inside it, in the sandbox
   print -r -- 'const [home, cache] = process.argv.slice(2);

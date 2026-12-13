@@ -1,0 +1,24 @@
+Say: "You dragged it to {c}: a short step backwards, and the [tip]tip stayed on the [L]line, as it always will."
+Say: "Same question, where can I get to, but now one thing changes. Put the first arrow back to |one|one arrow's worth."
+@one morph c.value -> 1 1s
+hide n
+mark d param value=1 range=[-3,3] label="how much of the second arrow" set=learner
+mark w vector x={2*c} y={c} dx={-2*d} dy={d} label="second arrow"
+Say: "Here's a [w]second arrow, two left and one up, starting where the first one ends. Adding arrows just means walking one, then the other, tip to tail."
+mark amt tex tex="\val{c} \times \textcolor{v}{\text{first}} \;+\; \val{d} \times \textcolor{w}{\text{second}}"
+Say: "So where you end up now depends on two [amt]amounts: how much of each arrow you walk."
+Say: "Can we reach the [P]spot we crossed out? Walk a little |more|more of the first, {c} arrows' worth,"
+@more morph c.value -> 1.25 1s
+Say: "then stretch the |s|second to {d}, and you |land|land right on it."
+@s morph d.value -> 1.75 1.2s
+@land hide x
+with mark ok check of=P
+Say: "Read it off the [amt]top: {c} of the first plus {d} of the second is exactly that spot."
+mark K line x={2*c} y={c} slope=-0.5 color=teal label="second arrow, any amount"
+Say: "And it's not just that spot. Hold the first amount still, and the [K]second arrow alone, stretched or flipped, reaches a whole line."
+Say: "Now slide the first amount, and that whole line |sweeps|sweeps across the plane."
+@sweeps morph c.value -> -3 1.8s
+morph c.value -> 3 3s
+Say: "It passes over every spot there is. So every spot is some of the first arrow plus some of the second: two arrows pointing different ways reach the whole flat plane."
+Say: "Both sliders are under the stage: pick any spot you like and try to land on it."
+Say: "That answers the guess: one arrow gives a line, two different arrows give everything. What we haven't asked is the catch: what if the second arrow isn't really different, and lies along the first one's line?"

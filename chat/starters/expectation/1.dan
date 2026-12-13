@@ -1,0 +1,21 @@
+title "When a bet pays different amounts by chance, what's it worth per play?"
+schema numberline prop=won range=[-4,14] bin=1
+Say: "Expectation answers one plain question: when a bet pays out different amounts by chance, what's it actually worth to you, per play, in the long run? Everything from here is to answer that, in four steps."
+mark pay array items=[-2,-2,-2,-2,-2,12] colors=[-,-,-,-,-,green] label="what faces 1 to 6 pay ($)"
+Say: "Here's the game. You roll a fair die, so each face comes up one time in six. Roll a one to |lose|five and you lose two bucks; roll a |six|six and you win twelve."
+@lose indicate pay[0:4] stagger=0.2s
+@six indicate pay[5]
+Say: "Let's play. Three, five, one: you |a|lose, |b|lose, |c|lose."
+@a mark g1 dot play won=-2 label=""
+@b mark g2 dot play won=-2 label=""
+@c mark g3 dot play won=-2 label=""
+mark avg label won=-2 color=yellow label="average so far"
+Say: "Your [avg]average so far, the total divided by how many games, is {avg.won} dollars a game."
+Say: "Then a |hit|six: plus twelve. The average jumps to {avg.won}."
+@hit mark g4 dot play won=12 label=""
+with morph avg.won -> 1.5 1s
+Say: "Roll a two, |d|lose again, and it slides back to {avg.won}."
+@d mark g5 dot play won=-2 label=""
+with morph avg.won -> 0.8 1s
+Say: "So a handful of games tells you almost nothing: the average just keeps jumping around. What we're missing is the long run."
+Say: "So here's a guess to hold onto. You lose five rolls out of six. If you played this all night, do you come out ahead or behind, and by roughly how much per game?"

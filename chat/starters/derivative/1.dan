@@ -1,0 +1,19 @@
+title "The derivative: slope at a point"
+schema axes x=[0,6] y=[0,9] xlabel="x" ylabel="f(x)"
+mark f path fn={x^2/4} label="f(x) = x²/4"
+mark p dot point on=f x=2 label="P"
+mark q dot point on=f x=4 label="Q"
+Say: "Pick a point P on the curve, and a second point Q a little further along."
+Say: "The line through them has a slope: rise over |run|run."
+@run mark sec line x1={p.x} y1={p.y} x2={q.x} y2={q.y} extend=1 label="secant"
+with mark slope tex tex="\textcolor{sec}{\text{slope}} = \frac{f(2+h)-f(2)}{h} = \val{(q.y - p.y)/(q.x - p.x)}"
+Say: "Now slide Q |slide|toward P, and keep an eye on the slope."
+@slide morph q.x -> 2.02 3s
+Say: "It settles on a single number: |one|one."
+@one indicate slope
+Say: "Zoom |in|in on P: up close, the curve itself is that straight line."
+@in camera zoom=12 on=p
+Say: "Back |out|out."
+@out camera reset
+Say: "That limit is the derivative: the slope of the curve |right|right at P."
+@right morph slope.tex -> "f'(2) = \lim_{h\to 0}\frac{f(2+h)-f(2)}{h} = 1" 1.2s

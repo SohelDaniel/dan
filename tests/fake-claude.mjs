@@ -6,6 +6,7 @@
 // $FAKE_REPLY, when set, names a file whose text is the answer to every message ("{n}" in it is the turn's number);
 // a message that begins with a tag (<again>…) is answered from the file $FAKE_REPLY_<TAG> names, when that is set.
 // --fork-session with --resume answers in a conversation of its own and leaves the one it read as it was.
+// $FAKE_HEARD, when set, names a file every message it is sent is added to, so a test can read what Claude was told.
 // $FAKE_SLOW, when set, is how many milliseconds an answer takes: half is written at once, the rest after that long.
 // $FAKE_USED, when set, is the share of the week's limit the meter reports (0 to 1).
 // $FAKE_SIGNED_OUT, when set, makes `auth status` say nobody is signed in; $FAKE_OLD makes it a Claude Code from
@@ -39,6 +40,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
   if (m.type !== 'user') return;
+  if (process.env.FAKE_HEARD) fs.appendFileSync(process.env.FAKE_HEARD, textOf(m) + '\n\u0000\n');
   const sessions = saved();
   if (resume && !(resume in sessions)) {
     out({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: [`No conversation found with session ID: ${resume}`], session_id: started });

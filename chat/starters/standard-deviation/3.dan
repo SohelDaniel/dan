@@ -1,0 +1,30 @@
+part "Back to minutes"
+Say: "Still the same question: how far do the rides usually land from the average? The [f]variance answers it, but in squared minutes, the wrong unit."
+Say: "So we undo the squaring with a square root: the number that, multiplied by itself, gives back what you started with."
+hide vn
+Say: "For bus A, the root of a half is about |rta|0.71 minutes."
+@rta morph f.tex -> "\begin{aligned} \text{bus A: } \sqrt{0.5} &\approx 0.71 \\ \text{bus B: } \tfrac{16 + 4 + 4 + 16}{4} &= 10 \end{aligned}" 1.2s
+stress f
+Say: "For bus B, the root of ten is about |rtb|3.16 minutes."
+@rtb morph f.tex -> "\begin{aligned} \text{bus A: } \sqrt{0.5} &\approx 0.71 \\ \text{bus B: } \textcolor{sb}{\sqrt{10}} &\approx 3.16 \end{aligned}" 1.5s
+with mark wk brace of=f[sb] label="3.16 × 3.16 ≈ 9.99"
+mark b1 label="−4"
+with mark b2 label="−2"
+with mark b3 label="+2"
+with mark b4 label="+4"
+with mark a1 label="−1"
+with mark a2 label=""
+with mark a3 label="0"
+with mark a4 label="+1"
+schema busB
+mark bl label min=3.84 color=teal label="−3.16"
+mark bh label min=10.16 color=teal label="+3.16"
+Say: "Step that far either side of the [mb]average, and you land [bl]here and [bh]here: right in among bus B's misses of two and four."
+schema busA
+mark al label min=6.29 color=teal label="−0.71"
+mark ah label min=7.71 color=teal label="+0.71"
+Say: "Do the same for bus A, and you barely leave the [ma]average: [al]here and [ah]here."
+hide wk
+Say: "So bus A's rides usually land about 0.71 minutes from seven, and bus B's about 3.16. That's the number we were after, and it has a |name|name: the standard deviation."
+@name mark sdn enclose of=f label="the standard deviation"
+Say: "Square the misses, average them, take the root: the typical miss, back in the units you started with. What's left is to write that recipe as a formula, and to pin down what 'usually' means."

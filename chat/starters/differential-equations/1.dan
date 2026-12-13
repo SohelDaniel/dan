@@ -1,0 +1,20 @@
+# ODE as a slope rule: the rate depends on where you are; follow it and the curve appears.
+scene "Differential equations"
+title "Ordinary differential equations"
+schema axes x=[0,4] y=[0,8] xlabel="time t" ylabel="population y"
+mark y path fn={exp(0.5*x)} domain=[0,0] label="y(t)"
+mark t param value=0
+mark p dot pop x={t} y={exp(0.5*t)} label="now"
+Say: "Start with a jar of bacteria. The more there are, the faster they |grow|grow."
+@grow indicate p
+Say: "That's a rule about the |rate|rate: growth speed equals half the current amount."
+@rate mark eq tex tex="\frac{d\textcolor{y}{y}}{dt} = 0.5\,\textcolor{y}{y}"
+with mark tan line x={t} y={exp(0.5*t)} slope={0.5*exp(0.5*t)} extend=1 label="slope"
+Say: "The rule doesn't give the curve. It only tells you which way to step from |here|here."
+@here indicate tan
+Say: "So follow it, step after step, and the curve |draws|draws itself."
+@draws morph t.value 0 -> 4 3s ease=linear
+with morph y.domain -> [0,4] 3s ease=linear
+Say: "An equation linking a function to its own rate of change is an ordinary differential equation. Its solution is this |exp|exponential."
+@exp morph eq.tex -> "\frac{d\textcolor{y}{y}}{dt} = k\,\textcolor{y}{y} \;\Rightarrow\; \textcolor{y}{y} = y_0\,e^{kt}" 1.4s
+Say: "Your turn: if the rule were d y d t equals minus k y, what would the curve do?"

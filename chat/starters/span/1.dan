@@ -1,0 +1,21 @@
+title "Using only these arrows, where can I get to?"
+schema plane x=[-6,6] y=[-4,4]
+Say: "Span answers one plain question: if you're only allowed to move along certain arrows, as far as you like, forwards or backwards, where can you get to? Everything from here is to answer that, in five small steps."
+mark c param value=1 range=[-3,3] label="how many arrows' worth" set=learner
+mark v vector x=0 y=0 dx={2*c} dy={c} label="your arrow"
+Say: "Easiest version first: you get just [v]one arrow. That's all a vector is here, an arrow starting at the center, this one going two across and one up."
+mark tip dot x={2*c} y={c} r=6 trail=all label=""
+mark n label at=tip label="arrows' worth" value={c}
+Say: "Go along it once, and you land on its [tip]tip: [n]one arrow's worth."
+Say: "Multiplying an arrow by a number just stretches it, same direction, longer. Stretch it |long|out, and now you've gone {c} arrows' worth."
+@long morph c.value -> 2.5 1.5s ease=linear
+Say: "A negative number |flip|flips it, so it points the other way, and the [tip]tip leaves a trail behind it."
+@flip morph c.value -> -2.5 2.5s ease=linear
+Say: "Every amount in between counts too, so what you can reach is that whole |line|line through the center."
+@line mark L line x=0 y=0 slope=0.5 color=teal label="everywhere one arrow reaches"
+mark P dot x=-1 y=3 label="here?"
+Say: "And a spot like [P]this one, off the line? No amount of stretching or flipping gets you |no|there."
+@no mark x cross of=P
+Say: "Drag the slider under the stage and try it yourself: the [tip]tip slides back and forth, but it never leaves the [L]line."
+Say: "So that's the first piece: one arrow reaches exactly one line, and nothing else. What we can't do yet is reach the rest of the flat plane."
+Say: "So here's a guess to hold onto for the next step: give yourself a second arrow pointing some other way. Which places can you reach now?"

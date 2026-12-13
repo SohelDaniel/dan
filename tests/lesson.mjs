@@ -1,6 +1,6 @@
 // A whole lesson through the real server, on the system it runs on: the server started as a learner's is, the stage
 // its child (hidden), one question asked, the answer written by the stand-in for Claude, played by the stage to its
-// last sentence, a cover drawn, the lesson listed.
+// last sentence, a cover drawn, the lesson listed; then a lesson that came with the app is opened, played and asked about.
 //   node tests/lesson.mjs     needs a window to draw in (a display that is awake; on Windows someone signed in at
 //                             the desktop) and port 4792 free; takes half a minute
 // Nothing of the learner's is read or written: the run's chats, settings, usage log and Claude's folder are in a
@@ -51,7 +51,7 @@ Say: "Make the |last|last one twice as heavy, and the sum is {1*4 + 2*5 + 3*w}."
 \`\`\`
 `);
 const env = { ...process.env, ...claudeStandIn(path.join(box, 'bin')), TUTOR_DATA: path.join(box, 'data'), TUTOR_USAGE: path.join(box, 'usage'),
-  TUTOR_CLAUDE_HOME: path.join(box, 'claude'), FAKE_SESSIONS: path.join(box, 'sessions.json'), FAKE_REPLY: path.join(box, 'reply.txt'),
+  TUTOR_CLAUDE_HOME: path.join(box, 'claude'), FAKE_SESSIONS: path.join(box, 'sessions.json'), FAKE_REPLY: path.join(box, 'reply.txt'), FAKE_HEARD: path.join(box, 'heard.txt'),
   TUTOR_TOUCH: '5,5,99999' }; // a test's hand resting in a corner: the stage's window is then hidden
 delete env.INWORLD_API_KEY; // no voice is asked for
 fs.mkdirSync(env.TUTOR_DATA, { recursive: true });
@@ -115,6 +115,35 @@ try {
 
   const calls = fs.existsSync(path.join(env.TUTOR_USAGE, 'calls.jsonl')) ? fs.readFileSync(path.join(env.TUTOR_USAGE, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
   check('the call is in the usage log, once, as an answer', calls.filter((c) => c.why === 'answer').length === 1, calls.map((c) => c.why));
+
+  // ---- a lesson that came with the app (chat/starters.mjs): on the shelf with a cover, a chat once it is opened
+  const post = async (route, body) => (await fetch(AT + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const came = page?.starters || [];
+  check('the Lessons page also lists the lessons that came with the app, none of them opened', came.length >= 10 && came[0].name === 'tour' && came.every((s) => s.title && s.parts >= 1), came.map((s) => s.name));
+  const drawnCover = await until(async () => { const r = await get('/api/cover?chat=starter:standard-deviation&turn=0'); return r && r.status === 200 ? Buffer.from(await r.arrayBuffer()) : null; }, 90000);
+  check('one has its cover before anybody opened it', !!drawnCover && drawnCover.subarray(1, 4).toString() === 'PNG' && drawnCover.length > 5000, drawnCover && drawnCover.length);
+  const opened = await post('/api/starter', { name: 'standard-deviation' });
+  check('a click makes it a chat of the learner\'s', opened.ok && !!opened.session && opened.session !== last?.session, opened);
+  const playing = await until(async () => { const i = await info(); return i && i.session === opened.session && i.player?.parts?.length === 3 && i.player.here?.turn === 1 && i.player.state === 'playing' ? i : null; }, 30000);
+  const now = playing || await info();
+  check('which has its three parts and plays from the first', !!playing, now && { session: now.session, player: now.player && { parts: now.player.parts?.length, here: now.player.here, state: now.player.state }, log: said() });
+  check('its transcript has what was asked and what the parts said', ['Explain what the standard deviation is.', 'how far from the average do your numbers usually land', 'Continue.'].every((t) => JSON.stringify(now?.messages || []).includes(t)), now?.messages?.length);
+  const mine = path.join(env.TUTOR_DATA, 'sessions', opened.session || 'none'), has = (f) => fs.existsSync(path.join(mine, f));
+  check('the chat holds the parts, the map and the stage as the lesson leaves it', ['turns/001.dan', 'turns/003.dan', 'map.md', 'session.json'].every(has) && has('state.dan') && /^mark \w+/m.test(fs.readFileSync(path.join(mine, 'state.dan'), 'utf8')), fs.existsSync(mine) ? fs.readdirSync(mine) : mine);
+  const after = await (await get('/api/lessons'))?.json();
+  check('it has left the shelf and is among the learner\'s own lessons, with a part to come', !!after && after.starters.length === came.length - 1 && !after.starters.some((s) => s.name === 'standard-deviation') &&
+    JSON.stringify(after.top.go).includes('How far from the average do things usually land?'), after && { starters: after.starters.length, go: after.top.go.map((l) => l.title) });
+  check('opened again it is the same chat, and a name that is no lesson\'s opens nothing', (await post('/api/starter', { name: 'standard-deviation' })).session === opened.session && (await post('/api/starter', { name: '../tour' })).error === 'unknown');
+  // the tutor did not give this lesson: with the first thing asked in it, it is told what the lesson said
+  await post('/api/player', { do: 'pause' });
+  await post('/api/send', { text: 'Continue.' });
+  const answered = await until(async () => { const i = await info(); return i && i.session === opened.session && !i.busy && i.player?.parts?.length === 4 ? i : null; }, 120000);
+  const toldClaude = fs.existsSync(env.FAKE_HEARD) ? fs.readFileSync(env.FAKE_HEARD, 'utf8').split('\u0000').map((t) => t.trim()).filter(Boolean) : [];
+  check('a question asked in it is answered as its next part', !!answered, (await info())?.player?.parts?.length);
+  check('and with it the tutor is told what the lesson said', toldClaude.length === 2 && !toldClaude[0].includes('<lesson_so_far>') && toldClaude[1].includes('<lesson_so_far>') &&
+    toldClaude[1].includes('Asked: Explain what the standard deviation is.') && toldClaude[1].includes('Part 3:') && toldClaude[1].endsWith('Learner: Continue.'), toldClaude.map((t) => t.slice(0, 300)));
+  const kept = has('session.json') ? JSON.parse(fs.readFileSync(path.join(mine, 'session.json'), 'utf8')) : {};
+  check('the chat, now with a conversation of its own, is still that lesson\'s', kept.starter === 'standard-deviation' && !!kept.sid && kept.turn === 4 && has('turns/004.dan'), kept);
 } catch (e) { if (e.message !== 'no server') { failed++; console.log('FAIL the run itself:', e.message); } }
 
 stop();

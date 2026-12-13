@@ -1,0 +1,21 @@
+# Epsilon-delta as a challenge game: a band around L, a window around a, shrinking together.
+title "The ε–δ definition of a limit"
+schema axes x=[0,4] y=[0,9] xlabel="x" ylabel="f(x)"
+mark f path fn={2*x+1} label="f(x) = 2x + 1"
+mark e param value=2
+mark d param value={e/2}
+mark p dot point x=2 y=5 label="(2, 5)"
+Say: "Take f of x equals two x plus one. Near x equals two, it heads toward five."
+Say: "Now someone challenges you: stay within |eps|epsilon of five."
+@eps mark top line epsband x1=0 y1={5+e} x2=4 y2={5+e} label="5 + ε"
+with mark bot line epsband x1=0 y1={5-e} x2=4 y2={5-e} label="5 − ε"
+Say: "You answer with a window around two, of half-width |del|delta."
+@del mark left line delwin x1={2-e/2} y1=0 x2={2-e/2} y2=9 label="2 − δ"
+with mark right line delwin x1={2+e/2} y1=0 x2={2+e/2} y2=9 label="2 + δ"
+Say: "Inside that window, the graph never leaves the band. Here delta is half of |half|epsilon."
+@half mark rule tex tex="\textcolor{left}{\delta} = \frac{\textcolor{top}{\varepsilon}}{2}"
+Say: "Make the challenge |tight|tighter, and your window just shrinks to match."
+@tight morph e.value 2 -> 0.3 3s
+Say: "Winning for every epsilon, no matter how small, is exactly what the limit |means|means."
+@means morph rule.tex -> "\lim_{x\to a} f(x)=L \iff \forall\, \textcolor{top}{\varepsilon}>0\ \exists\, \textcolor{left}{\delta}>0:\ 0<|x-a|<\textcolor{left}{\delta} \Rightarrow |f(x)-L|<\textcolor{top}{\varepsilon}" 1.5s
+Say: "Your turn: for f of x equals three x near one, what delta would you pick for a given epsilon?"

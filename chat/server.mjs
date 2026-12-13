@@ -2,7 +2,7 @@
 // console); Claude answers by speaking and drawing on the stage. The browser shows a live transcript.
 // Separate from the engine: it drives `tutor --stdin` and listens to its "@ev" events.
 //
-//   node chat/server.mjs [--prompt F] [--examples DIR|none] [--toolbox F|none] [--port 4747] [--mute] [--voice Tyler] [--rate 0.95] [--speed 1.5] [--model sonnet] [--effort low] [--new] [--no-open]
+//   node chat/server.mjs [--prompt F] [--examples DIR|none] [--toolbox F|none] [--port 4747] [--mute] [--voice Harry] [--rate 0.95] [--speed 1.5] [--model sonnet] [--effort low] [--new] [--no-open]
 //
 // A turn:
 //   Claude (one persistent `claude -p` process per chat, no tools) answers with a hidden ```plan,
@@ -31,6 +31,7 @@ import { cutAt, askText, aboutOf, writeAside, asidePress, asideNote } from './as
 import { cardOf, cardLesson, cardAsk, cardNote, backNote } from './cards.mjs';
 import { GO_ON, METER_HIGH, nextWanted, aheadNote, fits, playedNote, guard } from './ahead.mjs';
 import { turnsOf, lessonOf, page as lessonsPage } from './lessons.mjs';
+import { starters, untaken, tile as starterTile, chatFiles as starterFiles, note as starterNote } from './starters.mjs';
 import { covers } from './covers.mjs';
 import { boards, boardOf, laidOut, keep, KEPT, posOf, throughOf, heardAll } from './board.mjs';
 import { svg as texSvg } from './tex.mjs';
@@ -52,6 +53,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)); // the server's own f
 const TUTOR = ENGINE;
 const LIBRARY = kept('library');
 const SESSIONS = kept('sessions');
+const STARTERS = starters(path.join(HERE, 'starters')); // the lessons that come with the app (chat/starters.mjs)
+const aboutStarter = (name) => { const s = STARTERS.find((x) => x.name === name); return s ? starterNote(s) : ''; };
 const MEMORY_DIR = kept('memory');
 const MEMORY = path.join(MEMORY_DIR, 'learner.md');
 const SETTINGS = kept('settings.json');
@@ -120,7 +123,7 @@ const file = (n) => path.join(S.dir, n.endsWith('.dan') ? n.slice(0, -4) + extOf
 const read = (n) => { try { return fs.readFileSync(file(n), 'utf8'); } catch { return ''; } };
 const saveMeta = () => fs.writeFileSync(file('session.json'),
   JSON.stringify({ sid: S.sid, home: S.home || undefined, turn: S.turn, title: S.title, named: S.named || undefined, subject: S.subject || undefined,
-    from: S.from || undefined, lints: S.lints, course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
+    from: S.from || undefined, starter: S.starter || undefined, lints: S.lints, course: S.course || undefined, sent: S.sent, updated: Date.now() }, null, 1));
 const logMsg = (m) => fs.appendFileSync(file('messages.jsonl'), JSON.stringify({ ...m, ts: Date.now() }) + '\n');
 const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid || null, turn: meta.turn || 0,
   // where Claude Code keeps this chat's conversation (claude.mjs): the shared folder, or for a chat whose
@@ -129,16 +132,21 @@ const sessionOf = (dir, meta) => ({ id: path.basename(dir), dir, sid: meta.sid |
   title: meta.title || '', named: !!meta.named, // named: the learner gave the title; else it is the lesson's own, once it has one
   subject: meta.subject || '', // the field the lesson belongs to, as the tutor's plan said (the library files by it)
   from: meta.from || null, // a card's side lesson: the lesson and the sentence it was opened at ({ chat, turn, say, tool })
+  starter: meta.starter || '', // a lesson that came with the app, opened (chat/starters.mjs)
   lints: meta.lints || [], busy: false, memSent: null, pending: null, cut: false, note: '', learnerSet: {},
   wrote: null, // how far the stage has written this lesson as the learner heard it, for the board (`writtenTo`): null until asked
   course: courses.course(meta.course) ? meta.course : null, // the course this chat belongs to, if any
   sent: meta.sent || [] }); // course files this chat's Claude has already been given
 
 // `name`: a chat made for one thing (a card's side lesson) opens on that thing's name, not on an opening
-function newSession(course = null, name = '') {
+// a new chat's folder name: the moment it was made
+function freshId() {
   let id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   for (let n = 2; fs.existsSync(path.join(SESSIONS, id)); n++) id = id.slice(0, 15) + '-' + n; // two in one second
-  const dir = path.join(SESSIONS, id);
+  return id;
+}
+function newSession(course = null, name = '') {
+  const dir = path.join(SESSIONS, freshId());
   fs.mkdirSync(path.join(dir, 'turns'), { recursive: true });
   for (const f of ['state.dan', 'turn.dan', 'messages.jsonl']) fs.writeFileSync(path.join(dir, f), '');
   switchTo(sessionOf(dir, { course }));
@@ -628,6 +636,9 @@ function contextFor(text, attached, c, more = '') {
   const issues = [...S.lints, ...c.lints.filter((l) => !S.lints.includes(l))];
   if (issues.length) parts.push(`<last_scene_issues>\n${issues.join('\n')}\n</last_scene_issues>`);
   if (c.note) parts.push(c.note);
+  // a lesson that came with the app has no conversation behind it until something is asked in it: the tutor is
+  // told what the lesson said
+  if (S.starter && !S.sid) parts.push(aboutStarter(S.starter));
   if (more) parts.push(more);
   const sets = Object.entries(c.sets);
   if (sets.length) parts.push(`<learner_set>\n${sets.map(([id, v]) => `${id} = ${v}`).join('\n')}\n(the learner dragged these sliders before writing; react to what that showed)\n</learner_set>`);
@@ -1017,17 +1028,43 @@ const cameFrom = () => {
 };
 
 // ------------------------------------------------------------ the Lessons page (chat/lessons.mjs)
-const lessons = () => lessonsPage(listSessions().flatMap((c) => lessonOf(SESSIONS, c) || []), courses.listCourses());
+// With them, the lessons that came with the app and were not opened yet (chat/starters.mjs).
+function lessons() {
+  const all = listSessions();
+  return { ...lessonsPage(all.flatMap((c) => lessonOf(SESSIONS, c) || []), courses.listCourses()), starters: untaken(STARTERS, all).map(starterTile) };
+}
 // A lesson's cover: the stage at the end of one of its parts (the last, when none is named), in the look the
 // learner wears: its file, or null while it is not drawn (chat/covers.mjs draws it and the page is told), or when
 // there is no such part.
 const pictures = covers({ dir: work('.tutor_cache', 'covers'), tutor: TUTOR, cwd: WORK, drawn: (tag) => broadcast({ t: 'cover', ...tag }) });
 function cover(id, turn = 0) {
-  const turns = chats.readMeta(SESSIONS, id) ? turnsOf(path.join(SESSIONS, id)) : [];
+  const starter = id.startsWith('starter:') && STARTERS.find((s) => s.name === id.slice(8)); // one not opened yet: drawn from the app's own copy
+  const turns = starter ? starter.turns : chats.readMeta(SESSIONS, id) ? turnsOf(path.join(SESSIONS, id)) : [];
   if (!turns.length) return null;
   const spec = stageSpec(look, scheme());
   return pictures.ask({ text: turns.slice(0, Math.min(turn || turns.length, turns.length)).join('\n'), spec,
     theme: path.isAbsolute(spec) ? fs.readFileSync(spec, 'utf8') : '', tag: { chat: id, turn } });
+}
+
+// ------------------------------------------------------------ the lessons that came with the app (chat/starters.mjs)
+// One is opened from the Lessons page: the chat it became when it was first opened, or a new chat made of it now
+// (its parts, its map, a transcript, the stage as the lesson leaves it), and it plays from its first sentence.
+async function openStarter(name) {
+  const s = STARTERS.find((x) => x.name === name);
+  if (!s) return { error: 'unknown' };
+  let id = listSessions().find((c) => c.starter === s.name)?.id;
+  if (!id) {
+    const state = await readback(s.turns.join('\n'));
+    id = freshId();
+    for (const [f, text] of Object.entries({ ...starterFiles(s), 'state.dan': state })) {
+      fs.mkdirSync(path.dirname(path.join(SESSIONS, id, f)), { recursive: true });
+      fs.writeFileSync(path.join(SESSIONS, id, f), text);
+    }
+  }
+  const dir = path.join(SESSIONS, id);
+  switchTo(sessionOf(dir, JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8'))));
+  loadStage(turnFiles()[0], [1]);
+  return { ok: true, session: id };
 }
 
 // ------------------------------------------------------------ the board beside the stage (chat/board.mjs)
@@ -1186,6 +1223,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/card') return json(res, b.back ? await leaveCard() : openCard(b)); // a card under the stage, and the way back from its lesson
   if (url.pathname === '/api/new') { newSession(courses.course(b.course) ? b.course : null); return json(res, { ok: true, session: S.id }); }
   if (url.pathname === '/api/open') return json(res, { ok: openSession(String(b.id || '')) });
+  if (url.pathname === '/api/starter') return json(res, await openStarter(String(b.name || '')));
   if (url.pathname === '/api/chat') { const r = chatMenu(b); return json(res, { ...r, session: S.id }, r.error ? 409 : 200); }
   if (url.pathname === '/api/look') { wear({ look: b.look, mode: b.mode }); return json(res, pageTheme({ look, scheme: scheme(), mode, tutor: TUTOR })); } // a look, or its light or dark version, picked in Settings
   if (url.pathname === '/api/speed') { const r = setSpeed(b); return json(res, r, r.error ? 400 : 200); }

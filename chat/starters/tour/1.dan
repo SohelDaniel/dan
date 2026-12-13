@@ -1,0 +1,86 @@
+scene "Orbit"
+title "An orbit"
+schema plane x=[-6,4] y=[-3,3] grid=false axes=false
+mark clock param value=0
+mark sun circle x=0 y=0 r=0.35 color=yellow label="sun"
+mark earth dot x={-2.236+3*cos(clock)} y={2*sin(clock)} trail=all r=7 color=blue label="planet"
+Say: "A planet circles a sun, and its |path|path is an ellipse, not a circle."
+@path morph clock.value 0 -> 6.2832 6s ease=linear
+Say: "The sun sits off-centre, at one focus of that ellipse."
+Say: "The only thing bending the path is one |pull|pull, always aimed at the sun."
+@pull mark g vector at=earth to=sun label="gravity"
+Say: "One force, and you get a closed loop that repeats forever."
+scene "Dice"
+title "Two dice, a hundred rolls"
+schema numberline prop=score range=[2,12] bin=1
+Say: "Roll two dice and add them. Watch where the totals |land|land."
+@land mark r1 dot score=7
+with mark r2 dot score=6
+with mark r3 dot score=8
+with mark r4 dot score=7
+with mark r5 dot score=9
+with mark r6 dot score=5
+Say: "More rolls, and the middle |piles|piles up."
+@piles mark r7 dot score=7
+with mark r8 dot score=4
+with mark r9 dot score=7
+with mark r10 dot score=8
+with mark r11 dot score=6
+with mark r12 dot score=10
+with mark r13 dot score=7
+with mark r14 dot score=3
+with mark r15 dot score=8
+with mark r16 dot score=6
+Say: "Seven is the favourite, because six different pairs make it, and only one pair makes a two."
+Say: "Add up enough small random things and a bell shape appears on its own."
+scene "Waves"
+title "Building a square wave"
+schema axes x=[0,6.2832] y=[-1.6,1.6] xlabel="time" ylabel="signal"
+mark a path fn={sin(x)} color=blue label="sin x"
+Say: "Start with one smooth |wave|wave."
+@wave indicate a
+Say: "Add a third as tall, three times as |fast|fast."
+@fast mark b path fn={sin(3*x)/3} color=orange label="sin 3x / 3"
+Say: "Their |sum|sum, in red, already has flatter tops."
+@sum mark s path fn={sin(x)+sin(3*x)/3} color=red label="sum"
+Say: "Add a fifth, at five times the speed, and the sum |squares|squares off more."
+@squares mark c path fn={sin(5*x)/5} color=green label="sin 5x / 5"
+morph s.fn -> {sin(x)+sin(3*x)/3+sin(5*x)/5} 1.5s
+Say: "Smooth waves, stacked, can make sharp corners. That is the heart of Fourier's idea."
+scene "Matrix"
+title "A matrix moves the whole plane"
+schema plane x=[-1,5] y=[-1,4]
+mark G grid space m=[1,0,0,1]
+mark sq polygon pts=[0,0, 1,0, 1,1, 0,1] color=orange label="unit square"
+Say: "Here is the plane, with a unit square of area |one|one."
+@one indicate sq
+Say: "Now apply a matrix, and the whole grid |shears|shears and stretches."
+@shears morph G.m -> [2,1,0,1.5] 2.5s
+with morph sq.pts -> [0,0, 2,0, 3,1.5, 1,1.5] 2.5s
+Say: "The square became a parallelogram, three times the |area|area."
+@area mark d tex tex="\det\begin{pmatrix}2&1\\0&1.5\end{pmatrix} = \val{2*1.5-1*0}"
+Say: "That number is the determinant: how much the matrix scales area."
+scene "Test"
+title "A positive test, how worried?"
+mark d area parts=[1,99] labels=[sick,healthy] colors=[red,-] by=[[9,1],[5,95]] bylabels=[pos,neg,pos,neg]
+Say: "One person in a hundred has a rare |illness|illness."
+@illness indicate d[0]
+Say: "The test catches ninety percent of the sick, but also flags five percent of the |healthy|healthy."
+@healthy indicate d[1]
+Say: "Now count only the positives. The thin sick strip gives a little, the huge healthy strip gives |more|more."
+@more mark f tex tex="P(\text{sick}\mid +) = \frac{0.9}{0.9+4.95} \approx 0.15"
+Say: "So a positive test means only about fifteen percent. A rare thing stays rare, even after a scary result."
+scene "Handshake"
+title "How two computers say hello"
+schema sequence
+mark c box label="client"
+mark s box label="server"
+Say: "Before any data moves, the client |knocks|knocks."
+@knocks link m1 arrow c -> s label="SYN"
+Say: "The server knocks back and agrees, with a |reply|reply."
+@reply link m2 arrow s -> c label="SYN-ACK"
+Say: "The client confirms, and now both sides know the line |works|works."
+@works link m3 arrow c -> s label="ACK"
+Say: "Only then does the real |data|data flow."
+@data link m4 arrow c -> s label="GET /page"
+Say: "That's six little worlds. Pick one and I'll slow it right down and go deeper."

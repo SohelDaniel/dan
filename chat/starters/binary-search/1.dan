@@ -1,0 +1,18 @@
+title "Binary search"
+mark a array items=[2,5,8,12,16,23,38,56,72] label="sorted, looking for 23"
+mark lo label text="lo" at=a[0]
+mark hi label text="hi" at=a[8]
+Say: "We want twenty-three. The list is sorted, so every look can rule out half of it."
+Say: "Check the |m|middle: {a[4]}."
+@m mark mid label text="mid" at=a[4]
+Say: "{a[4]} is too small, and so is everything |left|left of it. Move lo |past|past it."
+@left mark a colors=[grey,grey,grey,grey,grey,-,-,-,-]
+@past mark lo at=a[5]
+Say: "New middle: |m|{a[6]}. Too big, so hi comes |back|back, and the right side is out too."
+@m mark mid at=a[6]
+@back mark hi at=a[5]
+with mark a colors=[grey,grey,grey,grey,grey,-,grey,grey,grey]
+Say: "Lo and hi meet on |found|{a[5]}. Three looks instead of six."
+@found mark mid at=a[5]
+with focus a[5]
+Say: "Each look halves what's left: a thousand items take only about ten looks."

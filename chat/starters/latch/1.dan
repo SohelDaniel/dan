@@ -1,0 +1,43 @@
+title "An AND-OR latch: remembering one bit"
+schema graph
+mark sIn box input label="SET = 0"
+mark rIn box input label="RESET = 0"
+mark gor box gate label="OR = 0"
+mark gnot box gate label="NOT = 1"
+mark gand box gate label="AND = 0"
+mark outp box output label="OUTPUT = 0"
+link w1 arrow sIn -> gor label="SET"
+link w2 arrow rIn -> gnot label="RESET"
+link w3 arrow gor -> gand label="OR"
+link w4 arrow gnot -> gand label="NOT"
+link w5 arrow gand -> outp label="AND"
+link fb arrow outp -> gor label="feedback" color=orange
+Say: "Start with everything at zero. The [gnot]NOT turns RESET's zero into a one."
+Say: "Check the [gor]OR: two zeros in, zero out. The [gand]AND gets a zero and a one, so it gives zero. Nothing changes: this is stable."
+Say: "Now |pulse|pulse SET to one."
+@pulse mark sIn label="SET = 1"
+@pulse send sIn -> gor via=w1 1s
+@pulse mark gor label="OR = 1"
+Say: "The one reaches the [gor]OR, which turns on. Its output goes to the [gand]AND, where the NOT's one is already waiting, so the AND turns on too."
+@both send gor -> gand via=w3 1s
+@both mark gand label="AND = 1"
+Say: "So the [outp]OUTPUT is one, and that one also runs back up the orange feedback wire."
+@out send gand -> outp via=w5 1s
+@out mark outp label="OUTPUT = 1"
+@out send outp -> gor via=fb 1s
+Say: "Now release SET to zero. The OR still gets a one, from the feedback wire, so it stays one, and so does the output. That is the memory."
+@rel mark sIn label="SET = 0"
+Say: "Now |rst|pulse RESET to one."
+@rst mark rIn label="RESET = 1"
+@rst send rIn -> gnot via=w2 1s
+@rst mark gnot label="NOT = 0"
+Say: "The NOT now sends zero to the AND. The AND needs both inputs to be one, so it |cut|cuts the loop: its output drops to zero."
+@cut send gnot -> gand via=w4 1s
+@cut mark gand label="AND = 0"
+@cut mark outp label="OUTPUT = 0"
+Say: "That zero goes back up the feedback wire, so the OR gets zero from both sides."
+@fb2 send outp -> gor via=fb 1s
+@fb2 mark gor label="OR = 0"
+Say: "Release RESET, and the NOT goes back to one. The AND still sees a zero from the OR, so the output stays at zero, and the latch is ready to be set again. What would happen if SET and RESET were both one at the same time?"
+@last mark rIn label="RESET = 0"
+@last mark gnot label="NOT = 1"

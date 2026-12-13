@@ -943,7 +943,7 @@ async function load() {
   current = info.session;
   if (info.course) info.courseFiles = (await get('/api/courses/' + info.course.id)).files;
   $('#voice').checked = !info.mute;
-  voicePicker(info.voice || 'Tyler');
+  voicePicker(info.voice || 'Harry');
   sidebar(); header();
   log.innerHTML = ''; block = null;
   if (!info.messages.length) emptyState();
@@ -997,7 +997,8 @@ function show(v, id) {
 }
 
 // ---- the Lessons page: every lesson as a cover. What to go on with comes first, then what to come back to, then
-// a shelf for each course and each subject. A lesson is its script: a click opens it, and it plays on the stage.
+// a shelf for each course and each subject, and last the lessons that came with the app and were not opened yet.
+// A lesson is its script: a click opens it, and it plays on the stage.
 const openChat = async (id) => { await post('/api/open', { id }); show('chat'); await load(); };
 // A cover is a picture the engine draws. One that is not drawn yet is answered with no picture and drawn in the
 // background (nobody waits for it: chat/covers.mjs): the tile keeps its plain ground until the server says the
@@ -1016,9 +1017,14 @@ function lessonTile(l) {
     <div class="name"><span>${esc(l.title)}</span><button class="ib more" data-more="${esc(l.id)}" title="Rename, move or delete">${ic('ellipsis')}</button></div><div class="about">${l.parts} part${l.parts > 1 ? 's' : ''} · ${day(l.updated)}</div>
     ${sides.length ? `<div class="sides">${sides.join('')}</div>` : ''}</div>`;
 }
+// A lesson that came with the app: a click makes it a chat of the learner's and plays it from its first sentence.
+function starterTile(s) {
+  return `<div class="lesson"><button class="cover" data-starter="${esc(s.name)}" title="Play this lesson">${coverOf('starter:' + s.name, 0, 'starter')}${s.toCome ? `<span class="left">${s.toCome} to come</span>` : ''}</button>
+    <div class="name"><span>${esc(s.title)}</span></div><div class="about">${s.parts} part${s.parts > 1 ? 's' : ''}${s.subject ? ' · ' + esc(s.subject) : ''}</div></div>`;
+}
 async function lessonsPage() {
   show('lessons');
-  const { top, shelves } = await get('/api/lessons');
+  const { top, shelves, starters = [] } = await get('/api/lessons');
   const shelf = (head, lessons) => `<section class="shelf"><h2>${head}</h2><div class="covers">${lessons.map(lessonTile).join('')}</div></section>`;
   const name = (s) => (s.kind === 'course' ? `<button data-course="${esc(s.id)}">${esc(s.name)}</button><small>${esc(info.courses.find((c) => c.id === s.id)?.question || '')}</small>`
     : `<span class="name">${esc(s.kind === 'subject' ? s.name : shelves.length > 1 ? 'Other' : 'All lessons')}</span>`);
@@ -1027,9 +1033,10 @@ async function lessonsPage() {
   const page = $('#lessonsPage'), have = {};
   for (const img of page.querySelectorAll('img[data-cover]'))
     if (img.complete && img.naturalWidth) (have[img.getAttribute('src')] ||= []).push(img);
-  page.innerHTML = (top.go.length ? shelf('Continue', top.go) : '') + (top.again.length ? shelf('Come back to', top.again) : '') +
-    shelves.map((s) => shelf(name(s), s.lessons)).join('') ||
-    '<p class="question none">Nothing here yet. Ask something: the lesson it becomes is kept here, to go on with or to come back to.</p>';
+  const mine = (top.go.length ? shelf('Continue', top.go) : '') + (top.again.length ? shelf('Come back to', top.again) : '') +
+    shelves.map((s) => shelf(name(s), s.lessons)).join('');
+  const came = starters.length ? `<section class="shelf"><h2><span class="name">Examples</span><small>Lessons that came with the app. Click one to watch it.</small></h2><div class="covers">${starters.map(starterTile).join('')}</div></section>` : '';
+  page.innerHTML = (mine || '<p class="question none">Nothing of yours here yet. Ask something: the lesson it becomes is kept here, to go on with or to come back to.</p>') + came;
   for (const img of page.querySelectorAll('img[data-cover]')) {
     const old = have[img.getAttribute('src')]?.pop();
     if (old) img.replaceWith(old);
@@ -1038,8 +1045,14 @@ async function lessonsPage() {
 $('#lessonsRow').onclick = lessonsPage;
 $('#lessonsPage').onclick = async (e) => {
   const open = e.target.closest('[data-id]'), make = e.target.closest('[data-make]'), c = e.target.closest('[data-course]'), more = e.target.closest('[data-more]');
+  const came = e.target.closest('[data-starter]');
   if (more) return openMenu(more);
   if (open) return openChat(open.dataset.id);
+  if (came) { // a lesson that came with the app: it becomes a chat and plays
+    const r = await post('/api/starter', { name: came.dataset.starter });
+    if (r.error) return toast('That lesson could not be opened.');
+    show('chat'); return load();
+  }
   if (c) return coursePage(c.dataset.course);
   if (!make) return;
   // a tool no card was opened for: its lesson is made from the lesson that leans on it, as its card would
@@ -1559,7 +1572,7 @@ async function saveKey(input, note) {
   input.value = '';
   note.textContent = r.checked ? 'Saved. Dan speaks from its next sentence.' : 'Saved, but Inworld could not be reached to check it.';
   await refresh();
-  voicePicker(info.voice || 'Tyler');
+  voicePicker(info.voice || 'Harry');
   return true;
 }
 $('#keySave2').onclick = async () => { if (await saveKey($('#keyIn2'), $('#keyNote2'))) setupAsk(); };

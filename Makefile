@@ -136,6 +136,7 @@ test: $(UNIT)
 	node tests/lessons.mjs
 	node tests/board.mjs
 	node tests/opening.mjs
+	node tests/starters.mjs
 	node tests/hear.mjs
 	node tests/update.mjs
 	node tests/downloads.mjs

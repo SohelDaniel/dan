@@ -1,0 +1,43 @@
+title "Why a sum of fractions is a fraction"
+schema plane x=[-0.5,6.5] y=[0.3,3] grid=false axes=false
+mark nl line x1=0 y1=1 x2=6 y2=1 color=grey
+mark p0 dot end x=0 y=1 r=5 color=grey label="0"
+mark p1 dot end x=6 y=1 r=5 color=grey label="1"
+mark h rect length x=1.5 y=1.6 w=3 h=0.45 color=blue label="1/2"
+mark t rect length x=1 y=2.4 w=2 h=0.45 color=orange label="1/3"
+mark f tex tex="\textcolor{h}{\frac{1}{2}} + \textcolor{t}{\frac{1}{3}}"
+Say: "Take a [h]half and a [t]third, as lengths on the line from [p0]zero to [p1]one."
+Say: "Their sum is the two lengths laid |end|end to end, and it lands |here|here. But is that point a fraction?"
+@end morph t.x -> 4 1s
+with morph t.y -> 1.6 1s
+with mark f tex="\textcolor{h}{\frac{1}{2}} + \textcolor{t}{\frac{1}{3}} = \;?"
+@here mark q dot sum x=5 y=1 r=7 color=white label="?"
+Say: "Halves and thirds mark the line |diff|differently. But cut it into |six|sixths, and all of those |all|marks are already there."
+@diff mark k3 line tick x1=3 y1=0.75 x2=3 y2=1.25 color=blue
+with mark k2 line tick x1=2 y1=0.75 x2=2 y2=1.25 color=orange
+with mark k4 line tick x1=4 y1=0.75 x2=4 y2=1.25 color=orange
+@six mark k1 line tick x1=1 y1=0.75 x2=1 y2=1.25 color=grey
+with mark k5 line tick x1=5 y1=0.75 x2=5 y2=1.25 color=grey
+@all indicate k2
+with indicate k3
+with indicate k4
+Say: "Now the half is |three|three sixths, the third is |two|two sixths, and the sum is |five|five sixths."
+@three mark f tex="\textcolor{h}{\frac{1}{2}} + \textcolor{t}{\frac{1}{3}} = \textcolor{h}{\frac{3}{6}}"
+with mark h label="3/6"
+@two mark f tex="\textcolor{h}{\frac{1}{2}} + \textcolor{t}{\frac{1}{3}} = \textcolor{h}{\frac{3}{6}} + \textcolor{t}{\frac{2}{6}}"
+with mark t label="2/6"
+@five mark f tex="\textcolor{h}{\frac{1}{2}} + \textcolor{t}{\frac{1}{3}} = \textcolor{h}{\frac{3}{6}} + \textcolor{t}{\frac{2}{6}} = \frac{5}{6}"
+with mark q label="5/6"
+Say: "Any two fractions work this way. For |gen|a over b and c over d, use steps of one over b times d."
+@gen morph f.tex -> "\textcolor{h}{\frac{a}{b}} + \textcolor{t}{\frac{c}{d}}" 1.2s
+Say: "Then a over b is |ad|a times d steps, c over d is |bc|b times c steps, and the sum is |sum|both counts added."
+@ad mark f tex="\textcolor{h}{\frac{a}{b}} + \textcolor{t}{\frac{c}{d}} = \textcolor{h}{\frac{ad}{bd}}"
+@bc mark f tex="\textcolor{h}{\frac{a}{b}} + \textcolor{t}{\frac{c}{d}} = \textcolor{h}{\frac{ad}{bd}} + \textcolor{t}{\frac{bc}{bd}}"
+@sum mark f tex="\textcolor{h}{\frac{a}{b}} + \textcolor{t}{\frac{c}{d}} = \textcolor{h}{\frac{ad}{bd}} + \textcolor{t}{\frac{bc}{bd}} = \frac{\textcolor{num}{ad+bc}}{\textcolor{den}{bd}}"
+Say: "The |top|top is integers multiplied and added, so it's an integer. The |bot|bottom is b times d, two nonzero integers multiplied, so it's never zero."
+@top mark bt enclose of=f[num] label="integer"
+@bot mark bb enclose of=f[den] label="≠ 0"
+Say: "An integer over a nonzero integer is |ok|rational, so the sum always is. That's closure under addition, one of the rules that makes the rationals a field."
+@ok hide bt
+with hide bb
+with mark ck check of=f label="rational"
