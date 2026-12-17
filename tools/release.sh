@@ -296,8 +296,11 @@ console.log((await svg("\\frac{1}{3}")).startsWith("<svg") ? "row" : "no row");'
   if lsof -ti tcp:$TRY_PORT -sTCP:LISTEN >/dev/null 2>&1; then no "the test port $TRY_PORT is free" "something listens on it"; else
     (caffeinate -u -d -t 90 &)
     local shot=$box/shot js
-    # a test's hand under the picture, told to the window as a pointer's move is: the stage has to hear of it
-    env -i HOME=$box PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=${TMPDIR:-/tmp} TUTOR_APP_SIZE=1360x860 TUTOR_APP_SHOT=$shot:14 TUTOR_TOUCH=640,800,6,window \
+    # a test's hand under the picture, told to the window as a pointer's move is: the stage has to hear of it.
+    # Three seconds later the window is sent what a window manager sends to bring it forward, a press whose place
+    # is not a number (rift's is so). GLFW ends the program when told of such a place, by an assertion that
+    # only raylib's own build keeps: so only a full package quit on it, as Dan did (2026-12-17), never ./tutor
+    env -i HOME=$box PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=${TMPDIR:-/tmp} TUTOR_APP_SIZE=1360x860 TUTOR_APP_SHOT=$shot:14 TUTOR_TOUCH=640,800,6,window TUTOR_APP_NOWHERE=9 \
       TUTOR_APP_JS='JSON.stringify([info.about.version, info.about.installed, document.querySelector("#welcome").open === !(info.setup.claude && info.setup.signedIn !== false), info.setup.claude, document.querySelector(".brand").textContent, getComputedStyle(document.body).backgroundColor, !!info.opening, document.title])' \
       $dan --app --mute --port $TRY_PORT > $box/app.log 2>&1 || true
     js=$(cat $shot/js.txt 2>/dev/null || true)
@@ -309,7 +312,7 @@ console.log((await svg("\\frac{1}{3}")).startsWith("<svg") ? "row" : "no row");'
     got=$(awk '{ print ($2 < 60); exit }' $shot/pump.txt 2>/dev/null) # the page's wait for the app: median and worst, ms
     want "its main thread is not held up (median and worst wait, ms: $(head -1 $shot/pump.txt 2>/dev/null))" "$got" 1
     got=$(awk '{ print (($1 - 640) ^ 2 + ($2 - 800) ^ 2 <= 8); exit }' $shot/pointer.txt 2>/dev/null) # within 2 px of where it was told
-    want "the stage hears where the pointer is (told 640 800, it reads $(head -1 $shot/pointer.txt 2>/dev/null)) while the $(head -1 $shot/keys.txt 2>/dev/null) has the keyboard" "$got" 1
+    want "the stage hears where the pointer is, also after a window manager's press that is nowhere (told 640 800, it reads $(head -1 $shot/pointer.txt 2>/dev/null)) while the $(head -1 $shot/keys.txt 2>/dev/null) has the keyboard" "$got" 1
     [[ -f $shot/web.png ]] && cp $shot/web.png $OUT/first-start-page.png && cp $shot/stage.png $OUT/first-start-stage.png 2>/dev/null || true
     lsof -ti tcp:$TRY_PORT -sTCP:LISTEN >/dev/null 2>&1 && no "it stops its server when it quits" "port $TRY_PORT is still held" || ok "it stops its server when it quits"
     # a screen with less room than the window (a 13-inch MacBook: 805 points for the stage's 830). raylib 6.0 put

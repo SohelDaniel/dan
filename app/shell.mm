@@ -9,6 +9,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <cmath>
 #include <string>
 #include <vector>
 #include "shell.h"
@@ -254,6 +255,24 @@ void shellScreenRoom(int *x, int *y, int *w, int *h) {
 int shellOwnWindow(void) { return 0; }      // the stage's window is the app's window: the page is put into it
 int shellAlreadyOpen(int) { return 0; }     // macOS brings an app that is opened twice forward by itself
 
+// ---- a press that is nowhere. A window manager brings a window forward by posting its app a press and a release
+// that no hand made, and rift leaves their place sixteen 0xff bytes, which is no number. GLFW ends the program
+// when it is told the pointer is at such a place. That is an assertion, which raylib's own release build keeps
+// and Homebrew's does not: so Dan quit whenever rift brought it forward (2026-12-17), and nothing built here ever
+// did; there the stage only lost the pointer's place. A press with no place tells the stage nothing: it stays the
+// window's own, which becomes key by it. TUTOR_APP_NOWHERE=SECONDS sends the window such a press, for a test.
+static bool hasPlace(NSEvent *e) {
+  NSPoint at = e.locationInWindow;
+  return std::isfinite(at.x) && std::isfinite(at.y);
+}
+static void pressNowhere(void) {
+  for (NSEventType type : {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp})
+    [NSApp postEvent:[NSEvent mouseEventWithType:type location:NSMakePoint(NAN, NAN) modifierFlags:0
+                                       timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:gWin.windowNumber
+                                         context:nil eventNumber:0 clickCount:1 pressure:type == NSEventTypeLeftMouseDown]
+             atStart:NO];
+}
+
 void shellAttach(void *nsWindow) {
   gWin = (__bridge NSWindow *)nsWindow;
   gShell = [TutorShell new];
@@ -293,9 +312,13 @@ void shellAttach(void *nsWindow) {
   // press's place before the press arrives (the click that brings the window forward had no move before it).
   [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDown
                                         handler:^NSEvent *(NSEvent *e) {
-    if (e.window == gWin && (e.type != NSEventTypeMouseMoved || gWin.firstResponder != gStage)) [gStage mouseMoved:e];
+    if (e.window == gWin && hasPlace(e) && (e.type != NSEventTypeMouseMoved || gWin.firstResponder != gStage)) [gStage mouseMoved:e];
     return e;
   }];
+  if (const char *after = getenv("TUTOR_APP_NOWHERE")) // a test: the window manager's press, that long after the window is up
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(atof(after) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      pressNowhere();
+    });
 }
 
 void shellNotice(const char *title, const char *detail) {

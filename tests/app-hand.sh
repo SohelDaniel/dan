@@ -5,7 +5,8 @@
 # window). The app is started hidden over a stand-in for Claude, one question is asked, and a test's hand goes to
 # a thing as a real pointer does (a mouse-moved event in the window's queue) and clicks it. The page must then
 # say which thing is asked about, with the keyboard still in its question box. Before that, the app is opened
-# once in a window no screen has room for. The same run asks the page about the board beside the stage.
+# once in a window no screen has room for, and sent there what a window manager sends a window to bring it
+# forward: a press that is nowhere. The second run also asks the page about the board beside the stage.
 #   /bin/bash tests/app-hand.sh     needs node, a display that is awake and port 4792 free; takes half a minute
 # Nothing of the learner's is read or written: the run's chats, settings and usage log are in a scratch folder.
 # On Windows it runs in MSYS2's bash at the desktop of whoever is signed in (tools/windows/vm.sh desk).
@@ -63,10 +64,21 @@ fi
 # the stage's 830: raylib 6.0 then worked out a place two thousand million points away, and macOS ended the app
 # for it whenever the window was hidden (2026-12-06: a friend's Dan quit at every cover and every picture of the
 # stage). No screen here is that small, so the window is given a height no screen has room for.
+# In the same run, a press that is nowhere. A window manager brings a window forward by posting its app a press and
+# a release no hand made, and rift's have a place that is not a number. An engine built as a release is quit on it
+# (GLFW's assertion, which raylib's own build keeps: 2026-12-17, Dan quit whenever rift brought it forward), and
+# one built here forgot where the pointer was. So the window is told the pointer is at a place, a second later it
+# gets such a press (TUTOR_APP_NOWHERE), and the stage must still say that place. Windows knows no such press.
+[ "$OS" = Windows_NT ] || export TUTOR_TOUCH=640,400,2,window TUTOR_APP_NOWHERE=3
 PATH="$path" TUTOR_DATA="$box/tall-data" TUTOR_USAGE="$box/usage" TUTOR_CLAUDE_HOME="$box/claude" FAKE_SESSIONS="$box/sessions.json" \
   TUTOR_APP_SIZE=420x4400 TUTOR_APP_SHOT="$box/tall:5" ./tutor --app --mute --port $PORT > "$box/tall.log" 2>&1
+unset TUTOR_TOUCH TUTOR_APP_NOWHERE
 [ "$(awk '{ print $5, $6 }' "$box/tall/place.txt" 2>/dev/null)" = "420 4400" ] && ok "a window larger than the screen has room for opens all the same" \
   || no "a window larger than the screen has room for opens all the same" "$(cat "$box/tall/place.txt" 2>/dev/null) $(grep -m1 -i 'exception\|invalid' "$box/tall.log")"
+if [ "$OS" != Windows_NT ]; then
+  [ "$(awk '{ print (($1 - 640) ^ 2 + ($2 - 400) ^ 2 <= 8); exit }' "$box/tall/pointer.txt" 2>/dev/null)" = 1 ] && ok "a window manager's press that is nowhere leaves the pointer where it was" \
+    || no "a window manager's press that is nowhere leaves the pointer where it was" "told 640 400, the stage believes it is at $(cat "$box/tall/pointer.txt" 2>/dev/null)"
+fi
 ( # the question, as soon as the app's server answers
   for i in $(seq 1 60); do curl -s -m 1 -o /dev/null "http://127.0.0.1:$PORT/api/info" && break; sleep 0.25; done
   curl -s -m 5 -o /dev/null -X POST -H 'content-type: application/json' -d '{"text":"how do two lists become one number"}' "http://127.0.0.1:$PORT/api/send"
