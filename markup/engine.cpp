@@ -2682,8 +2682,10 @@ TexPtr Engine::texNow(const Mark &m) {
   const Value *v = findProp(m.props, "tex");
   if (!v || v->type != Value::STR) return nullptr;
   // headless runs wait for the typesetter (the prescan already did the literal formulas, so this
-  // is a cache hit), so checks measure formulas as the stage will draw them
-  TexPtr L = opt_.instant ? (tex::available() ? tex::typeset(texSource(v->str)) : nullptr) : tex::request(texSource(v->str));
+  // is a cache hit), so checks measure formulas as the stage will draw them. So does a run off real time (a
+  // report, a recording): its frames do not wait for an answer, and a formula met for the first time would be
+  // sized many frames late, a move that depends on what the formula cache happens to hold
+  TexPtr L = opt_.instant ? (tex::available() ? tex::typeset(texSource(v->str)) : nullptr) : texReady(texSource(v->str));
   TexPtr &last = lastTex_[m.id];
   if (L && (L->ok || !last || !last->ok)) last = L;
   return last;

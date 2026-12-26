@@ -13,12 +13,15 @@
 //   ./tutor s.dan --snapshot out --at 2,5.5,end   frames at those times -> out_2.png ... (hidden window, muted)
 //   ./tutor s.dan --snapshot out --cover     a lesson's cover: the picture alone (no keys, no caption band), half size
 //   ./tutor s.dan --layout-report out.json  no window: play it, check the layout every 0.5 s, write scores (and the timeline)
+//   ./tutor s.dan --layout-report out.json --trace out.trace   and write down ten times a second what changed on the
+//                                            stage (markup/trace.hpp), for tools/transitions.mjs
 //   ./tutor s.dan --placer old               labels at their old fixed offsets (also TUTOR_PLACER=old); default: placed
 //   ./tutor live.dan --stdin                 live: lines arriving on stdin continue the running script
 //                                            (no restart); a line "#!load <file>" reloads from scratch
 //   ./tutor --app [--port 4747]              the app: one window with the interface and the stage in it; it starts
 //                                            the chat server itself (in $TUTOR_HOME, or here) and stops it on quit
 #include "markup/engine.hpp"
+#include "markup/trace.hpp"
 #include "rm/raymanim.hpp"
 #include "rm/os.hpp"
 #include "app/shell.h"
@@ -64,7 +67,7 @@ static int usage() {
   std::fprintf(stderr,
                "usage: tutor <script.dan> [--mute] [--voice-id Harry] [--rate 1.0] [--speed 1.0] [--model inworld-tts-2]\n"
                "             [--inworld-key KEY] [--record out.mp4] [--readback] [--check] [--prepare-voice] [--font file.ttf]\n"
-               "             [--theme NAME[:day|:night]] [--print-theme]\n"
+               "             [--theme NAME[:day|:night]] [--print-theme] [--layout-report out.json [--trace out.trace]]\n"
                "voice: Inworld TTS; key from --inworld-key, $INWORLD_API_KEY or ./.inworld_key\n");
   return 2;
 }
@@ -115,7 +118,7 @@ static std::string version() {
 
 int main(int argc, char **argv) {
   rm::os::init();
-  std::string path, record, font, key, snapshot, at = "end", layoutReport, themeSpec;
+  std::string path, record, font, key, snapshot, at = "end", layoutReport, tracePath, themeSpec;
   bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
@@ -147,6 +150,7 @@ int main(int argc, char **argv) {
     else if (a == "--at" && i + 1 < argc) at = argv[++i];
     else if (a == "--cover") cover = true;
     else if (a == "--layout-report" && i + 1 < argc) layoutReport = argv[++i];
+    else if (a == "--trace" && i + 1 < argc) tracePath = argv[++i];
     else if (a == "--placer" && i + 1 < argc) opt.newPlacer = std::string(argv[++i]) != "old";
     else if (a == "--font" && i + 1 < argc) font = argv[++i];
     else if (a == "--theme" && i + 1 < argc) themeSpec = argv[++i];
@@ -185,6 +189,7 @@ int main(int argc, char **argv) {
     }
   }
   if (path.empty() && !app && !printTheme) return usage();
+  if (!tracePath.empty() && layoutReport.empty()) { std::fprintf(stderr, "--trace goes with --layout-report\n"); return 2; }
   // the developer's app is started by the Dock, from nowhere: its home (the repository: the key file, the caches,
   // the server) is given to it
   if (const char *home = std::getenv("TUTOR_HOME"); installed.empty() && app && home && *home && chdir(home) != 0) {
@@ -223,15 +228,27 @@ int main(int argc, char **argv) {
     std::vector<std::string> finalMsgs, worstMsgs;
     float worstAt = 0;
     place::Report last;
-    for (int frame = 0; frame < 60 * 900; frame++) {
+    std::unique_ptr<mk::Trace> trace;
+    if (!tracePath.empty()) {
+      trace = std::make_unique<mk::Trace>(tracePath);
+      if (!trace->open()) { std::fprintf(stderr, "can't write %s\n", tracePath.c_str()); return 1; }
+    }
+    const int longest = 60 * 3600; // an hour of stage time: a whole lesson, its parts joined, passes a quarter of one
+    for (int frame = 0; frame < longest; frame++) {
       if (eng.waiting()) eng.resume();
       eng.update(dt);
       t += dt;
       bool done = eng.finished();
       if (done) settle++;
-      if (frame % 30 == 29 || settle == 60) {
+      bool reported = frame % 30 == 29 || settle == 60; // the report's own look, every half second
+      bool traced = trace && frame % mk::Trace::kEvery == mk::Trace::kEvery - 1;
+      if (reported || traced) {
         std::vector<std::string> msgs;
-        last = eng.layoutCheck(&msgs);
+        std::vector<char> ghostly;
+        place::Report now = eng.layoutCheck(&msgs, &ghostly);
+        if (trace) trace->sample(eng, t, now, msgs, ghostly);
+        if (!reported) continue;
+        last = now;
         if (last.score < worst) { worst = last.score; worstMsgs = msgs; worstAt = t; }
         sum += last.score;
         samples++;

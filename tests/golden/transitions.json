@@ -1,0 +1,482 @@
+{
+ "chat/examples/bsearch.dan": {
+  "brief": 3,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 3,
+  "names": 3,
+  "bodies": 0
+ },
+ "chat/examples/compare.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 1
+ },
+ "chat/examples/derivative.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 2,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "chat/examples/heart.dan": {
+  "brief": 2,
+  "lasting": 3,
+  "shuffles": 0,
+  "named": 55,
+  "names": 55,
+  "bodies": 0
+ },
+ "chat/examples/lesson.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "chat/exemplars/bsearch.dan": {
+  "brief": 4,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 3,
+  "names": 4,
+  "bodies": 1
+ },
+ "chat/exemplars/compare.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 1
+ },
+ "chat/exemplars/derivative.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 2,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "chat/exemplars/descent.dan": {
+  "brief": 2,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 3,
+  "names": 4,
+  "bodies": 1
+ },
+ "chat/exemplars/heart.dan": {
+  "brief": 2,
+  "lasting": 3,
+  "shuffles": 0,
+  "named": 55,
+  "names": 55,
+  "bodies": 0
+ },
+ "chat/exemplars/median.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "chat/exemplars/newton.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 1
+ },
+ "chat/exemplars/photosynthesis.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 4,
+  "named": 0,
+  "names": 0,
+  "bodies": 1
+ },
+ "chat/exemplars/vectors.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 2,
+  "names": 2,
+  "bodies": 0
+ },
+ "scripts/annotate-graph.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/annotate.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 3,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/area.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/attach.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/backprop.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/bank.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/benzene-ring.dan": {
+  "brief": 3,
+  "lasting": 0,
+  "shuffles": 2,
+  "named": 8,
+  "names": 9,
+  "bodies": 1
+ },
+ "scripts/bisect-angle.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 7,
+  "names": 7,
+  "bodies": 0
+ },
+ "scripts/coin-chance.dan": {
+  "brief": 4,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 12
+ },
+ "scripts/compound.dan": {
+  "brief": 3,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 11,
+  "names": 11,
+  "bodies": 0
+ },
+ "scripts/contract.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/derivative.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 3,
+  "names": 3,
+  "bodies": 0
+ },
+ "scripts/descent.dan": {
+  "brief": 3,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 6,
+  "names": 6,
+  "bodies": 0
+ },
+ "scripts/dice-rolls.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/energy.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/fields.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/grid.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 1,
+  "bodies": 2
+ },
+ "scripts/hebrew.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 2
+ },
+ "scripts/hide.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/histogram.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/integral.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/lanes.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 2,
+  "named": 0,
+  "names": 1,
+  "bodies": 2
+ },
+ "scripts/law.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/learner.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/loop.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/mean.dan": {
+  "brief": 2,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 6,
+  "names": 6,
+  "bodies": 0
+ },
+ "scripts/newton-steps.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/overflow.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/pointers.dan": {
+  "brief": 2,
+  "lasting": 0,
+  "shuffles": 2,
+  "named": 0,
+  "names": 5,
+  "bodies": 9
+ },
+ "scripts/recursion.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/send.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/sequence.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/showcase.dan": {
+  "brief": 7,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 19,
+  "names": 19,
+  "bodies": 0
+ },
+ "scripts/space-cross.dan": {
+  "brief": 4,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 9,
+  "names": 9,
+  "bodies": 0
+ },
+ "scripts/space-determinant.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/space-downhill.dan": {
+  "brief": 1,
+  "lasting": 1,
+  "shuffles": 0,
+  "named": 166,
+  "names": 165,
+  "bodies": 0
+ },
+ "scripts/space-field.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/space-kinds.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/space-saddle.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/steps.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 2,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/timeline.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/views-compare.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/views-mixed.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 4,
+  "names": 4,
+  "bodies": 0
+ },
+ "scripts/views-plots.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/views.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 0,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ },
+ "scripts/zoom.dan": {
+  "brief": 0,
+  "lasting": 0,
+  "shuffles": 1,
+  "named": 0,
+  "names": 0,
+  "bodies": 0
+ }
+}

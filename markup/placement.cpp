@@ -345,7 +345,7 @@ place::Picture Engine::picture() {
   return p;
 }
 
-place::Report Engine::layoutCheck(std::vector<std::string> *messages) {
+place::Report Engine::layoutCheck(std::vector<std::string> *messages, std::vector<char> *ghostly) {
   place::Picture p = picture();
   place::Report r = place::check(p);
   if (std::getenv("TUTOR_DUMP_PICTURE")) { // debugging the checker: every ink, its box and links
@@ -356,7 +356,17 @@ place::Report Engine::layoutCheck(std::vector<std::string> *messages) {
     }
   }
   if (messages) {
-    for (auto &d : r.diags) messages->push_back(place::describe(p, r, d));
+    auto hidden = [&](int i) { // a hidden thing's body is no ink; its name and its stroke still are
+      if (i < 0 || p.ink[i].kind == place::Ink::Furniture || p.ink[i].kind == place::Ink::Zone || p.ink[i].kind == place::Ink::Frame) return false;
+      std::string id = p.ink[i].id.substr(0, p.ink[i].id.find('~')); // "p~trail" is p's
+      if (Mark *m = mark(id)) return ghost(*m);
+      if (auto l = links_.find(id); l != links_.end()) return ghost(l->second);
+      return false;
+    };
+    for (auto &d : r.diags) {
+      messages->push_back(place::describe(p, r, d));
+      if (ghostly) ghostly->push_back(hidden(d.a) || hidden(d.b));
+    }
     // clutter: 3Blue1Brown's scenes end with 3 to 6 things on screen, and he cuts to a new one rather than
     // piling up (docs/3b1b-habits.md). A note for the author, not part of the score.
     int live = 0;
@@ -364,8 +374,10 @@ place::Report Engine::layoutCheck(std::vector<std::string> *messages) {
       std::string k = effectiveKind(m);
       if (m.positioned && !ghost(m) && k != "param" && k != "label" && !isAnnotationKind(k) && !sample(m)) live++; // a histogram is one picture
     }
-    if (live > 8)
+    if (live > 8) {
       messages->push_back(std::to_string(live) + " things on stage at once; a scene reads best with 3 to 6: hide what's done, or start a new scene");
+      if (ghostly) ghostly->push_back(false);
+    }
   }
   return r;
 }

@@ -250,6 +250,7 @@ The engine by itself:
 ./tutor scripts/derivative.dan --readback      # the final scene as markup
 ./tutor scripts/derivative.dan --snapshot out --at 3,8,end    # PNG frames from a hidden window
 ./tutor scripts/derivative.dan --layout-report -              # JSON: layout score every 0.5 s, the timeline
+./tutor scripts/derivative.dan --layout-report - --trace t    # and what changed, ten times a second (tools/transitions.mjs counts it)
 ./tutor scripts/derivative.dan --theme folio:day              # another look: a name in themes/, then :day or :night
 ./tutor live.dan --stdin                       # live mode: lines piped in continue the running scene
 ```
@@ -278,6 +279,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `markup/placement.cpp`, `binding.cpp`, `annotate.cpp`, `area.cpp`, `fields.cpp`, `trails.cpp`, `camera.cpp`, `controls.cpp` | the engine's side of placement; words vs picture lints and pointing; notes, areas, fields, trails, the 2D camera, learner sliders |
 | `markup/space.cpp`, `markup/viz/` | 3D: one CPU projection, shapes, a camera in words, painter's order |
 | `markup/render.cpp` | drawing only, reads layout results |
+| `markup/trace.*`, `tools/transitions.mjs` | a trace of a played script, ten samples a second, and the count made from it: collisions that last a quarter of a second, names stood on, things the layout moved that the script did not touch |
 | `markup/tts.*`, `markup/stretch.*`, `markup/tex.*`, `tools/tex/` | Inworld streaming TTS (48 kHz, word timings, disk cache); a recording played faster or slower with its pitch kept (the speed button); LaTeX through MathJax to glyph outlines |
 | `rm/raymanim.*` | a small Manim-style animation library on raylib: mobjects, `Create`, `Transform`, rate functions, trackers and updaters |
 | `rm/bidi.*` | the order a line with Hebrew in it is seen in: the Unicode Bidirectional Algorithm for what the stage writes, tested against Core Text |
@@ -308,6 +310,7 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 make test        # unit tests: place, viz, parser, right-to-left writing, engine; then the Node tests of the chat's own pieces
 make check       # --check over every script in scripts/
 make golden      # layout score per script against tests/golden/*.json
+make transitions # what happens between the report's looks: brief collisions, names stood on, things the layout moved
 make append      # streamed playback == whole playback
 make mcp         # once: the packages the next line's last test needs
 node tests/toolbox.mjs && node tests/mcp.mjs

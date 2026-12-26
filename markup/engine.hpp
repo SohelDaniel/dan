@@ -436,7 +436,8 @@ public:
   bool regionShape(const Mark &m, std::vector<Vector2> &outline, Vector2 &middle); // a shaded area as drawn: round it, and where its name stands
   bool lineEnds(const Mark &m, Vector2 &a, Vector2 &b, bool &hasSlope);
   bool vectorEnds(const Mark &m, Vector2 &from, Vector2 &to);
-  place::Report layoutCheck(std::vector<std::string> *messages = nullptr);
+  // `ghostly`, one for each message: it is about a hidden thing's ghost, whose name and stroke are still ink
+  place::Report layoutCheck(std::vector<std::string> *messages = nullptr, std::vector<char> *ghostly = nullptr);
   const std::vector<std::string> &parseErrors() const { return script_.errors; }
   std::vector<std::string> lintMessages() const { return {lint_.begin(), lint_.end()}; }
   double curveAt(const std::string &id, double x) { Mark *m = mark(id); return m ? pathAt(*m, x) : NAN; } // tests
