@@ -296,18 +296,24 @@ struct Features {
   static constexpr const char *kAll = "names";                                        // every name there is
   bool *find(const std::string &name) { return name == "names" ? &names : nullptr; }  // null: no such feature
   std::string on() const { return names ? "names" : ""; }                             // those that are on
-  // "a,b" switched on; false at the first name that is none, which `unknown` then holds
-  bool take(const std::string &list, std::string &unknown) {
+  // "a,b" switched on; the names in it that are none are handed back, in the order met
+  std::vector<std::string> takeKnown(const std::string &list) {
+    std::vector<std::string> unknown;
     for (size_t at = 0; at <= list.size();) {
       size_t end = std::min(list.find(',', at), list.size());
       std::string name = list.substr(at, end - at);
       at = end + 1;
       if (name.empty()) continue;
-      bool *f = find(name);
-      if (!f) { unknown = name; return false; }
-      *f = true;
+      if (bool *f = find(name)) *f = true;
+      else unknown.push_back(name);
     }
-    return true;
+    return unknown;
+  }
+  // the same for a list that must hold only names there are: false, and `unknown` is the first that is none
+  bool take(const std::string &list, std::string &unknown) {
+    std::vector<std::string> none = takeKnown(list);
+    if (!none.empty()) unknown = none.front();
+    return none.empty();
   }
 };
 

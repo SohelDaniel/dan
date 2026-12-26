@@ -48,7 +48,9 @@ bool Engine::featureLine(const std::string &l) {
   std::string name, state;
   words >> name >> state;
   if ((state != "on" && state != "off") || !setFeature(name, state == "on"))
-    std::fprintf(stderr, "feature: \"%s\" is not \"NAME on|off\" with a name of: %s\n", l.substr(10).c_str(), Features::kAll);
+    std::fprintf(stderr, "features: \"%s\" is not \"NAME on|off\" with a name of: %s; left out\n", l.substr(10).c_str(), Features::kAll);
+  else
+    std::fprintf(stderr, "features: %s\n", opt_.features.on().empty() ? "none" : opt_.features.on().c_str());
   return true;
 }
 Engine::~Engine() {

@@ -121,7 +121,8 @@ static std::string version() {
 int main(int argc, char **argv) {
   rm::os::init();
   std::string path, record, font, key, snapshot, at = "end", layoutReport, tracePath, themeSpec;
-  std::string features = std::getenv("TUTOR_FEATURES") ? std::getenv("TUTOR_FEATURES") : "";
+  std::string features;                                                                 // asked for by --feature
+  std::string handedOn = std::getenv("TUTOR_FEATURES") ? std::getenv("TUTOR_FEATURES") : ""; // and by whoever started us
   bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
@@ -198,6 +199,11 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "no feature is called \"%s\" (there is: %s)\n", unknown.c_str(), mk::Features::kAll);
     return 2;
   }
+  // A name handed on in the environment comes from a settings file, which outlives a switch: one this engine
+  // does not have is said and left out, where a flag typed for this run is refused.
+  for (const std::string &left : opt.features.takeKnown(handedOn))
+    std::fprintf(stderr, "features: no feature is called \"%s\" here (there is: %s); left out\n", left.c_str(), mk::Features::kAll);
+  if (!opt.features.on().empty()) std::fprintf(stderr, "features: %s\n", opt.features.on().c_str());
   // the developer's app is started by the Dock, from nowhere: its home (the repository: the key file, the caches,
   // the server) is given to it
   if (const char *home = std::getenv("TUTOR_HOME"); installed.empty() && app && home && *home && chdir(home) != 0) {

@@ -25,6 +25,8 @@ held && { echo "FAIL port $PORT is held: another test run of the app?"; exit 1; 
 box=$(mktemp -d)
 trap 'kill $awake $asker 2>/dev/null; rm -rf "$box"' EXIT
 mkdir -p "$box/bin" "$box/data"
+# the settings of somebody trying a change to the engine that is still being proven (chat/features.mjs)
+printf '{"developer":{"features":["names"]}}\n' > "$box/data/settings.json"
 # the stand-in for Claude: on a Mac a program named claude, first on the PATH; on Windows named outright (a
 # script cannot be started by its name there), and the scratch folder by the name Windows programs know it by
 if [ "$OS" = Windows_NT ]; then
@@ -104,6 +106,10 @@ case "$js" in *',"in"]') ok "the question box has the keyboard";; *) no "the que
 # heard that the lesson has not reached (a new chat's first answer once had every row up before a word was said).
 case "$js" in '[1,true,'*) ok "the board knows the answer's formula and is not ahead of the voice";; *) no "the board knows the answer's formula and is not ahead of the voice" "$js";; esac
 [ "$(cat "$box/shot/keys.txt" 2>/dev/null)" = page ] && ok "and the keyboard is the page's, not the stage's" || no "and the keyboard is the page's, not the stage's" "$(cat "$box/shot/keys.txt" 2>/dev/null)"
+# The app's stage was running before its server was, so the feature its settings ask for cannot be in its
+# environment: the server tells it, and the stage says what it then plays with.
+grep -qs '^features: names$' "$box"/data/sessions/*/stage.log && ok "the app's stage is told the feature the settings ask for" \
+  || no "the app's stage is told the feature the settings ask for" "$(cat "$box"/data/sessions/*/stage.log 2>/dev/null | head -3 | tr '\n' ' ')"
 held && no "the app stops its server when it quits" "port $PORT is still held" || ok "the app stops its server when it quits"
 
 [ $bad -eq 0 ] && echo "the hand in the app: ok" || { echo "$bad FAILED"; exit 1; }

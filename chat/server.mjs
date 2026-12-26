@@ -45,6 +45,7 @@ import { lessonParts, lessonTitle, placeOf, lineOn, press, spokenText, bornPlace
 import * as usage from './usage.mjs';
 import * as chats from './chats.mjs';
 import { WORK, ENGINE, INSTALLED, VERSION, kept, work } from './paths.mjs';
+import { featuresOf, inEnvironment, stageLines, VARIABLE as FEATURE_VARIABLE } from './features.mjs';
 import { count as countUse } from './count.mjs';
 import { WINDOWS, whereIs, open as openInSystem, reveal, portHolders, videosHome, pageFor, spawn, spawnSeen } from './system.mjs';
 import * as update from './update.mjs';
@@ -62,6 +63,9 @@ const SETTINGS = kept('settings.json');
 const argv = process.argv.slice(2);
 const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
 const saved = readSettings(SETTINGS);
+// changes to the engine that are still being proven, asked for by whoever is trying them ("developer": { "features" })
+const FEATURES = featuresOf(saved);
+if (FEATURES.length) process.env[FEATURE_VARIABLE] = inEnvironment(process.env, FEATURES); // for every engine started from here
 const PORT = Number(flag('--port', 4747));
 let voiceOff = saved.mute === true; // the voice turned off in Settings; --mute silences one run and is not kept
 let mute = voiceOff || argv.includes('--mute');
@@ -244,6 +248,7 @@ function attachStage() {
   stageSend(voiceLine());
   stageSend('#!speed ' + speed);
   stageSend('#!theme ' + stageSpec(look, scheme()));
+  for (const line of stageLines(FEATURES)) stageSend(line); // this stage was running before the server was
 }
 // The speed button under the stage: kept, and the lesson plays at it from this moment (a video is still made at 1).
 function setSpeed(b) {
