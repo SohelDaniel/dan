@@ -5,6 +5,8 @@
 //   S  t  score  overlaps        a sample
 //   M  message …                 what the checker says now (written when that changed); a message that begins
 //                                with ~ is about a hidden thing's ghost
+//   W  why  detail  a  b …       for each overlap with a name on one side: what the label placer knew of the
+//                                name (Engine::nameOverlaps), and the two inks; why begins with ~ for a ghost
 //   I  kind  id  what  x y w h   a body (0), a group (3) or a view's frame (6) is here now
 //   X  kind  id  what            it is gone
 //   L  key  line                 a line of the scene's readback is new or changed ("mark p", "param k", "camera")
@@ -39,7 +41,7 @@ private:
 
   FILE *f_ = nullptr;
   Kept ink_, lines_; // as last written
-  std::string said_;
+  std::string said_, why_;
 };
 
 } // namespace mk

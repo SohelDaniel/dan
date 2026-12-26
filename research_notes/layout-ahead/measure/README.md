@@ -73,15 +73,14 @@ Shuffles are counted on the 97 lessons with no 3D view (a turning camera moves e
 
 ## The diagnosis instrument
 
-`names.patch` is a measuring build's change, never merged: with `TUTOR_NAMES=FILE` set, every overlap the
-checker finds that has a name on one side is written down with what the label placer knew of it (the head of
-`Engine::explainNames` in the patch says what each class means). `names.mjs DIR` sums the lines.
+It is in the engine since 2026-12-26 (it was a measuring build's patch here that morning): for every overlap the
+checker finds with a name on one side, the trace says what the label placer knew of that name (a `W` line; the
+head of `Engine::nameOverlaps` in `markup/placement.cpp` says what each word means), and the tool sums them:
 
 ```sh
-tools/scratch-copy.sh BOX && git -C BOX apply research_notes/layout-ahead/measure/names.patch && make -C BOX tutor
-(cd BOX && TUTOR_NAMES=out/a.names ./tutor a.dan --layout-report out/a.json --trace out/a.trace)
-node research_notes/layout-ahead/measure/names.mjs out --longest
+node tools/transitions.mjs DIR --why                  # why names are stood on, as shares of all moments
+node tools/transitions.mjs DIR --why --feature names  # the same with the change switched on
 ```
 
-Held: with the patch applied, a lesson's trace is the same with the variable set, unset, and on the plain
-engine.
+It only looks: a lesson's trace is the same with and without the `W` lines (held over all 105 lessons against
+the engine from before they existed).

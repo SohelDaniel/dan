@@ -743,6 +743,22 @@ void Engine::layoutPointers() {
     return b;
   };
   std::vector<Rectangle> takenPointers;
+  // What a pointer's label did not see, and so stood on (Features::names): the curves and the axis numbers.
+  // Gathered once, when the first pointer asks.
+  std::vector<std::vector<Vector2>> curves;
+  std::vector<Rectangle> numbers;
+  bool gathered = false;
+  auto gather = [&] {
+    if (gathered) return;
+    gathered = true;
+    numbers = furniture();
+    for (auto &oid : order_) {
+      Mark *o = mark(oid);
+      if (!o || !o->positioned || ghost(*o) || !isCurveKind(effectiveKind(*o)) || !isAxes(schemaOf(*o))) continue;
+      DataScope ds(*this, dataViewOf(*o)); // its own plot's axes
+      curves.push_back(curvePoints(*o));
+    }
+  };
   for (auto &id : order_) {
     Mark *m = mark(id);
     if (!m || isWorldKind(effectiveKind(*m))) continue;
@@ -801,6 +817,16 @@ void Engine::layoutPointers() {
         if (CheckCollisionRecs(r, bodyAt(*o))) bad += 500;
       }
       for (auto &t : takenPointers) if (CheckCollisionRecs(r, t)) bad += 400;
+      if (opt_.features.names) {
+        gather();
+        for (auto &n : numbers) if (CheckCollisionRecs(r, n)) { bad += 500; break; }
+        place::Rect inner = place::inflate(place::Rect{r.x, r.y, r.width, r.height}, -3);
+        for (auto &c : curves) {
+          bool cut = false;
+          for (size_t i = 1; i < c.size() && !cut; i++) cut = place::hits({{c[i - 1].x, c[i - 1].y}, {c[i].x, c[i].y}}, inner);
+          if (cut) bad += 60; // as a link through it
+        }
+      }
       for (auto &[lid, l] : links_) {
         if (ghost(l)) continue;
         LinkGeom g = linkGeometry(l);

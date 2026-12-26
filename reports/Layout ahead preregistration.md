@@ -92,3 +92,92 @@ idea. A change that needs an axiom bent is shown locally and not adopted without
 - The three groups are fixed as they stand today. A lesson kept later is not added to them.
 - The counting rules are those of `tools/transitions.mjs` at this commit. If a rule turns out to be wrong it
   is corrected for the baseline and the result alike, and the baseline is said again.
+
+---
+
+# Bar 1, measured (2026-12-26): missed on one guard line; the switch stays off
+
+Everything above was written before the build and is as it was. This part is the result.
+
+## What was built, behind the switch `names`
+
+- The names the placer did not move are its to place, their old spot first: a name inside a shape (then a
+  half, a quarter of the shape, then outside), a shaded area's (then just over its curve), a dot's on a number
+  line (over it, then beside it).
+- A name looks at the far rings when its best near spot has any overlap, but only for a line that has come to
+  rest across it; and such a line is no longer ridden out.
+- A hidden thing's ghost is nothing for a name to keep off, and its own name is placed after every shown one.
+- A pointer's label counts the curves and the axis numbers when it picks its side.
+- An arrow's name stands beside its tip, on either hand, and turns with the arrow.
+- **Found while building, not in the diagnosis**: the placer's stage ended 96 px above the stage's foot, the
+  room the subtitles took before they had a band of their own. Every spot down there, by a plot's x-axis, was
+  "off the stage". Most of what the diagnosis called "a free spot only further out than the placer looks" was
+  this. With the switch on the placer's stage is the stage.
+
+## A counting rule corrected, as the last line above allows
+
+The tool counted a line through a body ("passes through") as two bodies on each other only in a moment that
+also held another overlap: the checker says such a line and does not count it an overlap. It is counted apart
+now, in every moment it stands, and makes no collision. Said again with that rule, the baseline's "two bodies
+on each other" is 0.2%, 0.1%, 0.8% (it read 1.6%, 0.2%, 0.8%), and a line through a thing stands in 3.0%,
+2.4%, 0.8% of moments, the same with the switch off and on. No other number of the baseline moved.
+
+## The first try
+
+Its build also had "a name that has just moved rests a second", and put an arrow's name past its tip.
+
+| | in the app | examples | older |
+|---|---|---|---|
+| a name stood on, both drawn in full | 16.5% → 3.6% | 15.2% → 2.2% | 7.2% → 5.3% |
+| names changed side | 294 → 175 | 77 → 41 | 301 → 222 |
+| collisions under a second | 129 → 127 | 35 → 36 | 321 → 312 |
+
+Missed: line 3 (seven lessons more than a point higher, by 1.1 to 3.9 points: short lessons in which a
+resting name stood crossed for up to a second, or a longer arrow along the same line ran through a name past
+the first one's tip), and line 6 in the examples by one. The rest after a move bought the fewer side changes
+at that price, so it was taken out; the arrow's name went beside the tip.
+
+## The second try: the build as committed
+
+| line | | in the app | examples | older | |
+|---|---|---|---|---|---|
+| 1, 2 | a name stood on, both drawn in full | 16.5% → **3.3%** | 15.2% → **1.6%** | 7.2% → **5.0%** | met |
+| 3 | lessons whose own share is more than a point higher | none | none | none | met |
+| 4 | any overlap, ghosts included | 22.9% → 12.3% | 15.3% → 1.7% | 9.1% → 7.2% | met |
+| 5 | names changed side | 294 → 266 | 77 → 75 | 301 → **303** | missed by two, in one group |
+| 6 | shuffles | 98 → 98 | 32 → 32 | 252 → 252 | met |
+| 6 | arrivals that push what is there | 53 → 53 | 17 → 17 | 140 → 140 | met |
+| 6 | moments with two bodies on each other | 0.2% → 0.2% | 0.1% → 0.1% | 0.8% → 0.8% | met |
+| 6 | **collisions under a second** | 129 → **133** | 35 → **46** | 321 → **340** | **missed in all three** |
+| 7 | the scene reads back the same at its end | 15 of 15 | 16 of 16 | 74 of 74 | met |
+
+With the switch off: every lesson's trace is the trace of the engine before this work, but for the new lines
+that say why a name is stood on (105 of 105), and so is its layout report.
+
+What stands behind the missed line:
+
+| | in the app | examples | older |
+|---|---|---|---|
+| collisions of a second or more | 30 → 22 | 6 → 1 | 34 → 24 |
+| collisions of any length | 159 → 155 | 41 → 47 | 355 → 364 |
+| seconds spent in a collision | 1356 → 729 | 232 → 26 | 1272 → 1016 |
+
+So part of the rise is long collisions that became short ones, and part is new: a name that moves more often
+is, for a few tenths of a second, on its way through something or under a thing that has just arrived (six
+more collisions in the examples, nine in the older lessons; four fewer in the app's). Nothing looks ahead yet:
+that is the second change planned here.
+
+## The verdict
+
+By the rule written above, bar 1 is **not met**: line 6's count of collisions under a second is higher in
+every group, and line 5 is missed by two side changes in one group. Two tries are spent and there is no third
+at the same idea. The change stays in the engine behind its switch, off: no lesson is laid out differently.
+
+What the line was for is met (a name pushes nothing: shuffles, arrivals that push and two bodies on each
+other are the same to the digit). What it counted went the wrong way. Whether a short overlap of a name, more
+often, is a fair price for a name stood on a fifth as long is not a thing this file may decide after the
+fact. It is the learner's, with the frames old beside new.
+
+What is still stood on in the app's lessons with the switch on, by cause: a brace's name 0.8% of moments, a
+pointer's label 0.8% (no side of four is clear), an enclosing box's name 0.2%; a name on its way 0.4%; a free
+spot only further out 0.4%; a line just arrived 0.4%; nothing free for the name alone 0.2%.

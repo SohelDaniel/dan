@@ -13,6 +13,8 @@
 //   ./tutor s.dan --snapshot out --at 2,5.5,end   frames at those times -> out_2.png ... (hidden window, muted)
 //   ./tutor s.dan --snapshot out --cover     a lesson's cover: the picture alone (no keys, no caption band), half size
 //   ./tutor s.dan --layout-report out.json  no window: play it, check the layout every 0.5 s, write scores (and the timeline)
+//   ./tutor s.dan --feature names           with a change that is still being proven switched on (markup/engine.hpp,
+//                                            Features; also TUTOR_FEATURES=a,b and, live, "#!feature NAME on|off")
 //   ./tutor s.dan --layout-report out.json --trace out.trace   and write down ten times a second what changed on the
 //                                            stage (markup/trace.hpp), for tools/transitions.mjs
 //   ./tutor s.dan --placer old               labels at their old fixed offsets (also TUTOR_PLACER=old); default: placed
@@ -119,6 +121,7 @@ static std::string version() {
 int main(int argc, char **argv) {
   rm::os::init();
   std::string path, record, font, key, snapshot, at = "end", layoutReport, tracePath, themeSpec;
+  std::string features = std::getenv("TUTOR_FEATURES") ? std::getenv("TUTOR_FEATURES") : "";
   bool printTheme = false;
   int windowX = -1, windowY = -1; // --window-pos X,Y: where the window opens (a side explanation beside the lesson)
   bool mute = false;
@@ -151,6 +154,7 @@ int main(int argc, char **argv) {
     else if (a == "--cover") cover = true;
     else if (a == "--layout-report" && i + 1 < argc) layoutReport = argv[++i];
     else if (a == "--trace" && i + 1 < argc) tracePath = argv[++i];
+    else if (a == "--feature" && i + 1 < argc) features += std::string(",") + argv[++i];
     else if (a == "--placer" && i + 1 < argc) opt.newPlacer = std::string(argv[++i]) != "old";
     else if (a == "--font" && i + 1 < argc) font = argv[++i];
     else if (a == "--theme" && i + 1 < argc) themeSpec = argv[++i];
@@ -190,6 +194,10 @@ int main(int argc, char **argv) {
   }
   if (path.empty() && !app && !printTheme) return usage();
   if (!tracePath.empty() && layoutReport.empty()) { std::fprintf(stderr, "--trace goes with --layout-report\n"); return 2; }
+  if (std::string unknown; !opt.features.take(features, unknown)) {
+    std::fprintf(stderr, "no feature is called \"%s\" (there is: %s)\n", unknown.c_str(), mk::Features::kAll);
+    return 2;
+  }
   // the developer's app is started by the Dock, from nowhere: its home (the repository: the key file, the caches,
   // the server) is given to it
   if (const char *home = std::getenv("TUTOR_HOME"); installed.empty() && app && home && *home && chdir(home) != 0) {
@@ -261,8 +269,8 @@ int main(int argc, char **argv) {
     }
     FILE *f = layoutReport == "-" ? stdout : std::fopen(layoutReport.c_str(), "w");
     if (!f) { std::fprintf(stderr, "can't write %s\n", layoutReport.c_str()); return 1; }
-    std::fprintf(f, "{\"script\":\"%s\",\"final\":%.1f,\"worst\":%.1f,\"mean\":%.1f,\"maxOverlaps\":%d,\"labelFlips\":%d,\"samples\":[%s],\"issues\":[",
-                 esc(path).c_str(), last.score, worst, samples ? sum / samples : 100.f, maxOverlaps, eng.labelFlips, series.c_str());
+    std::fprintf(f, "{\"script\":\"%s\",\"features\":\"%s\",\"final\":%.1f,\"worst\":%.1f,\"mean\":%.1f,\"maxOverlaps\":%d,\"labelFlips\":%d,\"samples\":[%s],\"issues\":[",
+                 esc(path).c_str(), opt.features.on().c_str(), last.score, worst, samples ? sum / samples : 100.f, maxOverlaps, eng.labelFlips, series.c_str());
     for (size_t i = 0; i < finalMsgs.size(); i++) std::fprintf(f, "%s\"%s\"", i ? "," : "", esc(finalMsgs[i]).c_str());
     std::fprintf(f, "],\"worstAt\":%.1f,\"worstIssues\":[", worstAt);
     for (size_t i = 0; i < worstMsgs.size(); i++) std::fprintf(f, "%s\"%s\"", i ? "," : "", esc(worstMsgs[i]).c_str());
@@ -703,6 +711,7 @@ int main(int argc, char **argv) {
           eng.interrupt();
         } else if (eng.playerLine(l)) { // play, pause, a sentence back or on, a sentence gone to: the player's bar
         } else if (eng.touchLine(l)) {  // "#!touch on|off|clear|drop": whether a click on a thing asks about it, and letting go
+        } else if (eng.featureLine(l)) { // "#!feature NAME on|off": a change still being proven, from the next frame
         } else if (l.rfind("#!capture ", 0) == 0) {
           captureDir = l.substr(10);
         } else if (l.rfind("#!state ", 0) == 0) { // "#!state thinking <question>" | listening | idle

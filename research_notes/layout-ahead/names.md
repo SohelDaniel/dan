@@ -70,3 +70,34 @@ eye: the ghosts, and a small name under a stacked dot.
 - Why the lessons of December draw so many more fixed names than the older ones (11.3% against 4.1%): they
   use more filled shapes with inside names, shaded areas and pointers; counted by class here, not by what
   the lessons were about.
+
+## What building it found (2026-12-26, the same day)
+
+The change is in the engine behind the switch `names` (`reports/Layout ahead preregistration.md` has its bar
+and the result: one guard line missed, the switch off). What the diagnosis above had wrong or did not see:
+
+- **"A free spot only further out than the placer looks" was mostly the placer's own stage.** Its bounds ended
+  96 px above the stage's foot: the room the subtitles took before they had a band of their own under the
+  frame. Every spot near a plot's x-axis was "off the stage" (a cost of 10,000 each), so a name down there
+  went to whichever barred spot was least bad, often the axis numbers. With the stage to its foot that cause
+  fell from 5.4% of moments to 0.4% in the app's lessons.
+- **Looking further out the moment a line crosses a name makes names hop.** Round arrows that swing about one
+  point a name stepped out, was crossed out there, and came back. It steps out only for a line that has come
+  to rest across it (the part of the line inside the name's box unchanged for 0.3 s).
+- **A rest after every move was tried and taken out.** "A name that has just moved stays a second" cut side
+  changes by 40%, and left names standing crossed for up to a second in short lessons (seven lessons more
+  than a point worse). Without it side changes are down a tenth in the app's lessons and level elsewhere.
+- **An arrow's name past its tip is in the way of the next arrow.** Twice the arrow, drawn along it, runs
+  through a name that stands past the first one's tip. Beside the tip, on either hand, turns with the arrow as
+  well and is off its line.
+- **A ghost was pushing shown names about.** As an obstacle for the placer a hidden thing's faint stroke kept
+  names off good spots. With ghosts standing aside, names are stood on less; the checker counts a name on a
+  ghost's stroke more often (ghost-only overlap 6.2% to 8.9% in the app's lessons), which is ink at an eighth
+  of its strength under a name at full strength.
+- **What a moving name costs.** Every move of a name is a few tenths of a second on its way, sometimes through
+  something. Collisions under a second rose (129 to 133, 35 to 46, 321 to 340) while those of a second or more
+  fell (30 to 22, 6 to 1, 34 to 24). Placing a name where nothing is about to arrive needs the stage to look
+  ahead: the second change.
+
+Still stood on with the switch on, in the app's lessons: a brace's name (0.8% of moments), a pointer's label
+with no clear side of its four (0.8%), an enclosing box's name (0.2%).

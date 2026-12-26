@@ -287,6 +287,30 @@ struct SayRun {
   float lingering = 0;      // subtitle stays a while after speaking
 };
 
+// Changes to the engine that are still being proven. Each is off until it has met the bar written for it
+// (reports/), and each has a name, so that one lesson can be played with it and without:
+//   ./tutor F --feature names      TUTOR_FEATURES=names ./tutor F      live: "#!feature names on|off"
+struct Features {
+  bool names = false; // names that stand clear (reports/Layout ahead preregistration.md, bar 1)
+
+  static constexpr const char *kAll = "names";                                        // every name there is
+  bool *find(const std::string &name) { return name == "names" ? &names : nullptr; }  // null: no such feature
+  std::string on() const { return names ? "names" : ""; }                             // those that are on
+  // "a,b" switched on; false at the first name that is none, which `unknown` then holds
+  bool take(const std::string &list, std::string &unknown) {
+    for (size_t at = 0; at <= list.size();) {
+      size_t end = std::min(list.find(',', at), list.size());
+      std::string name = list.substr(at, end - at);
+      at = end + 1;
+      if (name.empty()) continue;
+      bool *f = find(name);
+      if (!f) { unknown = name; return false; }
+      *f = true;
+    }
+    return true;
+  }
+};
+
 struct EngineOptions {
   bool instant = false;     // headless: everything completes immediately
   bool voice = false;       // Inworld realtime TTS
@@ -300,6 +324,7 @@ struct EngineOptions {
   bool shadow = false;      // the instant copy a live engine keeps to read {expr} in Say ahead of play: no layout, no TeX, silent
   float wpm = 170;          // estimated timing when there is no voice
   float speed = 1;          // how fast the lesson is played, as a video's speed: the stage's clock and the voice's recordings (pitch kept)
+  Features features;        // what is switched on of the changes still being proven
   TtsConfig tts;
 };
 
@@ -317,6 +342,9 @@ public:
   std::vector<std::string> prefetchVoice(const std::string &sayLine);
   void setVoice(bool on, const std::string &voiceId, float rate); // a running stage changes its voice (the app has one stage for good)
   void setSpeed(float speed);               // 0.5 .. 2, from this moment: the speed button under the stage
+  bool setFeature(const std::string &name, bool on); // from the next frame; false when there is no feature of that name
+  const Features &features() const { return opt_.features; }
+  bool featureLine(const std::string &l);   // "#!feature NAME on|off": true when it was one
   void voiceProgress(int &total, int &ready, int &failed); // every line's voice: on disk (ready) or failed
   std::vector<std::string> spokenLines();   // every Say as it will be spoken, {expr} read off the stage
   std::string pulsing(const std::string &id); // what of this thing pulses right now ("a[2]", "a"), "" if nothing
@@ -411,6 +439,7 @@ public:
   struct LabelSlot {
     Rectangle box{0, 0, 0, 0};
     int side = -1;
+    bool far = false;     // on one of the placer's far rings
     bool shown = true;
     Vector2 anchor{0, 0};
     place::Spring x, y;   // offset from anchor
@@ -418,9 +447,10 @@ public:
   };
   void placeAllLabels(float dt);
   struct LabelPass; // one frame's placement (placement.cpp)
+  void labelPass(LabelPass &lp);
   void labelObstacles(LabelPass &lp);
   void markLabelRequests(LabelPass &lp);
-  void labelSpots(const Mark &m, const std::string &k, const std::vector<Vector2> &stroke, Rectangle box, place::LabelReq &r);
+  void labelSpots(const Mark &m, const std::string &k, const std::vector<Vector2> &stroke, Rectangle box, bool inside, place::LabelReq &r);
   void linkLabelRequests(LabelPass &lp);
   void keepLabels(const LabelPass &lp, const std::vector<place::LabelOut> &out, float dt);
   bool movableLabel(const Mark &m, const TextLabel &l);
@@ -436,6 +466,15 @@ public:
   bool regionShape(const Mark &m, std::vector<Vector2> &outline, Vector2 &middle); // a shaded area as drawn: round it, and where its name stands
   bool lineEnds(const Mark &m, Vector2 &a, Vector2 &b, bool &hasSlope);
   bool vectorEnds(const Mark &m, Vector2 &from, Vector2 &to);
+  // Why a name is stood on: every overlap the checker finds with a name on one side, and what the label placer
+  // knew of that name (placement.cpp says what each word means). It only looks.
+  struct NameOverlap {
+    std::string a, b;     // the two inks, as the checker calls them
+    std::string why;      // fixed | gliding | blind | near | far | wide | nowhere
+    std::string detail;   // for a fixed name: which (its role, its thing's kind, the schema)
+    bool ghost = false;   // one of the two is a hidden thing's ghost
+  };
+  std::vector<NameOverlap> nameOverlaps();
   // `ghostly`, one for each message: it is about a hidden thing's ghost, whose name and stroke are still ink
   place::Report layoutCheck(std::vector<std::string> *messages = nullptr, std::vector<char> *ghostly = nullptr);
   const std::vector<std::string> &parseErrors() const { return script_.errors; }
@@ -694,6 +733,9 @@ private:
   void drawInfo();
   float alphaOf(const Obj &o);
   bool ghost(const Obj &o);  // hidden (faded to a ghost): still drawn faintly, but it takes no room
+  // A ghost is no ink for a name to keep off, and its own faint name gives way to everything (Features::names):
+  // hidden things used to push the names of shown ones onto worse spots.
+  bool standsAside(const Obj &o) { return opt_.features.names && ghost(o); }
   std::string valueText(const Mark &m, const std::string &key);
   bool shownWhole(const Mark *m, const std::string &key); // whether a value of this property is written as a whole number
   std::string displayName(const Obj &o);
@@ -1037,6 +1079,9 @@ private:
   bool blockRows_ = false;         // this scene's blocks flow in rows (once chosen, kept: no mid-scene reshuffle)
   std::map<std::string, float> crossedSince_; // label key -> when a line started crossing it
   float stickyFor(const std::string &key); // pointer label id -> side it took (0 below, 1 right, 2 above, 3 left)
+  struct Crossing { float shape = 0, since = 0; }; // how a line lies across a label, and since when it has lain so
+  std::map<std::string, Crossing> crossedAs_;
+  bool settledFor(const std::string &key); // the line across this label is no passing one: it has come to rest there
   bool camPoint(const std::string &id, const Props &req, double &x, double &y);
   bool camBox(const std::vector<std::string> &ids, double &x0, double &x1, double &y0, double &y1);
   void camApply(Rectangle area);  // called by layoutAxes once the schema's view is known

@@ -930,12 +930,26 @@ float Engine::stickyFor(const std::string &key) {
   return it == crossedSince_.end() || clock_ - it->second < 0.6f ? 130.f : 0.f;
 }
 
+// A line that sweeps past lies differently across a name from frame to frame; one that has stopped there does
+// not (nor does one still being drawn further on, once it is through the name).
+bool Engine::settledFor(const std::string &key) {
+  if (!opt_.features.names) return false;
+  auto it = crossedAs_.find(key);
+  return it != crossedAs_.end() && clock_ - it->second.since >= 0.3f;
+}
+
 // Which labels the placer may move. Names beside dots on axes and graphs, curve and line names,
 // vector names and the outside names of shapes: the ones fixed offsets put on top of each other.
 // Bar names under their baseline, number-line and timeline labels keep their schema's place.
 bool Engine::movableLabel(const Mark &m, const TextLabel &l) {
   std::string k = effectiveKind(m), s = schemaOf(m);
-  if (l.role == "inside") return false;
+  // Names that used to stand where their kind puts them, whatever lay there (Features::names): a name inside a
+  // shape (over the axis numbers through it), a shaded area's (under its own curve where the area is thin), a
+  // dot's on a number line (under the next dot of its stack). They are the placer's now, their old spot first.
+  bool more = opt_.features.names;
+  if (l.role == "inside") return more && (k == "rect" || k == "polygon");
+  if (k == "region") return more;
+  if (k == "dot" && s == "numberline") return more && !m.anchorBottom;
   if (k == "dot") return !m.anchorBottom && (isAxes(s) || isSpace(s) || s == "graph");
   if (isSpace(s)) return k != "grid"; // in space: around where its name belongs (labelSpots)
   if (isCurveKind(k) || k == "line" || k == "arrow") return true;
@@ -960,7 +974,7 @@ static place::Rect R(Rectangle r) { return {r.x, r.y, r.width, r.height}; }
 void Engine::labelObstacles(LabelPass &lp) {
   for (auto &id : order_) {
     Mark *m = mark(id);
-    if (!m || !m->positioned || alphaOf(*m) < 0.05f) continue;
+    if (!m || !m->positioned || alphaOf(*m) < 0.05f || standsAside(*m)) continue;
     std::string k = effectiveKind(*m);
     if (isSpace(schemaOf(*m)) && k != "dot") { // in space: a surface or a plane is ground; a vector's or a curve's line is a stroke
       DataScope ds(*this, dataViewOf(*m));
@@ -990,7 +1004,7 @@ void Engine::labelObstacles(LabelPass &lp) {
 }
 
 // where a thing's label may go, by kind: beside a dot, near a curve's end, by a line's far end or middle
-void Engine::labelSpots(const Mark &m, const std::string &k, const std::vector<Vector2> &stroke, Rectangle box, place::LabelReq &r) {
+void Engine::labelSpots(const Mark &m, const std::string &k, const std::vector<Vector2> &stroke, Rectangle box, bool inside, place::LabelReq &r) {
   using S = place::Side;
   auto spot = [&](Rectangle a) { r.anchor = R(a); };
   if (isSpace(schemaOf(m)) && k != "dot") { // in space: around where its name belongs (a tip, an end, a shape's top), or along its line
@@ -1007,7 +1021,16 @@ void Engine::labelSpots(const Mark &m, const std::string &k, const std::vector<V
       }
     return;
   }
-  if (k == "dot") {
+  if (k == "dot" && schemaOf(m) == "numberline") { // over its dot; beside it when the next dot of its stack is there
+    spot(bodyBounds(m));
+    r.sides = {S::N, S::E, S::W, S::NE, S::NW};
+  } else if (k == "region") { // in the area, at half its height; where the area is too thin for that, just over its curve
+    Vector2 c{box.x + box.width / 2, box.y + box.height / 2};
+    float ground = axes_.toScreen(0, 0).y, top = 2 * c.y - ground, out = top <= ground ? -1.f : 1.f; // the curve, at the area's middle
+    spot({c.x - 3, top - 3, 6, 6});
+    r.spots = {{c.x, c.y}, {c.x, top + out * (box.height / 2 + 10)}};
+    r.sides = out < 0 ? std::vector<S>{S::N, S::NE, S::NW, S::E, S::W} : std::vector<S>{S::S, S::SE, S::SW, S::E, S::W};
+  } else if (k == "dot") {
     spot(bodyBounds(m));
     r.sides = isAxes(schemaOf(m)) || isSpace(schemaOf(m)) ? std::vector<S>{S::NE, S::NW, S::SE, S::SW, S::E, S::W, S::N, S::S}
                                   : std::vector<S>{S::S, S::N, S::E, S::W, S::SE, S::SW, S::NE, S::NW};
@@ -1044,6 +1067,15 @@ void Engine::labelSpots(const Mark &m, const std::string &k, const std::vector<V
     }
     spot({e.x - 4, e.y - 4, 8, 8});
     r.sides = {S::NE, S::NW, S::SE, S::SW, S::E, S::W, S::N, S::S};
+    if (k == "vector" && opt_.features.names) { // first, beside its tip, on either hand: the two spots that turn with
+      Vector2 d = stroke[1] - stroke[0];        // the arrow (round a swinging arrow a compass side hops), and that a
+      if (float dl = len(d); dl > 1) {          // longer arrow along the same line does not run through
+        d = d * (1.f / dl);
+        Vector2 n{d.y, -d.x};
+        float reach = std::fabs(n.x) * box.width / 2 + std::fabs(n.y) * box.height / 2 + 6;
+        for (float hand : {1.f, -1.f}) r.spots.push_back({e.x + d.x * 4 + n.x * hand * reach, e.y + d.y * 4 + n.y * hand * reach});
+      }
+    }
     Vector2 mid = lerp(stroke[0], stroke[1], 0.5f);
     r.along = {{mid.x, mid.y - box.height / 2 - 10}, {mid.x, mid.y + box.height / 2 + 10}};
     if (tangent) { // further along the line, either way, above or below it
@@ -1059,8 +1091,18 @@ void Engine::labelSpots(const Mark &m, const std::string &k, const std::vector<V
         }
     }
   } else {
-    spot(bodyBounds(m));
+    Rectangle b = bodyBounds(m);
+    spot(b);
     r.sides = {S::S, S::N, S::E, S::W};
+    if (inside) { // a shape's name: inside it where that is clear (its middle, a half, a quarter), else outside
+      r.sides = {S::N, S::S, S::E, S::W};
+      r.spots = {{box.x + box.width / 2, box.y + box.height / 2}};
+      bool half = k == "rect" && box.height < b.height / 2 - 8, quarter = half && box.width < b.width / 2 - 8;
+      if (half) for (float fy : {0.25f, 0.75f}) r.spots.push_back({b.x + b.width / 2, b.y + b.height * fy});
+      if (quarter)
+        for (float fy : {0.25f, 0.75f})
+          for (float fx : {0.25f, 0.75f}) r.spots.push_back({b.x + b.width * fx, b.y + b.height * fy});
+    }
   }
 }
 
@@ -1083,9 +1125,10 @@ void Engine::markLabelRequests(LabelPass &lp) {
       else if (k == "line" || k == "arrow") { Vector2 A, B; bool hs; if (lineEnds(*m, A, B, hs)) stroke = {A, B}; }
       else if (k == "vector") { Vector2 a, b; if (vectorEnds(*m, a, b)) stroke = {a, b}; }
     }
-    if (!stroke.empty()) lp.world.strokes.push_back(thin(stroke));
+    bool aside = standsAside(*m); // a ghost: nothing keeps off it, and its name is placed last
+    if (!stroke.empty() && !aside) lp.world.strokes.push_back(thin(stroke));
     if (isSpace(schemaOf(*m)) && k != "dot") stroke = spaceStroke(*m); // for its name's spots (labelObstacles made it a stroke)
-    if (findProp(m->props, "trail") && (isAxes(schemaOf(*m)) || isSpace(schemaOf(*m)))) { // labels keep off trails too
+    if (!aside && findProp(m->props, "trail") && (isAxes(schemaOf(*m)) || isSpace(schemaOf(*m)))) { // labels keep off trails too
       std::vector<place::Vec> tl;
       for (auto &q : trailLine(*m)) tl.push_back({q.x, q.y});
       if (tl.size() > 1) lp.world.strokes.push_back(tl);
@@ -1095,16 +1138,20 @@ void Engine::markLabelRequests(LabelPass &lp) {
       const TextLabel &l = labels[i];
       if (l.text.empty()) continue;
       Rectangle box = labelBox(l);
-      if (!movableLabel(*m, l)) { lp.world.obstacles.push_back(R(box)); continue; }
+      if (!movableLabel(*m, l)) {
+        if (!aside) lp.world.obstacles.push_back(R(box));
+        continue;
+      }
       place::LabelReq r;
       r.anchor = R(box);
       r.size = {box.width, box.height};
-      r.priority = !focus_.empty() && baseId(focus_) == id ? 3 : 2;
-      labelSpots(*m, k, stroke, box, r);
+      r.priority = aside ? 0 : !focus_.empty() && baseId(focus_) == id ? 3 : 2; // a ghost's name: after all others, and only where it is clean
+      labelSpots(*m, k, stroke, box, l.role == "inside", r);
       if (auto it = lp.obstacle.find(id); it != lp.obstacle.end()) r.owner = it->second;
-      if (auto s = labelSlots_.find(id); s != labelSlots_.end() && i < s->second.size()) r.prevSide = s->second[i].side;
+      if (auto s = labelSlots_.find(id); s != labelSlots_.end() && i < s->second.size()) { r.prevSide = s->second[i].side; r.prevFar = s->second[i].far; }
       // a line sweeping past costs 120: the label rides it out instead of jumping, but only for a moment
       r.sticky = stickyFor(id + "#" + std::to_string(i));
+      r.settled = settledFor(id + "#" + std::to_string(i));
       lp.reqs.push_back(r);
       lp.who.push_back({id, i, false, {r.anchor.x, r.anchor.y}});
     }
@@ -1120,12 +1167,15 @@ void Engine::linkLabelRequests(LabelPass &lp) {
     const Link &l = lt->second;
     LinkGeom g = linkGeometryAt(l);
     if (!g.ok) continue;
-    std::vector<place::Vec> line;
-    for (auto &q : g.line) line.push_back({q.x, q.y});
-    lp.world.strokes.push_back(line);
+    bool aside = standsAside(l);
+    if (!aside) {
+      std::vector<place::Vec> line;
+      for (auto &q : g.line) line.push_back({q.x, q.y});
+      lp.world.strokes.push_back(line);
+    }
     if (g.label.empty()) continue;
     place::LabelReq r;
-    r.ownStroke = (int)lp.world.strokes.size() - 1;
+    if (!aside) r.ownStroke = (int)lp.world.strokes.size() - 1;
     Vector2 sz = measure(g.label, 18);
     r.size = {sz.x + 12, sz.y + 6};
     for (auto &[gid, gr] : groups_) {
@@ -1159,10 +1209,11 @@ void Engine::linkLabelRequests(LabelPass &lp) {
       Vector2 q = at(std::clamp(t, 0.15f, 0.85f));
       r.along.push_back({q.x, q.y});
     }
-    r.priority = 1;
+    r.priority = aside ? 0 : 1;
     r.sides = {place::Side::C, place::Side::N, place::Side::S, place::Side::E, place::Side::W};
-    if (auto s = linkSlots_.find(id); s != linkSlots_.end()) r.prevSide = s->second.side;
+    if (auto s = linkSlots_.find(id); s != linkSlots_.end()) { r.prevSide = s->second.side; r.prevFar = s->second.far; }
     r.sticky = stickyFor("link:" + id);
+    r.settled = settledFor("link:" + id);
     lp.reqs.push_back(r);
     lp.who.push_back({id, 0, true, mid});
   }
@@ -1174,10 +1225,19 @@ void Engine::keepLabels(const LabelPass &lp, const std::vector<place::LabelOut> 
   for (auto &st : lp.world.strokes) for (size_t k = 1; k < st.size(); k++) segs.push_back({st[k - 1], st[k]});
   for (size_t i = 0; i < out.size(); i++) { // stickiness only bridges a passing line
     bool crossed = false;
+    float shape = 0; // where the crossing lines lie inside the label, seen from it
+    const place::Rect &box = out[i].box;
+    place::Seg in;
     if (out[i].shown)
-      for (auto &sg : segs) if (place::hits(sg, place::inflate(out[i].box, -2))) { crossed = true; break; }
-    if (!crossed) crossedSince_.erase(lp.key(i));
-    else if (!crossedSince_.count(lp.key(i))) crossedSince_[lp.key(i)] = clock_;
+      for (auto &sg : segs)
+        if (place::hits(sg, place::inflate(box, -2), &in)) {
+          crossed = true;
+          shape += (in.a.x - box.x) + 3 * (in.a.y - box.y) + 7 * (in.b.x - box.x) + 13 * (in.b.y - box.y);
+        }
+    if (!crossed) { crossedSince_.erase(lp.key(i)); crossedAs_.erase(lp.key(i)); continue; }
+    if (!crossedSince_.count(lp.key(i))) crossedSince_[lp.key(i)] = clock_;
+    Crossing &as = crossedAs_[lp.key(i)];
+    if (std::fabs(as.shape - shape) > 1) as = {shape, clock_};
   }
   // glide to the new spots (critically damped springs: a side change is a short move, not a jump)
   bool snap = opt_.instant || dt <= 0 || dt >= 0.5f;
@@ -1188,6 +1248,7 @@ void Engine::keepLabels(const LabelPass &lp, const std::vector<place::LabelOut> 
     LabelSlot s;
     s.box = {out[i].box.x, out[i].box.y, out[i].box.w, out[i].box.h};
     s.side = out[i].side;
+    s.far = out[i].far;
     s.shown = out[i].shown;
     s.anchor = w.anchor;
     const LabelSlot *prev = nullptr;
@@ -1223,15 +1284,102 @@ void Engine::keepLabels(const LabelPass &lp, const std::vector<place::LabelOut> 
   linkSlots_ = std::move(lslots);
 }
 
-void Engine::placeAllLabels(float dt) {
-  LabelPass lp;
+// everything the placer is given this frame: what is in the way, and every name that wants a place
+void Engine::labelPass(LabelPass &lp) {
+  // Where a name may stand. As released that ends 96 px above the stage's foot: the room the subtitles took
+  // before they had a band of their own under the frame. A name down there (by a plot's x-axis) was "off the
+  // stage" wherever it went. With Features::names it is the stage to its foot.
   lp.world.bounds = R(toStage({16, 44, 1248, 540}));
+  if (opt_.features.names) lp.world.bounds.h = R(stageRect()).bottom() - lp.world.bounds.y;
+  lp.world.rules.farWhenCrossed = opt_.features.names;
   labelObstacles(lp);
   markLabelRequests(lp);
   linkLabelRequests(lp);
   for (const Rectangle &f : furniture()) lp.world.obstacles.push_back(R(f)); // tick numbers and axis titles
   for (auto &[name, r] : screenZones()) lp.world.zones.push_back(R(r));     // title, subtitles, sliders
+}
+
+void Engine::placeAllLabels(float dt) {
+  LabelPass lp;
+  labelPass(lp);
   keepLabels(lp, place::placeLabels(lp.reqs, lp.world), dt);
+}
+
+// Why a name is stood on. The placer is asked again, as it was this frame, and each overlapped name is one of:
+//   fixed    not the placer's to move (the detail says which: its role, its thing's kind, the schema)
+//   gliding  the placer has chosen another spot and the name is on its way there
+//   blind    the placer moved it, and does not have the thing it lies on in its world
+//   near     the placer knew, and a spot free of all it knows stood among those it tries first (it is staying
+//            on purpose: a line that has only just come across it)
+//   far      such a spot stood only on the far rings
+//   wide     only further out than it looks at all
+//   nowhere  nothing was free for this name alone: others would have to move
+// Of two names on each other, the one placed later is the one that chose to.
+std::vector<Engine::NameOverlap> Engine::nameOverlaps() {
+  std::vector<NameOverlap> found;
+  place::Picture p = picture();
+  place::Report rep = place::check(p);
+  LabelPass lp;
+  labelPass(lp);
+  std::vector<place::LabelWhy> why;
+  std::vector<place::LabelOut> out = place::placeLabels(lp.reqs, lp.world, &why);
+  std::vector<place::Seg> segs;
+  for (auto &st : lp.world.strokes) for (size_t k = 1; k < st.size(); k++) segs.push_back({st[k - 1], st[k]});
+
+  struct Side { std::string why, detail; int turn = -1; };
+  auto about = [&](const place::Ink &k, const place::Ink &o) -> Side {
+    if (k.kind != place::Ink::Label) return {};
+    if (k.what.rfind("pointer", 0) == 0) return {"fixed", "a pointer's label"};
+    int req = -1;
+    if (k.what.rfind("label of link", 0) == 0) {
+      for (size_t i = 0; i < lp.who.size(); i++) if (lp.who[i].link && lp.who[i].id == k.id) req = (int)i;
+      if (req < 0) return {"fixed", "a link's label"};
+    } else {
+      Mark *m = mark(k.id);
+      if (!m) return {"fixed", "no thing"};
+      std::string kind = effectiveKind(*m), schema = schemaOf(*m);
+      if (isAnnotationKind(kind)) return {"fixed", "the name of a " + kind};
+      auto ls = markLabels(*m);
+      int j = -1;
+      for (size_t i = 0; i < ls.size(); i++) {
+        if (ls[i].text.empty()) continue;
+        place::Rect b = toRect(labelBox(ls[i]));
+        if (std::fabs(b.x - k.box.x) < 0.6f && std::fabs(b.y - k.box.y) < 0.6f && std::fabs(b.w - k.box.w) < 0.6f) j = (int)i;
+      }
+      if (j < 0) return {"fixed", "a name of a " + kind + " in " + schema};
+      if (!movableLabel(*m, ls[j])) return {"fixed", "the " + ls[j].role + " of a " + kind + " in " + schema};
+      for (size_t i = 0; i < lp.who.size(); i++) if (!lp.who[i].link && lp.who[i].id == k.id && (int)lp.who[i].index == j) req = (int)i;
+      if (req < 0) return {"fixed", "a name of a " + kind + " in " + schema};
+    }
+    const place::Rect &to = out[req].box;
+    if (std::fabs(to.x - k.box.x) + std::fabs(to.y - k.box.y) > 6) return {"gliding", "", why[req].turn};
+    bool has = true; // another name and the axis numbers are obstacles or placed labels
+    if (o.kind == place::Ink::Body) has = lp.obstacle.count(o.id) > 0;
+    else if (o.kind == place::Ink::Link) {
+      has = false;
+      for (auto &sg : segs) if (place::hits(sg, place::inflate(to, -2))) { has = true; break; }
+    }
+    const place::LabelWhy &y = why[req];
+    return {!has ? "blind" : y.freeNear ? "near" : y.freeFar ? "far" : y.freeWide ? "wide" : "nowhere", "", y.turn};
+  };
+  auto hidden = [&](const place::Ink &k) {
+    if (k.kind == place::Ink::Furniture || k.kind == place::Ink::Zone || k.kind == place::Ink::Frame) return false;
+    std::string id = k.id.substr(0, k.id.find('~'));
+    if (Mark *m = mark(id)) return ghost(*m);
+    if (auto l = links_.find(id); l != links_.end()) return ghost(l->second);
+    return false;
+  };
+  for (auto &d : rep.diags) {
+    if (d.code != place::Diag::Overlap || d.b < 0) continue;
+    const place::Ink &a = p.ink[d.a], &b = p.ink[d.b];
+    Side sa = about(a, b), sb = about(b, a);
+    if (sa.why.empty() && sb.why.empty()) continue;
+    // one cause for the pair: a name the placer moves before a fixed one, and of two it moves the later placed
+    bool second = sa.why.empty() || (!sb.why.empty() && sb.why != "fixed" && (sa.why == "fixed" || sb.turn > sa.turn));
+    const Side &s = second ? sb : sa;
+    found.push_back({a.what, b.what, s.why, s.detail, hidden(a) || hidden(b)});
+  }
+  return found;
 }
 
 } // namespace mk

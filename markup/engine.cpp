@@ -33,6 +33,24 @@ static bool rideable(const std::string &kind) { return isCurveKind(kind) || kind
 static bool canRide(const std::string &kind) { return kind == "dot" || kind == "label" || kind == "vector"; }
 
 Engine::Engine(EngineOptions opt) : opt_(std::move(opt)) {}
+
+bool Engine::setFeature(const std::string &name, bool on) {
+  bool *f = opt_.features.find(name);
+  if (!f) return false;
+  *f = on;
+  if (shadow_) shadow_->setFeature(name, on);
+  return true;
+}
+
+bool Engine::featureLine(const std::string &l) {
+  if (l.rfind("#!feature ", 0) != 0) return false;
+  std::istringstream words(l.substr(10));
+  std::string name, state;
+  words >> name >> state;
+  if ((state != "on" && state != "off") || !setFeature(name, state == "on"))
+    std::fprintf(stderr, "feature: \"%s\" is not \"NAME on|off\" with a name of: %s\n", l.substr(10).c_str(), Features::kAll);
+  return true;
+}
 Engine::~Engine() {
   stopVoice();
   bool audio = tts_ != nullptr;
@@ -1205,6 +1223,7 @@ void Engine::clearStage() {
   pointerSide_.clear();
   annVariant_.clear();
   crossedSince_.clear();
+  crossedAs_.clear();
   clearFieldCaches();
   hist_.clear();
   bornAt_.clear();
@@ -2904,6 +2923,7 @@ void Engine::startShadow(const std::string &text, int numbered) {
   if (opt_.instant) return;
   EngineOptions o;
   o.instant = o.shadow = o.quiet = true;
+  o.features = opt_.features;
   shadow_ = std::make_unique<Engine>(o);
   shadow_->script_.numberFrom(numbered);
   shadow_->loadText(text);

@@ -48,8 +48,8 @@ struct Seg {
   Vec a, b;
 };
 
-// does the segment pass through the box's interior? (Liang–Barsky clipping)
-inline bool hits(const Seg &s, const Rect &r) {
+// does the segment pass through the box's interior? (Liang–Barsky clipping) `inside`: the part of it that does
+inline bool hits(const Seg &s, const Rect &r, Seg *inside = nullptr) {
   float t0 = 0, t1 = 1, dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
   auto clip = [&](float p, float q) {
     if (std::fabs(p) < 1e-9f) return q >= 0;
@@ -58,8 +58,10 @@ inline bool hits(const Seg &s, const Rect &r) {
     else { if (t < t0) return false; t1 = std::min(t1, t); }
     return true;
   };
-  return clip(-dx, s.a.x - r.x) && clip(dx, r.right() - s.a.x) && clip(-dy, s.a.y - r.y) &&
-         clip(dy, r.bottom() - s.a.y) && t1 - t0 > 1e-4f;
+  bool cut = clip(-dx, s.a.x - r.x) && clip(dx, r.right() - s.a.x) && clip(-dy, s.a.y - r.y) &&
+             clip(dy, r.bottom() - s.a.y) && t1 - t0 > 1e-4f;
+  if (cut && inside) *inside = {{s.a.x + dx * t0, s.a.y + dy * t0}, {s.a.x + dx * t1, s.a.y + dy * t1}};
+  return cut;
 }
 
 // the 8 compass sides (and centre) a label can take around its anchor

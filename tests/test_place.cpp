@@ -200,6 +200,150 @@ TEST_CASE("labels: avoid a reserved zone and other things; keep a previous side 
   CHECK(placeLabels({q}, free)[0].side == 1); // …but with two near-equal choices, it stays put
 }
 
+// A small thing in a thicket of lines: every spot on the three near rings has a line through it, and the far
+// rings are clear. Lines 15, 30 and 45 from the thing's middle, each 80 long.
+static LabelWorld thicket(Vec at) {
+  LabelWorld w;
+  for (float d : {15.f, 30.f, 45.f})
+    for (float sign : {-1.f, 1.f}) {
+      w.strokes.push_back({{at.x - 40, at.y + sign * d}, {at.x + 40, at.y + sign * d}});
+      w.strokes.push_back({{at.x + sign * d, at.y - 40}, {at.x + sign * d, at.y + 40}});
+    }
+  return w;
+}
+static bool crossed(const LabelWorld &w, const Rect &box) {
+  for (auto &s : w.strokes)
+    for (size_t k = 1; k < s.size(); k++)
+      if (hits({s[k - 1], s[k]}, inflate(box, -2))) return true;
+  return false;
+}
+
+TEST_CASE("labels: a name with a line through it looks further out, once it is the rule; as released it stays crossed") {
+  Vec at{400, 300};
+  LabelWorld w = thicket(at);
+  LabelReq r;
+  r.anchor = Rect::around(at, {8, 8});
+  r.size = {60, 20};
+  r.priority = 2;
+  LabelOut released = placeLabels({r}, w)[0];
+  CHECK(crossed(w, released.box)); // a crossed line costs 120: "clean" enough, so the far rings are never looked at
+  CHECK(!released.far);
+  w.rules.farWhenCrossed = true;
+  LabelOut out = placeLabels({r}, w)[0]; // a name with no place yet takes the clear one at once
+  CHECK(!crossed(w, out.box));
+  CHECK(out.far);
+  CHECK(out.clean);
+  // where nothing is in the way, the rule changes nothing
+  LabelWorld open;
+  LabelOut before = placeLabels({r}, open)[0];
+  open.rules.farWhenCrossed = true;
+  LabelOut after = placeLabels({r}, open)[0];
+  CHECK(before.box == after.box);
+  CHECK(!after.far);
+}
+
+TEST_CASE("labels: a name steps out for a line that has come to rest across it, never for one passing; out there it stays") {
+  Vec at{400, 300};
+  LabelReq r;
+  r.anchor = Rect::around(at, {8, 8});
+  r.size = {60, 20};
+  r.priority = 2;
+  LabelWorld open;
+  open.rules.farWhenCrossed = true;
+  LabelOut stood = placeLabels({r}, open)[0]; // where it stands while nothing is about
+  LabelWorld w = thicket(at);                 // then lines come across every near spot
+  w.rules.farWhenCrossed = true;
+  r.prevSide = stood.side;
+  r.sticky = 130; // the lines have only just come, or are still moving: it keeps to the near spots, as before
+  CHECK(!placeLabels({r}, w)[0].far);
+  r.sticky = 0;
+  CHECK(!placeLabels({r}, w)[0].far);
+  r.settled = true; // they have stopped across it: now it looks further out
+  LabelOut out = placeLabels({r}, w)[0];
+  CHECK(out.far);
+  CHECK(!crossed(w, out.box));
+  for (int frame = 0; frame < 5; frame++) { // the next frames: it stays where it went (nothing crosses it there)
+    r.prevSide = out.side;
+    r.prevFar = out.far;
+    r.sticky = 130;
+    r.settled = false;
+    LabelOut next = placeLabels({r}, w)[0];
+    CHECK(next.box == out.box);
+    CHECK(next.far);
+  }
+  LabelOut back = placeLabels({r}, open)[0]; // the lines gone: it comes back beside its thing
+  CHECK(!back.far);
+  CHECK(back.box == stood.box);
+}
+
+TEST_CASE("geometry: the part of a segment inside a box, which stays the same while the segment grows beyond it") {
+  Rect box{100, 100, 60, 20};
+  Seg in;
+  CHECK(hits({{80, 110}, {200, 110}}, box, &in));
+  CHECK(in.a == Vec{100, 110});
+  CHECK(in.b == Vec{160, 110});
+  Seg longer;
+  CHECK(hits({{80, 110}, {400, 110}}, box, &longer)); // its far end moved on: the same part lies in the box
+  CHECK(longer.a == in.a);
+  CHECK(longer.b == in.b);
+  CHECK(hits({{120, 90}, {140, 130}}, box, &in)); // a slanted one: in at the top edge, out at the bottom
+  CHECK(in.a.y == doctest::Approx(100));
+  CHECK(in.b.y == doctest::Approx(120));
+  CHECK(in.a.x == doctest::Approx(125));
+  CHECK(in.b.x == doctest::Approx(135));
+  Seg kept{{1, 2}, {3, 4}};
+  CHECK(!hits({{80, 90}, {200, 90}}, box, &kept)); // one that misses says nothing
+  CHECK(kept.a == Vec{1, 2});
+  CHECK(hits({{110, 105}, {120, 115}}, box, &in)); // one that lies inside whole is its own part
+  CHECK(in.a == Vec{110, 105});
+  CHECK(in.b == Vec{120, 115});
+}
+
+TEST_CASE("labels: a line that has come to rest across a name is not ridden out: the name leaves it at once") {
+  LabelWorld w;
+  w.rules.farWhenCrossed = true;
+  LabelReq r;
+  r.anchor = Rect::around({400, 300}, {8, 8});
+  r.size = {60, 20};
+  r.priority = 2;
+  LabelOut stood = placeLabels({r}, w)[0];
+  w.strokes.push_back({{stood.box.center().x, stood.box.y - 20}, {stood.box.center().x, stood.box.bottom() + 80}}); // through every ring of its side
+  r.prevSide = stood.side;
+  r.sticky = 130;
+  CHECK(placeLabels({r}, w)[0].box == stood.box); // it has only just come, and may be passing
+  r.settled = true;
+  CHECK(!crossed(w, placeLabels({r}, w)[0].box)); // it has stopped there
+  w.rules.farWhenCrossed = false;                 // as released: the six tenths are waited out whatever the line does
+  CHECK(placeLabels({r}, w)[0].box == stood.box);
+}
+
+TEST_CASE("labels: spots come before any side, in their order; when none is free the sides are next") {
+  LabelWorld w;
+  Rect shape{300, 200, 200, 120};
+  w.strokes.push_back({{300, 200}, {500, 200}, {500, 320}, {300, 320}, {300, 200}}); // its outline
+  LabelReq r;
+  r.anchor = shape;
+  r.size = {60, 20};
+  r.priority = 2;
+  r.sides = {Side::N, Side::S};
+  r.spots = {{400, 260}, {350, 225}, {450, 295}}; // its middle, then two corners inside
+  LabelOut out = placeLabels({r}, w)[0];
+  CHECK(out.side == LabelOut::kSpot);
+  CHECK(out.box == Rect::around({400, 260}, {60, 20}));
+  w.obstacles.push_back(Rect::around({400, 260}, {30, 30})); // something sits in the middle
+  out = placeLabels({r}, w)[0];
+  CHECK(out.side == LabelOut::kSpot - 1);
+  CHECK(out.box == Rect::around({350, 225}, {60, 20}));
+  r.prevSide = LabelOut::kSpot - 2; // it stood on the third spot: with the second no better by much, it stays
+  out = placeLabels({r}, w)[0];
+  CHECK(out.side == LabelOut::kSpot - 2);
+  r.prevSide = -1;
+  w.obstacles.push_back({300, 200, 200, 120}); // the whole inside is taken: outside, above
+  out = placeLabels({r}, w)[0];
+  CHECK(out.side == 0);
+  CHECK(out.box.bottom() <= shape.y);
+}
+
 // ---------------------------------------------------------------- bodies: relations, regions, stability
 
 #include "../markup/place/flow.hpp"

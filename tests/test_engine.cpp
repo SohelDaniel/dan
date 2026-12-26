@@ -3694,3 +3694,258 @@ TEST_CASE("the name over a row of cells or a table is part of its size: two long
   CHECK(under->box.w < round->box.w * 0.7f);
   CHECK(round->box.w >= a.width);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Changes still being proven (Features, engine.hpp): each has a name and is off until it has met its bar.
+
+static EngineOptions with(const char *features) {
+  EngineOptions o = instant();
+  std::string unknown;
+  REQUIRE(o.features.take(features, unknown));
+  return o;
+}
+
+TEST_CASE("a change still being proven has a name: off unless asked for, an unknown name refused, on and off live") {
+  Features none;
+  CHECK(none.on().empty()); // nothing is on by itself
+  std::string unknown;
+  Features f;
+  CHECK(f.take("names", unknown));
+  CHECK(f.names);
+  CHECK(f.on() == "names");
+  CHECK(!f.take("names,nope", unknown)); // refused, and it says which
+  CHECK(unknown == "nope");
+  CHECK(f.take("", unknown)); // nothing asked for is no fault
+
+  Engine e(instant());
+  CHECK(!e.features().names);
+  CHECK(e.setFeature("names", true));
+  CHECK(e.features().names);
+  CHECK(!e.setFeature("nope", true)); // no such feature: nothing changes
+  CHECK(e.features().on() == "names");
+  CHECK(e.featureLine("#!feature names off")); // the live line
+  CHECK(!e.features().names);
+  CHECK(e.featureLine("#!feature nope on")); // a line of this kind, though it switches nothing
+  CHECK(e.features().on().empty());
+  CHECK(!e.featureLine("#!touch on")); // another line is not its business
+  CHECK(Engine(with("names")).features().names);
+}
+
+// ---- names that stand clear (Features::names). Each scene is a cause from the diagnosis of real lessons
+// (research_notes/layout-ahead/names.md): with the switch off the checker finds the overlap, as released; with it
+// on there is none.
+
+static std::vector<std::string> overlapsSaid(Engine &e) {
+  std::vector<std::string> msgs, found;
+  e.layoutCheck(&msgs);
+  for (auto &m : msgs)
+    if (m.find("overlaps") != std::string::npos || m.find("passes through") != std::string::npos) found.push_back(m);
+  return found;
+}
+static bool says(const std::vector<std::string> &msgs, const std::string &part) {
+  for (auto &m : msgs) if (m.find(part) != std::string::npos) return true;
+  return false;
+}
+static std::string all(const std::vector<std::string> &msgs) {
+  std::string out;
+  for (auto &m : msgs) out += m + "; ";
+  return out;
+}
+static place::Rect nameBox(Engine &e, const std::string &id) {
+  place::Picture p = e.picture();
+  for (auto &i : p.ink) if (i.kind == place::Ink::Label && i.id == id) return i.box;
+  FAIL("no name of " << id << " is drawn");
+  return {};
+}
+static place::Rect bodyBox(Engine &e, const std::string &id) { // the thing itself: a body, or a shape's own ink
+  place::Picture p = e.picture();
+  for (auto &i : p.ink) if (i.kind != place::Ink::Label && i.id == id) return i.box;
+  FAIL("nothing of " << id << " is drawn");
+  return {};
+}
+
+static const char *kStackedDots = "schema numberline prop=min range=[2,12] bin=1\n"
+                                  "mark a1 dot ride min=6 label=\"-1\"\nmark a2 dot ride min=7 label=\"0\"\n"
+                                  "mark a3 dot ride min=7 label=\"0\"\nmark a4 dot ride min=8 label=\"+1\"\n";
+
+TEST_CASE("names: on a number line the lower dot of a stack keeps its name out from under the dot above") {
+  Engine released(instant());
+  played(released, kStackedDots);
+  CHECK(says(overlapsSaid(released), "dot 'a3' overlaps name of 'a2'")); // the name stood over its dot, where the next dot is
+  Engine e(with("names"));
+  played(e, kStackedDots);
+  CHECK_MESSAGE(overlapsSaid(e).empty(), all(overlapsSaid(e)));
+  place::Rect lower = nameBox(e, "a2"), dot = bodyBox(e, "a2"), top = nameBox(e, "a3"), topDot = bodyBox(e, "a3");
+  CHECK(lower.center().y > dot.y - 2);       // beside its own dot
+  CHECK(lower.center().y < dot.bottom() + 2);
+  CHECK(top.bottom() <= topDot.y + 1);       // the top dot's name: over it, as every lone dot's still is
+  place::Rect lone = nameBox(e, "a1"), loneDot = bodyBox(e, "a1");
+  CHECK(lone.bottom() <= loneDot.y + 1);
+  CHECK(std::fabs(lone.center().x - loneDot.center().x) < 2);
+}
+
+static const char *kNameInShape = "schema plane x=[-2.5,2.5] y=[-1.8,1.8] grid=false\n"
+                                  "mark Q rect region x=0 y=0 w=2 h=2 label=\"Q1(0,0)\"\n";
+
+TEST_CASE("names: a shape's name stays inside it, off the axis numbers that run through its middle") {
+  Engine released(instant());
+  played(released, kNameInShape);
+  CHECK(says(overlapsSaid(released), "name of 'Q' overlaps the axis numbers"));
+  Engine e(with("names"));
+  played(e, kNameInShape);
+  CHECK_MESSAGE(overlapsSaid(e).empty(), all(overlapsSaid(e)));
+  place::Rect name = nameBox(e, "Q"), shape = bodyBox(e, "Q");
+  CHECK(place::contains(shape, name, 1)); // still inside: a quarter of it, clear of both axes
+  // a shape with nothing through it keeps its name where it always was
+  const char *clear = "schema plane x=[-2.5,2.5] y=[-1.8,1.8] grid=false axes=false\nmark Q rect region x=1 y=0.8 w=2 h=1.2 label=\"Q1\"\n";
+  Engine was(instant()), is(with("names"));
+  played(was, clear);
+  played(is, clear);
+  CHECK(nameBox(was, "Q") == nameBox(is, "Q"));
+}
+
+static const char *kThinArea = "schema axes x=[145,195] y=[0,31] xlabel=\"height (cm)\" ylabel=\"people\"\n"
+                               "mark f path fn={400/(8*sqrt(2*pi))*exp(-((x-170)^2)/128)} label=\"a smooth curve\"\n";
+
+TEST_CASE("names: a shaded area too thin for its name has it just over the curve, not under the curve's line") {
+  std::string thin = std::string(kThinArea) + "mark R region of=f from=180 to=195 color=orange label=\"taller than 180\"\n";
+  Engine released(instant());
+  played(released, thin);
+  CHECK(says(overlapsSaid(released), "curve 'f' overlaps name of 'R'"));
+  Engine e(with("names"));
+  played(e, thin);
+  CHECK_MESSAGE(overlapsSaid(e).empty(), all(overlapsSaid(e)));
+  // an area with room keeps its name in its middle, at half its height
+  std::string roomy = std::string(kThinArea) + "mark R region of=f from=160 to=180 color=orange label=\"most\"\n";
+  Engine was(instant()), is(with("names"));
+  played(was, roomy);
+  played(is, roomy);
+  CHECK(nameBox(was, "R") == nameBox(is, "R"));
+  CHECK(overlapsSaid(is).empty());
+}
+
+static const char *kAtTheFoot = "schema axes x=[-4,4] y=[0,0.5] xlabel=\"heads, measured from the middle\" ylabel=\"chance per unit width\"\n"
+                                "mark phi path fn={exp(-x^2/2)/sqrt(2*pi)} label=\"bell curve\"\n"
+                                "mark m dot point x=0 y=0 label=\"32 heads\"\n";
+
+TEST_CASE("names: a name by a plot's x-axis is on the stage: the room the subtitles once took is the stage's now") {
+  Engine released(instant());
+  played(released, kAtTheFoot);
+  CHECK(says(overlapsSaid(released), "name of 'm' overlaps the axis numbers")); // every spot near it was "off the stage"
+  Engine e(with("names"));
+  played(e, kAtTheFoot);
+  CHECK_MESSAGE(overlapsSaid(e).empty(), all(overlapsSaid(e)));
+  place::Rect name = nameBox(e, "m"), dot = bodyBox(e, "m");
+  CHECK(name.bottom() <= dot.y + 1); // above its dot, beside it: near, not flung to a far ring
+  CHECK(dot.y - name.bottom() < 16);
+}
+
+static const char *kPointerLow = "schema axes x=[0,7] y=[0,0.55] xlabel=\"t: years the bulb lasts\" ylabel=\"f(t): density\"\n"
+                                 "mark f path fn={0.5*exp(-0.5*x)} label=\"f(t)\"\nmark v dot x=6 y=0 label=\"t\"\n"
+                                 "mark p dot on=f x=6 label=\"\"\nlink st line v -- p\n"
+                                 "mark hv label at=p label=\"height f(t)\" value={p.y}\n";
+
+TEST_CASE("names: a pointer's label sees the axis numbers and the curves, and takes a side clear of them") {
+  Engine released(instant());
+  played(released, kPointerLow);
+  CHECK(says(overlapsSaid(released), "pointer 'hv' overlaps the axis numbers")); // under its thing: on the numbers
+  Engine e(with("names"));
+  played(e, kPointerLow);
+  CHECK_MESSAGE(overlapsSaid(e).empty(), all(overlapsSaid(e)));
+}
+
+static const char *kGhostLine = "schema axes x=[0,4] y=[0,4]\nmark g path fn={x} label=\"\"\n"
+                                "mark p dot x=2 y=1.92 label=\"P\"\nhide g\n";
+
+TEST_CASE("names: a hidden thing's ghost is nothing to keep off, and its own name is placed after every shown one") {
+  Engine released(instant());
+  played(released, kGhostLine);
+  place::Rect was = nameBox(released, "p"), dot = bodyBox(released, "p");
+  Engine e(with("names"));
+  played(e, kGhostLine);
+  place::Rect is = nameBox(e, "p");
+  CHECK(is.x >= dot.right());     // its first choice, up and to the right, though the ghost of g runs there
+  CHECK(is.bottom() <= dot.y + 1);
+  CHECK(!(was == is));            // as released the ghost's line kept it off that spot
+  // two dots a hair apart, the first hidden: the shown one's name has the first choice now
+  const char *pair = "schema axes x=[0,4] y=[0,4]\nmark q dot old x=2 y=2 label=\"Q\"\nmark p dot new x=2.03 y=2 label=\"P\"\nhide q\n";
+  Engine first(instant()), last(with("names"));
+  played(first, pair);
+  played(last, pair);
+  place::Rect shown = nameBox(last, "p"), its = bodyBox(last, "p");
+  CHECK(shown.x >= its.right());
+  CHECK(shown.bottom() <= its.y + 1);
+  CHECK(!(nameBox(first, "p") == shown)); // as released the hidden dot's name was placed first and took it
+}
+
+// how far a name's middle stands from the line through an arrow, and how far past the arrow's tip along it
+static void byTip(Engine &e, const std::string &id, float &along, float &aside) {
+  place::Picture p = e.picture();
+  place::Rect name = nameBox(e, id);
+  const place::Ink *arrow = nullptr;
+  for (auto &i : p.ink) if (i.kind == place::Ink::Link && i.id == id) arrow = &i;
+  REQUIRE(arrow);
+  REQUIRE(arrow->line.size() >= 2);
+  place::Vec tail = arrow->line.front(), tip = arrow->line.back(), d = tip - tail, to = name.center() - tip;
+  along = (d.x * to.x + d.y * to.y) / std::max(1.f, place::length(d));
+  aside = std::fabs(d.x * to.y - d.y * to.x) / std::max(1.f, place::length(d));
+}
+
+TEST_CASE("names: an arrow's name stands beside its tip and turns with the arrow; a longer arrow along it runs clear") {
+  // as the arrow turns its name keeps the same spot beside the tip: as released it stood up and to the right of
+  // the tip whichever way the arrow pointed, so its distance from the arrow's line changed with the direction
+  float along, aside, least = 1e9f, most = 0, wasLeast = 1e9f, wasMost = 0;
+  for (const char *way : {"dx=-2 dy=-0.4", "dx=0.4 dy=2", "dx=2 dy=-0.8", "dx=-1.5 dy=1.5"}) {
+    std::string arrow = std::string("schema plane x=[-3,3] y=[-3,3]\nmark v vector x=0 y=0 ") + way + " label=\"v\"\n";
+    Engine released(instant()), e(with("names"));
+    played(released, arrow);
+    played(e, arrow);
+    byTip(released, "v", along, aside);
+    wasLeast = std::min(wasLeast, aside);
+    wasMost = std::max(wasMost, aside);
+    byTip(e, "v", along, aside);
+    least = std::min(least, aside);
+    most = std::max(most, aside);
+    CHECK(std::fabs(along) < 12); // level with the tip
+    CHECK(overlapsSaid(e).empty());
+  }
+  CHECK(most - least < 8);        // beside the arrow, about as far whichever way it points
+  CHECK(wasMost - wasLeast > 10);
+  // twice the arrow, drawn along it: the first arrow's name is not in its way
+  const char *twice = "schema plane x=[-2,5] y=[-1,4]\nmark b1 vector x=0 y=0 dx=2 dy=1 label=\"b1\"\n"
+                      "mark s1 vector x=0 y=0 dx=4 dy=2 label=\"2 b1\"\n";
+  Engine e(with("names"));
+  played(e, twice);
+  CHECK_MESSAGE(overlapsSaid(e).empty(), all(overlapsSaid(e)));
+}
+
+// seconds the checker finds `message` while the scene plays (a live engine, a sixtieth of a second a frame)
+static float secondsSaid(Engine &e, const std::string &message) {
+  int frames = 0;
+  for (int g = 0; g < 60 * 60 && !e.finished(); g++) {
+    e.update(1.f / 60);
+    if (says(overlapsSaid(e), message)) frames++;
+  }
+  for (int g = 0; g < 120; g++) { // and two seconds after its end
+    e.update(1.f / 60);
+    if (says(overlapsSaid(e), message)) frames++;
+  }
+  return frames / 60.f;
+}
+
+TEST_CASE("names: an arrow that arrives across a name and stays is left as soon as it has stopped, not ridden out") {
+  // tip to tail: the second arrow starts at the first one's tip, across the name that stands beside it. Nothing
+  // looks ahead yet, so the name is crossed for a moment; it leaves when the arrow has stopped growing through
+  // it (three tenths of a second), where a line that might be passing is ridden out for six
+  const char *scene = "schema plane x=[-2,5] y=[-1,4]\nmark s1 vector x=0 y=0 dx=4 dy=2 label=\"2 b1\"\n"
+                      "Say: \"Stretch the first arrow to twice its length.\"\n"
+                      "mark s2 vector x=4 y=2 dx=-1 dy=1 label=\"b2\"\nSay: \"Then add the other one, tip to tail.\"\n";
+  EngineOptions o = live();
+  o.features.names = true;
+  Engine e(o);
+  timed(e, scene);
+  float crossed = secondsSaid(e, "vector 's2' overlaps name of 's1'");
+  CHECK(crossed > 0);
+  CHECK(crossed < 0.55f);
+  CHECK(overlapsSaid(e).empty()); // and at rest nothing stands on anything
+}

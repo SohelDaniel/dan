@@ -4,6 +4,7 @@
 // the script did not touch.
 //   node tests/transitions-scripts.mjs           report + compare (exit 1 if any script got worse)
 //   node tests/transitions-scripts.mjs --save    save the current results as the baseline (only on purpose)
+//   node tests/transitions-scripts.mjs --feature names   the same scripts with a change still being proven switched on
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,9 @@ const MOMENTS = ['named', 'names', 'bodies'];              // may not rise by mo
 const files = [...fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => f.endsWith('.dan')).map((f) => 'scripts/' + f),
   ...['exemplars', 'examples'].flatMap((d) => fs.readdirSync(path.join(ROOT, 'chat', d)).filter((f) => f.endsWith('.dan')).map((f) => `chat/${d}/${f}`))].sort();
 const tutor = path.join(ROOT, process.platform === 'win32' ? 'tutor.exe' : 'tutor');
-const played = await playAll(files.map((f) => path.join(ROOT, f)), { tutor, jobs: 4 });
+const features = process.argv.flatMap((a, i) => (a === '--feature' && process.argv[i + 1] ? [process.argv[i + 1]] : []));
+if (save && features.length) { console.error('the baseline is the engine as it is released: it is not saved with a feature switched on'); process.exit(2); }
+const played = await playAll(files.map((f) => path.join(ROOT, f)), { tutor, features, jobs: 4 });
 const base = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : {};
 
 let worse = 0;

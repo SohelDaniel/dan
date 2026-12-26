@@ -57,6 +57,14 @@ void Trace::sample(Engine &eng, float t, const place::Report &verdict, const std
     said_ = said;
   }
 
+  std::string why;
+  if (verdict.overlaps > 0)
+    for (auto &o : eng.nameOverlaps()) why += (o.ghost ? "\t~" : "\t") + o.why + "\t" + field(o.detail) + "\t" + field(o.a) + "\t" + field(o.b);
+  if (why != why_) {
+    std::fprintf(f_, "W%s\n", why.c_str());
+    why_ = why;
+  }
+
   Kept ink;
   for (auto &k : eng.picture().ink) {
     if (k.kind != place::Ink::Body && k.kind != place::Ink::Group && k.kind != place::Ink::Frame) continue;

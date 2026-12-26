@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { count, numbers, total, kindOf, shape, STEP, SHORT } from '../tools/transitions.mjs';
+import { count, numbers, total, kindOf, shape, STEP, SHORT, THROUGH } from '../tools/transitions.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -130,6 +130,38 @@ const slide = (t, t0, t1, a, b) => (t <= t0 ? a : t >= t1 ? b : a + ((b - a) * (
   check('the kinds that stand longest are of things drawn in full; a collision\'s messages carry no mark', r.standing['curve X overlaps name of X'] === 10 && r.collisions.every((c) => c.messages.every((m) => m[0] !== '~')) && kindOf("~curve 'f' overlaps name of 'old'") === 'a name', [r.standing, r.collisions]);
 }
 
+// ---- a line through a thing: the checker says so and does not count it an overlap; counted apart, wherever it stands
+{
+  const lines = { 'mark f': 'mark f tex', 'mark g': 'mark g line' };
+  const r = count(traceOf(10, (t) => {
+    const alone = t >= 1.0 && t < 4.0, withName = t >= 4.0 && t < 6.0;
+    return { lines, ink: { [body('g')]: box(100), [body('f')]: box(100, 20) }, overlaps: withName ? 1 : 0,
+      messages: alone ? ["line 'g' passes through formula 'f'"] : withName ? ["line 'g' passes through formula 'f'", "line 'g' overlaps name of 'p'"] : [] };
+  }));
+  const n = numbers(r);
+  check('a line through a formula is counted in every moment it stands, with another overlap beside it or alone', n.through === 50, n);
+  check('it is no collision and no two bodies: the one collision is the name\'s, two seconds of it', r.collisions.length === 1 && r.collisions[0].kind === 'a name' && n.bodies === 0 && n.named === 20 && r.collisions[0].messages.length === 1, r.collisions);
+  check('and it is among the kinds that stand longest, by its own moments', r.standing['line X passes through formula X'] === 50, r.standing);
+  check('over lessons it is a share of all moments', Math.abs(total([r]).through - 0.5) < 1e-9, total([r]).through);
+}
+
+// ---- why a name is stood on: the trace's W lines, counted by the moment, a ghost's left out
+{
+  const out = [];
+  for (let i = 1; i <= 40; i++) {
+    out.push(`S\t${(i / 10).toFixed(2)}\t97.0\t${i <= 30 ? 2 : 0}`);
+    if (i === 1) out.push("M\tdot 'b' overlaps name of 'a'\tcurve 'f' overlaps name of 'p'\t~curve 'f' overlaps name of 'old'",
+      "W\tfixed\tthe name of a dot in numberline\tdot 'b'\tname of 'a'\tfar\t\tcurve 'f'\tname of 'p'\t~nowhere\t\tcurve 'f'\tname of 'old'");
+    if (i === 11) out.push("M\tdot 'b' overlaps name of 'a'", "W\tfixed\tthe name of a dot in numberline\tdot 'b'\tname of 'a'");
+    if (i === 31) out.push('M', 'W');
+  }
+  const r = count(out.join('\n') + '\n');
+  check('each cause is counted by the moments it stands: a fixed name 30, with which kind of name; a free spot far 10, with what lies on what',
+    r.causes.fixed === 30 && r.causes['fixed\tthe name of a dot in numberline'] === 30 && r.causes.far === 10 && r.causes['far\tcurve X overlaps name of X'] === 10, r.causes);
+  check('a ghost\'s overlap has no cause counted, and nothing is counted once the overlap is gone', r.causes.nowhere === undefined && Object.values(r.causes).every((n) => n <= 30), r.causes);
+  check('over lessons the causes are shares of all moments', Math.abs(total([r, r]).causes.fixed - 0.75) < 1e-9, total([r, r]).causes);
+}
+
 // ---- a 3D view: its camera turns everything, so its lesson is left out of the count of moves
 {
   const r = count(traceOf(4, (t) => ({ lines: { schema: 'schema space x=[0, 4]', 'mark a': 'mark a dot x=1' }, ink: { [body('a')]: box(100 + 40 * t) } })));
@@ -138,7 +170,7 @@ const slide = (t, t0, t1, a, b) => (t <= t0 ? a : t >= t1 ? b : a + ((b - a) * (
 
 // ---- the words
 check('a message is about two bodies, a name, the screen\'s edge, or is no overlap',
-  kindOf("formula 'f' overlaps the plot") === 'two bodies' && kindOf("line 'L' passes through formula 'E'") === 'two bodies' &&
+  kindOf("formula 'f' overlaps the plot") === 'two bodies' && kindOf("line 'L' passes through formula 'E'") === THROUGH &&
   kindOf("dot 'a3' overlaps name of 'a2'") === 'a name' && kindOf("pointer 'av' overlaps the axis numbers") === 'a name' && kindOf("link a->b overlaps label of link a->c") === 'a name' &&
   kindOf("value of 'A' runs 15px off the screen") === 'off the screen' && kindOf("name of 'v' is 62px from dot 'v'") === null && kindOf('9 things on stage at once; a scene reads best with 3 to 6') === null);
 check('a kind is its message without one lesson\'s names and numbers', shape("name of 'v' is 62px from dot 'v'") === 'name of X is Npx from dot X' && shape('box a overlaps label of link a->b') === 'box a overlaps label of link');
@@ -186,8 +218,16 @@ if (fs.existsSync(tutor)) {
   run(stacked, '--layout-report', path.join(tmp, 'stacked.json'), '--trace', trace);
   const said = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => l.startsWith('M\t')).map((l) => l.split('\t').slice(1));
   const about = (m) => /dot 'a2' overlaps name of 'a1'/.test(m);
+  const whys = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => l.startsWith('W\t')).map((l) => l.split('\t').slice(1));
+  check('and the trace says why that name is stood on: it is not the placer\'s to move (a number line keeps its names above their dots)',
+    whys.some((w) => w[0] === 'fixed' && /dot in numberline/.test(w[1]) && w[2] === "dot 'a2'" && w[3] === "name of 'a1'") && whys.at(-1)[0] === '~fixed', whys.slice(0, 2));
   check('a name under a dot is said in full while its thing is shown, and marked once its thing is hidden',
     said.some((ms) => ms.some((m) => about(m) && m[0] !== '~')) && said.at(-1).some((m) => about(m) && m[0] === '~'), said.slice(-2));
+  // a change still being proven is switched on by name; the report says what was on; a name that is none is refused
+  const switched = run('scripts/derivative.dan', '--layout-report', '-', '--feature', 'names');
+  check('the report says which features were on: none by default, the one asked for', JSON.parse(plain.stdout.trim().split('\n').pop()).features === '' && JSON.parse(switched.stdout.trim().split('\n').pop()).features === 'names', [switched.status]);
+  const nope = run('scripts/derivative.dan', '--layout-report', '-', '--feature', 'nope');
+  check('a feature that does not exist is refused in words', nope.status === 2 && /no feature is called "nope" \(there is: names\)/.test(nope.stderr), [nope.status, nope.stderr.slice(-80)]);
   const alone = run('scripts/derivative.dan', '--trace', trace);
   check('a trace with no layout report is refused in words', alone.status === 2 && /--trace goes with --layout-report/.test(alone.stderr), [alone.status, alone.stderr.slice(-80)]);
   fs.rmSync(tmp, { recursive: true, force: true });
