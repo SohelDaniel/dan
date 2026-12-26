@@ -5,8 +5,10 @@
 #include "doctest/doctest.h"
 #include "../markup/calc.hpp"
 #include "../markup/engine.hpp"
+#include "../markup/trace.hpp"
 #include "../rm/raymanim.hpp"
 #include <sstream>
+#include <thread>
 
 using namespace mk;
 
@@ -3948,4 +3950,625 @@ TEST_CASE("names: an arrow that arrives across a name and stays is left as soon 
   CHECK(crossed > 0);
   CHECK(crossed < 0.55f);
   CHECK(overlapsSaid(e).empty()); // and at rest nothing stands on anything
+}
+
+// ---- the stage looks ahead (Features::ahead, markup/ahead.cpp). What a stretch of the script will need is taken
+// from its first content, and a thing placed by what else is there stands from the start where it will end. Each
+// scene is a cause counted in real lessons (reports/Layout ahead preregistration.md): with the switch off the
+// thing is pushed, as released; with it on it is not.
+
+static EngineOptions liveWith(const char *features) {
+  EngineOptions o = live();
+  std::string unknown;
+  REQUIRE(o.features.take(features, unknown));
+  return o;
+}
+// how far `id` strays from where it stood when first asked, until the script has played out (and settled)
+static float strays(Engine &e, const std::string &id) {
+  Vector2 from = bodyCentre(e, id);
+  float most = 0;
+  for (int g = 0; g < 60 * 120 && !e.finished(); g++) {
+    e.update(1.f / 60);
+    Vector2 at = bodyCentre(e, id);
+    most = std::max(most, std::hypot(at.x - from.x, at.y - from.y));
+  }
+  for (int g = 0; g < 60; g++) {
+    e.update(1.f / 60);
+    Vector2 at = bodyCentre(e, id);
+    most = std::max(most, std::hypot(at.x - from.x, at.y - from.y));
+  }
+  return most;
+}
+// the same scene on a stage as released and on one that looks ahead: how far `id` strays after `said` has begun
+static void straysBoth(const std::string &scene, const std::string &said, const std::string &id, float &released, float &ahead) {
+  for (bool on : {false, true}) {
+    Engine e(liveWith(on ? "ahead" : ""));
+    timed(e, scene);
+    REQUIRE(until(e, said, 0.5f));
+    (on ? ahead : released) = strays(e, id);
+  }
+}
+
+TEST_CASE("the switch `ahead` is a feature like any other") {
+  Features f;
+  std::string unknown;
+  CHECK(f.take("ahead", unknown));
+  CHECK(f.ahead);
+  CHECK(!f.names);
+  CHECK(f.on() == "ahead");
+  CHECK(f.take("names", unknown));
+  CHECK(f.on() == "names,ahead");
+}
+
+static const char *kFormulaOverPlot = "schema axes x=[0,4] y=[0,4]\nmark p dot x=2 y=2 label=\"p\"\n"
+                                      "Say: \"Here is a point on the plane, and nothing else yet.\"\n"
+                                      "mark f tex tex=\"y = \\frac{x^2}{2}\"\nSay: \"And here is the rule it obeys.\"\n";
+
+TEST_CASE("ahead: a formula that arrives over a plot finds its room there: the plot does not move for it") {
+  float released, ahead;
+  straysBoth(kFormulaOverPlot, "Here is a point", "p", released, ahead);
+  CHECK(released > 20); // as released the band grows when the formula comes, and the plot slides down under it
+  CHECK(ahead < 1);
+  // and the formula does not stand on the plot for a moment as it lands
+  Engine was(liveWith("")), is(liveWith("ahead"));
+  timed(was, kFormulaOverPlot);
+  timed(is, kFormulaOverPlot);
+  CHECK(secondsSaid(was, "formula 'f' overlaps the plot") > 0);
+  CHECK(secondsSaid(is, "formula 'f' overlaps the plot") == 0);
+}
+
+static const char *kRowFills = "mark a box label=\"first\"\nSay: \"One box stands here, by itself for now.\"\n"
+                               "mark b box label=\"second\"\nSay: \"A second one comes to stand beside it.\"\n"
+                               "mark c box label=\"the third and widest\"\nSay: \"And a third.\"\n";
+
+TEST_CASE("ahead: a box in a row stands from the start where the row ends, at the size the row ends at") {
+  float released, ahead;
+  straysBoth(kRowFills, "One box", "a", released, ahead);
+  CHECK(released > 40); // the row closes up round each newcomer
+  CHECK(ahead < 1);
+}
+
+TEST_CASE("ahead: a scene is drawn from its first content at the scale it ends at") {
+  // a dozen messages are more than the stage is tall: the whole conversation is drawn smaller for them
+  std::string scene = "schema sequence\nmark you box label=\"you\"\nmark shop box label=\"shop\"\nlink m0 arrow you -> shop label=\"hello\"\n"
+                      "Say: \"You greet the shop, and that is all so far.\"\n";
+  for (int k = 1; k <= 12; k++) scene += "link m" + std::to_string(k) + " arrow " + (k % 2 ? "shop -> you" : "you -> shop") + " label=\"and again\"\n";
+  scene += "Say: \"Twelve more messages go back and forth.\"\n";
+  float early[2], late[2];
+  for (bool on : {false, true}) {
+    Engine e(liveWith(on ? "ahead" : ""));
+    timed(e, scene);
+    REQUIRE(until(e, "You greet", 0.5f));
+    early[on] = e.scaleNow();
+    runOut(e);
+    late[on] = e.scaleNow();
+  }
+  CHECK(early[0] > late[0] * 1.2f); // as released it is drawn large, and shrinks when the rest comes
+  CHECK(early[1] == doctest::Approx(late[1]).epsilon(0.01));
+  CHECK(late[1] == doctest::Approx(late[0]).epsilon(0.01)); // and the scene ends as it always did
+}
+
+static const char *kGraphGrows = "schema graph\nmark a box label=\"read\"\nmark b box label=\"parse\"\nSay: \"Two steps, not yet joined.\"\n"
+                                 "link l arrow a -> b\nmark c box label=\"check\"\nlink m arrow b -> c\nSay: \"Joined, and a third after them.\"\n"
+                                 "mark d box label=\"emit\"\nlink n arrow c -> d\nlink o arrow a -> d\nSay: \"And a fourth, reached two ways.\"\n";
+
+TEST_CASE("ahead: a graph is laid out as it will be: its nodes do not travel as links come") {
+  float released, ahead;
+  straysBoth(kGraphGrows, "Two steps", "a", released, ahead);
+  CHECK(released > 40);
+  CHECK(ahead < 1);
+}
+
+static const char *kLineGrows = "schema axes x=[0,4] y=[0,4]\nmark p dot x=1 y=1 label=\"\"\n"
+                                "mark A array items=[1,2,3] label=\"A\"\nmark f tex tex=\"a = 1\"\nmark g tex tex=\"b = 2\"\nmark h tex tex=\"c = 3\"\n"
+                                "Say: \"Four things stand in a row over the plot.\"\n"
+                                "morph f.tex -> \"a = 1 + 2 + 3 + 4 + 5 + 6 + 7\" 0.5s\nSay: \"One of them is written out at length.\"\n"
+                                "morph f.tex -> \"a = 28\" 0.5s\nSay: \"And then it is short again.\"\n";
+
+TEST_CASE("ahead: a row keeps room for the longest line a formula holds: its neighbours are not pushed when it grows") {
+  float released, ahead;
+  straysBoth(kLineGrows, "Four things", "g", released, ahead);
+  CHECK(released > 20); // the longer line pushes what stands beside it, and the shorter one lets it back
+  CHECK(ahead < 1);
+  Engine e(liveWith("ahead"));
+  timed(e, kLineGrows);
+  CHECK(secondsSaid(e, "formula 'f' overlaps") == 0); // standing still, the neighbour is not written over either
+  // the same when it grows on one word of a sentence and is short again on another: no sentence ever finds it long
+  const char *within = "schema axes x=[0,4] y=[0,4]\nmark p dot x=1 y=1 label=\"\"\n"
+                       "mark A array items=[1,2,3] label=\"A\"\nmark f tex tex=\"a = 1\"\nmark g tex tex=\"b = 2\"\nmark h tex tex=\"c = 3\"\n"
+                       "Say: \"Four things stand in a row over the plot.\"\n"
+                       "Say: \"One of them is |long|written out at length, and then it is |short|short again.\"\n"
+                       "@long morph f.tex -> \"a = 1 + 2 + 3 + 4 + 5 + 6 + 7\" 0.3s\n@short morph f.tex -> \"a = 28\" 0.3s\n"
+                       "Say: \"And that is all there is to it.\"\n";
+  Engine w(liveWith("ahead"));
+  timed(w, within);
+  CHECK(secondsSaid(w, "formula 'f' overlaps") == 0);
+}
+
+TEST_CASE("ahead: a scene on its way out keeps its places while it fades") {
+  // the row above has room for the long line; laid out for what is left at the scene's end it would close up.
+  // The next stretch begins with the `scene` line, while the old picture is still fading
+  std::string two = std::string(kLineGrows) + "scene \"Another\"\nmark z box label=\"z\"\nSay: \"Something else.\"\n";
+  Engine e(liveWith("ahead"));
+  timed(e, two);
+  REQUIRE(until(e, "And then it is short", 0.5f));
+  Vector2 stood = bodyCentre(e, "g");
+  float most = 0;
+  for (int g = 0; g < 60 * 30 && e.sayingNow().find("Something else") == std::string::npos; g++) {
+    e.update(1.f / 60);
+    place::Picture p = e.picture();
+    if (!body(p, "g")) continue; // gone with its scene
+    Vector2 at = bodyCentre(e, "g");
+    most = std::max(most, std::hypot(at.x - stood.x, at.y - stood.y));
+  }
+  CHECK(most < 1);
+}
+
+TEST_CASE("ahead: what is known ends at the next part: a part is one answer, and the next is not written yet") {
+  // two parts of one scene. While the first is played the row is laid out for the first alone: as the app plays
+  // it, which holds no more than that part. The second part's box makes the row move once, when that part begins
+  const char *first = "part \"One\"\nmark a box label=\"first\"\nSay: \"One box.\"\nmark b box label=\"second\"\nSay: \"And another.\"\n";
+  std::string both = std::string(first) + "part \"Two\"\nmark c box label=\"third\"\nSay: \"A third, in the next part.\"\n";
+  Engine alone(liveWith("ahead")), joined(liveWith("ahead"));
+  timed(alone, first);
+  timed(joined, both);
+  REQUIRE(until(alone, "One box", 0.5f));
+  REQUIRE(until(joined, "One box", 0.5f));
+  CHECK(samePlace(bodyCentre(alone, "a"), bodyCentre(joined, "a"))); // the second part is not looked at
+  REQUIRE(until(joined, "A third", 1.5f));
+  CHECK(!samePlace(bodyCentre(alone, "a"), bodyCentre(joined, "a"))); // until it is being played
+}
+
+TEST_CASE("ahead: lines that arrive while a sentence is said join when it is over, and end as the whole script does") {
+  const char *first = "mark a box label=\"first\"\nSay: \"One box stands here, by itself for now.\"\n";
+  const char *second = "mark b box label=\"second\"\nSay: \"A second one comes to stand beside it.\"\n";
+  Engine e(liveWith("ahead")), whole(liveWith("ahead"));
+  timed(whole, std::string(first) + second);
+  timed(e, first);
+  REQUIRE(until(e, "One box", 0.5f));
+  Vector2 stood = bodyCentre(e, "a");
+  e.appendText(second); // the tutor has written on, mid-sentence
+  for (int g = 0; g < 30; g++) e.update(1.f / 60);
+  REQUIRE(e.sayingNow().find("One box") != std::string::npos);
+  CHECK(samePlace(bodyCentre(e, "a"), stood)); // nothing shifts under the voice for what is still to come
+  runOut(e);
+  runOut(whole);
+  CHECK(samePlace(bodyCentre(e, "a"), bodyCentre(whole, "a")));
+  CHECK(samePlace(bodyCentre(e, "b"), bodyCentre(whole, "b")));
+}
+
+TEST_CASE("ahead: a stage sought to the middle of a stretch stands as one that played to there") {
+  Engine played(liveWith("ahead")), sought(liveWith("ahead"));
+  timed(played, kRowFills);
+  timed(sought, kRowFills);
+  REQUIRE(until(played, "A second one", 0.5f));
+  sought.seekStep(sought.stepAtLine(4)); // the second sentence's line
+  run(sought, 0.5f);
+  CHECK(samePlace(bodyCentre(played, "a"), bodyCentre(sought, "a")));
+  CHECK(samePlace(bodyCentre(played, "b"), bodyCentre(sought, "b")));
+}
+
+TEST_CASE("ahead: the scene reads back the same, and a stage that is no stage looks at nothing") {
+  for (const char *scene : {kFormulaOverPlot, kRowFills, kGraphGrows, kLineGrows}) {
+    Engine was(liveWith("")), is(liveWith("ahead"));
+    timed(was, scene);
+    timed(is, scene);
+    runOut(was);
+    runOut(is);
+    CHECK(was.readback(false) == is.readback(false)); // what the script says is what it said (axiom 6)
+    Engine check(with("ahead")); // an instant engine (a check, a cover's last frame) has no future to look at
+    played(check, scene);
+    Engine plain(instant());
+    played(plain, scene);
+    CHECK(check.layoutCheck().score == plain.layoutCheck().score);
+  }
+}
+
+// the most a piece of ink moves or changes size between two frames, until the script has played out. `what` is a
+// body's id, or the words the checker has for something that is no body ("the title of view 'left'")
+static float fastestStep(Engine &e, const std::string &what) {
+  auto boxOf = [&](place::Rect &out) {
+    place::Picture p = e.picture();
+    for (auto &i : p.ink)
+      if ((i.kind == place::Ink::Body && i.id == what) || i.what == what) { out = i.box; return true; }
+    return false;
+  };
+  place::Rect was, now;
+  bool seen = boxOf(was);
+  float most = 0;
+  for (int g = 0; g < 60 * 120 && !e.finished(); g++) {
+    e.update(1.f / 60);
+    if (!boxOf(now)) continue;
+    if (seen) most = std::max({most, std::fabs(now.x - was.x), std::fabs(now.y - was.y), std::fabs(now.w - was.w), std::fabs(now.h - was.h)});
+    was = now;
+    seen = true;
+  }
+  return most;
+}
+static void fastestBoth(const std::string &scene, const std::string &said, const std::string &what, float &released, float &ahead) {
+  for (bool on : {false, true}) {
+    Engine e(liveWith(on ? "ahead" : ""));
+    timed(e, scene);
+    REQUIRE(until(e, said, 0.5f));
+    (on ? ahead : released) = fastestStep(e, what);
+  }
+}
+
+TEST_CASE("ahead: a thing whose number leaps travels to its new place: nothing moves in one step") {
+  // an average is a number nobody morphs: it is another number the moment one more thing is counted
+  const char *scene = "schema numberline prop=v range=[0,12]\nmark a dot v=1 label=\"\"\nmark b dot v=3 label=\"\"\n"
+                      "mark avg label v={mean(v)} label=\"average\"\nSay: \"Two values, and their average between them.\"\n"
+                      "mark c dot v=11 label=\"\"\nSay: \"A third value, far out, pulls the average over.\"\n";
+  float released, ahead;
+  fastestBoth(scene, "Two values", "avg", released, ahead);
+  CHECK(released > 100);      // from 2 to 5 on the line in one frame
+  CHECK(ahead < released / 4); // no frame covers more than a quarter of the way
+  // a number that is morphed is followed at once, as ever: easing it twice would have it trail its own morph
+  const char *morphed = "schema numberline prop=v range=[0,12]\nmark a dot v=1 label=\"a\"\nSay: \"One value on the line.\"\n"
+                        "morph a.v -> 11 0.5s\nSay: \"It slides far out.\"\n";
+  Engine was(liveWith("")), is(liveWith("ahead"));
+  timed(was, morphed);
+  timed(is, morphed);
+  REQUIRE(until(was, "It slides", 0.25f));
+  REQUIRE(until(is, "It slides", 0.25f));
+  CHECK(samePlace(bodyCentre(was, "a"), bodyCentre(is, "a"))); // mid-morph it is where its number is
+}
+
+TEST_CASE("ahead: a pile that closes up as more arrive shrinks, it does not snap") {
+  const char *scene = "schema numberline prop=v range=[0,4] bin=1\nmark a dot v=2 label=\"\"\nmark b dot v=2 label=\"\"\nmark c dot v=1 label=\"\"\n"
+                      "Say: \"Three samples, each a round dot.\"\n"
+                      "each k in 1..60: mark d{k} dot v=2 label=\"\"\nSay: \"Sixty more land on the same value.\"\n";
+  float released, ahead;
+  fastestBoth(scene, "Three samples", "c", released, ahead);
+  CHECK(released > 8); // the dot is a quarter of its size from one frame to the next
+  CHECK(ahead < 4);
+  // and the stage is drawn no smaller for it: the column is never taller than its room on the way
+  Engine was(liveWith("")), is(liveWith("ahead"));
+  timed(was, scene);
+  timed(is, scene);
+  runOut(was);
+  runOut(is);
+  CHECK(samePlace(bodyCentre(was, "c"), bodyCentre(is, "c")));
+}
+
+TEST_CASE("ahead: a view given another share of the stage travels there with what it holds") {
+  // the second view comes in the next part, which nobody could know of: the first has to make room when it
+  // arrives. Its own furniture then moves as its things do
+  const char *scene = "part \"One\"\nschema left axes x=[0,4] y=[0,4] label=\"left\"\nmark a dot x=2 y=2 label=\"\"\nSay: \"One view, alone on the stage.\"\n"
+                      "part \"Two\"\nschema right axes x=[0,4] y=[0,4] label=\"right\"\nmark b dot x=2 y=2 label=\"\"\nSay: \"A second view comes to stand with it.\"\n";
+  float released, ahead;
+  fastestBoth(scene, "One view", "the plot 'left'", released, ahead);
+  CHECK(released > 100);       // half its width from one frame to the next
+  CHECK(ahead < released / 4);
+}
+
+static const char *kViewToCome = "schema left axes x=[0,4] y=[0,4] label=\"left\"\nmark p dot x=2 y=2 label=\"\"\nSay: \"One plot, with a point in it.\"\n"
+                                 "schema right axes x=[0,4] y=[0,4] label=\"right\"\nmark q dot x=1 y=3 label=\"\"\nSay: \"And a second plot beside it.\"\n";
+
+TEST_CASE("ahead: a view keeps the share of the stage it will have when the others have come") {
+  float released, ahead;
+  straysBoth(kViewToCome, "One plot", "p", released, ahead);
+  CHECK(released > 100); // the first plot has the whole stage until the second takes half of it
+  CHECK(ahead < 1);
+  // and a scene's own plot, which becomes a view when a named one joins it
+  const char *own = "schema axes x=[0,4] y=[0,4]\nmark p dot x=2 y=2 label=\"\"\nSay: \"One plot, with a point in it.\"\n"
+                    "schema steps graph label=\"the steps\"\nmark a box label=\"read\"\nmark b box label=\"write\"\nlink l arrow a -> b\nSay: \"And two steps beside it.\"\n";
+  straysBoth(own, "One plot", "p", released, ahead);
+  CHECK(released > 100);
+  CHECK(ahead < 1);
+}
+
+TEST_CASE("ahead: a formula that will have a picture under it stands over it from the start") {
+  const char *scene = "mark f tex tex=\"a^2 + b^2 = c^2\"\nSay: \"A formula, alone on the stage for now.\"\n"
+                      "mark t box label=\"a right triangle\"\nSay: \"And the thing it is about.\"\n";
+  float released, ahead;
+  straysBoth(scene, "A formula", "f", released, ahead);
+  CHECK(released > 100); // alone it fills the middle of the stage, and goes up when the box comes
+  CHECK(ahead < 1);
+}
+
+TEST_CASE("ahead: the parties to a conversation stand from the start where they stand when all have come") {
+  const char *scene = "schema sequence\nmark you box label=\"you\"\nmark shop box label=\"shop\"\nlink ask arrow you -> shop label=\"order\"\n"
+                      "Say: \"You send the shop an order.\"\nmark bank box label=\"bank\"\nlink pay arrow shop -> bank label=\"charge\"\nSay: \"The shop asks the bank.\"\n";
+  float released, ahead;
+  straysBoth(scene, "You send", "you", released, ahead);
+  CHECK(released > 40);
+  CHECK(ahead < 1);
+}
+
+TEST_CASE("ahead: a plot opens at the scale it keeps, also when its band will be tall") {
+  // five lines over a plot are more than the band's share: the whole stage is drawn smaller for them. Known from
+  // the start, that is how the scene opens: it is not seen shrinking while nothing has happened yet
+  const char *scene = "schema axes x=[0,4] y=[0,4]\nmark p dot x=0.5 y=3.5 label=\"\"\nSay: \"A point on the plane, and nothing else yet.\"\n"
+                      "mark f tex tex=\"\\begin{aligned} a &= 1 \\\\ b &= 2 \\\\ c &= 3 \\\\ d &= 4 \\\\ e &= 5 \\\\ g &= 6 \\end{aligned}\"\n"
+                      "Say: \"Six lines stand over it.\"\n";
+  Engine e(liveWith("ahead"));
+  timed(e, scene);
+  e.update(1.f / 60);
+  e.update(1.f / 60); // its first frames
+  CHECK(strays(e, "p") < 1);
+}
+
+static place::Rect linkBox(Engine &e, const std::string &id) {
+  place::Picture p = e.picture();
+  for (auto &i : p.ink) if (i.kind == place::Ink::Link && i.id == id) return i.box;
+  FAIL("no link " << id);
+  return {};
+}
+static bool sameBox(place::Rect a, place::Rect b) {
+  return std::fabs(a.x - b.x) < 1.5f && std::fabs(a.y - b.y) < 1.5f && std::fabs(a.w - b.w) < 1.5f && std::fabs(a.h - b.h) < 1.5f;
+}
+
+TEST_CASE("ahead: a link takes from the start the way it will take when the graph is whole") {
+  // a long link is led round what stands between its ends: which way depends on everything else in the graph
+  const char *led = "schema graph\nmark a box label=\"read\"\nmark b box label=\"parse\"\nmark c box label=\"check\"\nmark d box label=\"emit\"\n"
+                    "link l arrow a -> b\nlink m arrow b -> c\nlink n arrow c -> d\nlink far arrow a -> d\nSay: \"Four steps in a row, and one way past two of them.\"\n"
+                    "mark e box label=\"log\"\nlink x arrow b -> e\nlink y arrow e -> d\nSay: \"A fifth step, off to the side, changes where everything stands.\"\n";
+  Engine e(liveWith("ahead"));
+  timed(e, led);
+  REQUIRE(until(e, "Four steps", 1.5f));
+  place::Rect early = linkBox(e, "far");
+  runOut(e);
+  CHECK(sameBox(early, linkBox(e, "far")));
+  // and a graph that ends as a ring has no ways at all: its links run straight from the first one on
+  const char *ring = "schema graph\nmark a box label=\"rain\"\nmark b box label=\"river\"\nlink l arrow a -> b\nSay: \"Rain feeds the river.\"\n"
+                     "mark c box label=\"sea\"\nlink m arrow b -> c\nlink n arrow c -> a\nSay: \"The river the sea, and the sea the rain.\"\n";
+  Engine r(liveWith("ahead"));
+  timed(r, ring);
+  REQUIRE(until(r, "Rain feeds", 1.5f));
+  early = linkBox(r, "l");
+  runOut(r);
+  CHECK(sameBox(early, linkBox(r, "l")));
+}
+
+TEST_CASE("ahead: a note that comes and goes within the stretch has its room from the start") {
+  // a brace under a formula over a plot, shown for one sentence and hidden again: at the stretch's end it takes no
+  // room, and the band laid out for that end alone left the brace's name on the plot for as long as it was shown
+  const char *scene = "schema axes x=[0,4] y=[0,4]\nmark p dot x=2 y=2 label=\"\"\nmark f tex tex=\"y = \\textcolor{slope}{m} x + b\"\n"
+                      "Say: \"A line, and the number that tilts it.\"\n@slope mark br brace of=f[slope] label=\"rise over run\"\n"
+                      "Say: \"This one is the slope of the line.\"\nhide br\nSay: \"And that is all there is to it for now.\"\n";
+  for (bool on : {false, true}) {
+    Engine e(liveWith(on ? "ahead" : ""));
+    timed(e, scene);
+    CHECK(secondsSaid(e, "name of brace 'br' overlaps the plot") < 0.1f); // (as released it is pushed clear at once)
+  }
+  float released, ahead;
+  straysBoth(scene, "A line", "p", released, ahead);
+  CHECK(released > 10); // as released the plot is pushed down when the brace comes
+  CHECK(ahead < 1);
+  // the same within one sentence: shown on one word and hidden on another
+  const char *within = "schema axes x=[0,4] y=[0,4]\nmark p dot x=2 y=2 label=\"\"\nmark f tex tex=\"y = \\textcolor{slope}{m} x + b\"\n"
+                       "Say: \"A line, and the number that tilts it.\"\n@slope mark br brace of=f[slope] label=\"rise over run\"\n@gone hide br\n"
+                       "Say: \"This is the |slope|slope of the line, and now it is |gone|gone again.\"\nSay: \"And that is all there is to it for now.\"\n";
+  straysBoth(within, "A line", "p", released, ahead);
+  CHECK(released > 10);
+  CHECK(ahead < 1);
+  Engine w(liveWith("ahead"));
+  timed(w, within);
+  CHECK(secondsSaid(w, "name of brace 'br' overlaps the plot") < 0.1f); // no sentence finds it shown, and it still has its room
+}
+
+// with the stage looking ahead, while the sentence starting `said` is said: where `a` begins, and the room between
+// it and `b` to its right
+static float leftAhead(const std::string &scene, const std::string &said, const std::string &a) {
+  Engine e(liveWith("ahead"));
+  timed(e, scene);
+  REQUIRE(until(e, said, 0.5f));
+  return inkBox(e, a).x;
+}
+static float roomAhead(const std::string &scene, const std::string &said, const std::string &a, const std::string &b) {
+  Engine e(liveWith("ahead"));
+  timed(e, scene);
+  REQUIRE(until(e, said, 0.5f));
+  Rectangle left = inkBox(e, a);
+  return inkBox(e, b).x - (left.x + left.width);
+}
+
+TEST_CASE("ahead: a link's name that is taken off again has its room from the start") {
+  // a row of two boxes joined by a link: the link's name pushes them apart, and without it they close up again
+  const char *scene = "schema free\nmark a box label=\"water\"\nmark b box label=\"steam\"\nlink l arrow a -> b\nSay: \"Water turns to steam.\"\n"
+                      "link l arrow a -> b label=\"at a hundred degrees, at sea level\"\nSay: \"That takes heat.\"\n"
+                      "link l arrow a -> b label=\"\"\nSay: \"And that is the whole story.\"\n";
+  float released, ahead;
+  straysBoth(scene, "Water turns", "a", released, ahead);
+  CHECK(released > 5);
+  CHECK(ahead < 1);
+  // standing still, the two leave the name the room it will take: more than they stand apart when it never comes
+  const char *unnamed = "schema free\nmark a box label=\"water\"\nmark b box label=\"steam\"\nlink l arrow a -> b\nSay: \"Water turns to steam.\"\n"
+                        "Say: \"That takes heat.\"\nSay: \"And that is the whole story.\"\n";
+  CHECK(roomAhead(scene, "Water turns", "a", "b") > roomAhead(unnamed, "Water turns", "a", "b") + 100);
+  // and in a graph, where a link's name sets how far apart its two columns stand
+  const char *graph = "schema graph\nmark a box label=\"read\"\nmark b box label=\"parse\"\nmark c box label=\"emit\"\nlink l arrow a -> b\nlink m arrow b -> c\n"
+                      "Say: \"Reading comes before parsing.\"\nlink l arrow a -> b label=\"one token at a time, and never more than one\"\nSay: \"A token at a time.\"\n"
+                      "link l arrow a -> b label=\"\"\nSay: \"And that is the whole pipeline.\"\n";
+  straysBoth(graph, "Reading comes", "a", released, ahead);
+  CHECK(released > 5);
+  CHECK(ahead < 1);
+  const char *plain = "schema graph\nmark a box label=\"read\"\nmark b box label=\"parse\"\nmark c box label=\"emit\"\nlink l arrow a -> b\nlink m arrow b -> c\n"
+                      "Say: \"Reading comes before parsing.\"\nSay: \"A token at a time.\"\nSay: \"And that is the whole pipeline.\"\n";
+  CHECK(roomAhead(graph, "Reading comes", "a", "b") > roomAhead(plain, "Reading comes", "a", "b") + 20);
+}
+
+TEST_CASE("ahead: a brace beside a graph that is hidden again has its room from the start") {
+  const char *scene = "schema graph\nmark a box label=\"first input\"\nmark b box label=\"second input\"\nmark c box label=\"their sum\"\n"
+                      "link l arrow a -> c\nlink m arrow b -> c\nSay: \"Two inputs feed a sum.\"\n"
+                      "mark br brace of=[a,b] label=\"what the layer is given\"\nSay: \"These two are what it is given.\"\nhide br\nSay: \"And the sum is what it gives.\"\n";
+  float released, ahead;
+  straysBoth(scene, "Two inputs", "c", released, ahead);
+  CHECK(released > 5);
+  CHECK(ahead < 1);
+  // the graph stands in from the stage's edge by the room the brace will take, from its first sentence
+  const char *bare = "schema graph\nmark a box label=\"first input\"\nmark b box label=\"second input\"\nmark c box label=\"their sum\"\n"
+                     "link l arrow a -> c\nlink m arrow b -> c\nSay: \"Two inputs feed a sum.\"\n"
+                     "Say: \"These two are what it is given.\"\nSay: \"And the sum is what it gives.\"\n";
+  CHECK(leftAhead(scene, "Two inputs", "a") > leftAhead(bare, "Two inputs", "a") + 20);
+}
+
+TEST_CASE("ahead: a stretch met before a formula of it had a size is played again once it has one") {
+  // Live, a formula nobody has set yet is asked of the typesetter and answered some frames later. Until then the
+  // stretch's room is not known; once it is, the stage has it as if the formula had been set all along. (The
+  // formula is one no run has set before, or the answer would come at once from what is kept of earlier runs.)
+  long stamp = (long)(std::chrono::system_clock::now().time_since_epoch().count() % 100000000);
+  std::string scene = "schema axes x=[0,4] y=[0,4]\nmark p dot x=2 y=2 label=\"\"\nSay: \"A point on the plane, and nothing else yet.\"\n"
+                      "mark f tex tex=\"u_{" + std::to_string(stamp) + "} = 1\"\nSay: \"A formula stands over it now.\"\n";
+  Engine e(liveWith("ahead"));
+  REQUIRE(e.loadText(scene)); // not typeset beforehand
+  e.update(0);
+  CHECK(!e.knowsAhead());
+  for (int tries = 0; tries < 2000 && !e.knowsAhead(); tries++) { // the typesetter answers within seconds
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    e.update(0);
+  }
+  REQUIRE(e.knowsAhead());
+  for (int g = 0; g < 30; g++) e.update(1.f / 60); // the plot goes to the place it will keep
+  CHECK(strays(e, "p") < 1);
+}
+
+TEST_CASE("ahead: a graph with a note beside it is not drawn larger and tighter round after round") {
+  // a flow fills the room it is given, less what a brace beside it takes: at any scale it looks a little small.
+  // A scale that followed it round after round ended at its largest, the boxes so close that a link's name lay on
+  // them for as long as the graph stood
+  const char *scene = "schema graph\nmark F box label=\"forces on a part\"\nmark S box label=\"stress in it\"\nmark E box label=\"strain, its stretch\"\n"
+                      "mark Y box label=\"yield\"\nmark K box label=\"fracture\"\nlink a1 arrow F -> S\nlink a2 arrow S -> E label=\"Hooke\"\n"
+                      "link a3 arrow E -> Y label=\"too far\"\nlink a4 arrow Y -> K\nSay: \"Forces cause stress, stress causes strain, and past a point the part yields and breaks.\"\n"
+                      "mark n brace of=[S,E] label=\"seen\"\nSay: \"The first half you have seen.\"\n";
+  Engine e(liveWith("ahead"));
+  timed(e, scene);
+  CHECK(secondsSaid(e, "overlaps label of link") == 0);
+  CHECK(e.scaleNow() < 1.2f);
+}
+
+TEST_CASE("a script cut into beats as a lesson being given sends them") {
+  const char *script = "part \"One\"\ntitle \"Why?\"\nmark a box label=\"a\"\nSay: \"One two three.\"\n@two mark b box label=\"b\"\n"
+                       "Say: \"Four five six seven eight nine.\"\nmark c box label=\"c\"\nSay: \"Ten.\"\n"
+                       "part \"Two\"\nmark d box label=\"d\"\nsay: \"Eleven twelve.\"\n";
+  std::vector<mk::Beat> beats = mk::asWritten(script, 2);
+  REQUIRE(beats.size() == 4);
+  // the lines before an answer's first sentence go with it, and each sentence takes the lines after it
+  CHECK(beats[0].text == "part \"One\"\ntitle \"Why?\"\nmark a box label=\"a\"\nSay: \"One two three.\"\n@two mark b box label=\"b\"\n");
+  CHECK(beats[1].text == "Say: \"Four five six seven eight nine.\"\nmark c box label=\"c\"\n");
+  CHECK(beats[2].text == "Say: \"Ten.\"\n");
+  CHECK(beats[3].text == "part \"Two\"\nmark d box label=\"d\"\nsay: \"Eleven twelve.\"\n");
+  // an answer's first beat waits for what came before to be played; the others for the writing
+  CHECK(beats[0].opens);
+  CHECK(!beats[1].opens);
+  CHECK(!beats[2].opens);
+  CHECK(beats[3].opens);
+  // the second leaves when the third sentence ("Say: Ten.": two words) is written, at twice the voice's pace;
+  // the third, the answer's last, when the answer is
+  CHECK(beats[1].after == doctest::Approx((2 * 0.33f + 0.55f) / 2));
+  CHECK(beats[2].after == doctest::Approx(2 * (2 * 0.33f + 0.55f) / 2));
+  // nothing is lost: put together again they are the script
+  std::string whole;
+  for (auto &b : beats) whole += b.text;
+  CHECK(whole == script);
+  CHECK(mk::asWritten("", 3).empty());
+  CHECK(mk::asWritten("mark a box\n", 3).size() == 1); // a script with no sentence is one beat
+}
+
+TEST_CASE("ahead: a script that arrives a beat at a time ends in the picture of the script loaded whole") {
+  // the stage knows less while it plays; at the end it stands where the stage that knew everything stands
+  const std::string scene = kGraphGrows;
+  Engine whole(liveWith("ahead")), fed(liveWith("ahead"));
+  timed(whole, scene);
+  runOut(whole);
+  std::vector<mk::Beat> beats = mk::asWritten(scene, 3);
+  REQUIRE(beats.size() > 2);
+  REQUIRE(fed.loadText(beats[0].text));
+  size_t next = 1;
+  for (int g = 0; g < 60 * 120 && (next < beats.size() || !fed.finished()); g++) {
+    if (next < beats.size() && fed.sayingFor() > 0.3f) fed.appendText(beats[next++].text); // while a sentence is being said
+    else if (next < beats.size() && fed.finished()) fed.appendText(beats[next++].text);
+    fed.update(1.f / 60);
+  }
+  for (int g = 0; g < 120; g++) fed.update(1.f / 60);
+  CHECK(fed.readback(false) == whole.readback(false));
+  for (const char *id : {"a", "b", "c", "d"}) CHECK(samePlace(bodyCentre(fed, id), bodyCentre(whole, id)));
+}
+
+TEST_CASE("ahead: a box whose written number grows long for a sentence has its room from the start") {
+  // no line changes the box: the number it writes moves. Each sentence finds the stage, and what it finds is noted
+  const char *scene = "mark k param value=5\nmark a box label=\"sold so far: {k}\"\nmark b box label=\"next\"\nSay: \"A count, and what comes after it.\"\n"
+                      "morph k.value -> 123456789 0.4s\nSay: \"For a while the count is very large.\"\n"
+                      "morph k.value -> 5 0.4s\nSay: \"And then it is small again.\"\n";
+  float released, ahead;
+  straysBoth(scene, "A count", "b", released, ahead);
+  CHECK(released > 5);
+  CHECK(ahead < 1);
+  // and it is room: the next box stands further off than beside a count that never grows
+  const char *steady = "mark k param value=5\nmark a box label=\"sold so far: {k}\"\nmark b box label=\"next\"\nSay: \"A count, and what comes after it.\"\n"
+                       "Say: \"For a while the count is very large.\"\nSay: \"And then it is small again.\"\n";
+  CHECK(roomAhead(scene, "A count", "a", "b") > roomAhead(steady, "A count", "a", "b") + 20);
+}
+
+// three rows of cells are drawn large; the rule that comes next finds no room beside them at that scale and goes
+// under them. Laid out for its end alone, the four fit one row at the stage's own size, and stay one small row
+static const char *kRuleUnderRows = "mark a array items=[2,2,2,8,8,8] label=\"input: a row of pixels\"\nmark k array items=[-1,0,1] label=\"kernel: 3 weights\"\n"
+                                    "mark o array items=[0,6,6,0] label=\"output\"\nSay: \"Three rows of cells stand side by side.\"\n"
+                                    "mark eq tex tex=\"y_i = \\sum_{j} w_j\\,x_{i+j}\"\nSay: \"And this is the rule that fills the last of them.\"\n";
+
+TEST_CASE("ahead: a stretch ends in the picture a stage that filled up ends in, and stands in it from the start") {
+  Engine released(liveWith("")), ahead(liveWith("ahead"));
+  timed(released, kRuleUnderRows);
+  timed(ahead, kRuleUnderRows);
+  REQUIRE(until(ahead, "Three rows", 0.5f));
+  Vector2 first = bodyCentre(ahead, "a");
+  runOut(released);
+  runOut(ahead);
+  CHECK(bodyCentre(released, "eq").y > bodyCentre(released, "a").y + 60); // as released: the rule is under the rows
+  for (const char *id : {"a", "k", "o", "eq"}) CHECK(samePlace(bodyCentre(ahead, id), bodyCentre(released, id)));
+  CHECK(ahead.scaleNow() == doctest::Approx(released.scaleNow()).epsilon(0.01)); // and drawn as large
+  CHECK(samePlace(first, bodyCentre(ahead, "a")));                                // where the rows stood all along
+}
+
+TEST_CASE("ahead: a row that fills up ends at the scale a stage that filled up ends at") {
+  // one small box is drawn large; a wide row then arrives, and the scale pulls back for it. The plan's scale goes
+  // the same way (large for the first content, pulled back for the rest), so the scene ends as large as released
+  const char *scene = "mark a box label=\"one\"\nSay: \"One small box, drawn large.\"\n"
+                      "mark b box label=\"a second box with a long name\"\nmark c box label=\"a third box with a long name\"\n"
+                      "mark d box label=\"a fourth box with a long name\"\nmark e box label=\"a fifth box with a long name\"\n"
+                      "Say: \"Four more, and the row is full.\"\nhide b\nhide c\nhide d\nhide e\nSay: \"And now only the first is left.\"\n";
+  Engine released(liveWith("")), ahead(liveWith("ahead"));
+  timed(released, scene);
+  timed(ahead, scene);
+  runOut(released);
+  runOut(ahead);
+  CHECK(ahead.scaleNow() == doctest::Approx(released.scaleNow()).epsilon(0.01));
+  CHECK(samePlace(bodyCentre(ahead, "a"), bodyCentre(released, "a")));
+}
+
+TEST_CASE("ahead: a scene's first frames do not pull its scale back") {
+  // a pointer's label under a row of cells: on the row's first frame it has no place yet, and the label was measured
+  // far from where it will stand. As released the scale follows the content for a scene's first moments, and ends
+  // large; a stage that looked ahead took that first measure for something unforeseen, and drew the whole scene smaller
+  const char *scene = "mark a array items=[2,5,8,12,16,23,38,56,72] label=\"sorted\"\nmark lo label text=\"lo\" at=a[0]\nmark hi label text=\"hi\" at=a[8]\n"
+                      "Say: \"The list is sorted, so every look can rule out half of it.\"\nSay: \"And that is the whole idea.\"\n";
+  Engine released(liveWith("")), ahead(liveWith("ahead"));
+  timed(released, scene);
+  timed(ahead, scene);
+  REQUIRE(until(released, "And that", 0.5f));
+  REQUIRE(until(ahead, "And that", 0.5f));
+  CHECK(released.scaleNow() > 1.3f);
+  CHECK(ahead.scaleNow() == doctest::Approx(released.scaleNow()).epsilon(0.01));
+}
+
+TEST_CASE("ahead: a pointer under a row of cells that arrives later is measured where the row will stand") {
+  // the same row and its pointer, arriving after the scene's first sentence. As released the label is measured for
+  // one frame under a row that is nowhere yet, far off the stage, and the scene is drawn smaller for its rest than
+  // the same things need when they are there from the start
+  const char *things = "mark a array items=[\"0x2000\",\"0x2004\",\"0x2008\",\"0x200C\",\"0x2010\"] label=\"addresses\"\n"
+                       "mark start label text=\"starts here\" at=a[0]\n";
+  const std::string first = "schema free\nmark f tex tex=\"x = p[i]\"\n", says = "Say: \"One line of code.\"\n",
+                    ends = "Say: \"And the row it reads from.\"\nSay: \"That is all of it.\"\n";
+  const std::string later = first + says + things + ends, fromTheStart = first + things + says + ends;
+  Engine needs(liveWith("")), released(liveWith("")), ahead(liveWith("ahead"));
+  timed(needs, fromTheStart);
+  timed(released, later);
+  timed(ahead, later);
+  REQUIRE(until(ahead, "One line", 0.5f));
+  float opened = ahead.scaleNow();
+  for (Engine *e : {&needs, &released, &ahead}) REQUIRE(until(*e, "That is all", 0.5f));
+  CHECK(released.scaleNow() < needs.scaleNow() - 0.05f); // the fault, as released
+  CHECK(ahead.scaleNow() == doctest::Approx(needs.scaleNow()).epsilon(0.01));
+  CHECK(opened == doctest::Approx(ahead.scaleNow()).epsilon(0.002)); // and it stood at that scale from its first sentence
 }

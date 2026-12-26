@@ -14,15 +14,17 @@ let failed = 0;
 const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  got ' + JSON.stringify(got)}`); };
 
 // ---- a trace as the engine writes one, made from the stage as it stands at each tenth of a second:
-// at(t) gives { ink: { key: [x, y, w, h] }, lines: { key: text }, overlaps, messages }. Only what changed is written.
+// at(t) gives { ink: { key: [x, y, w, h] }, lines: { key: text }, overlaps, messages, scale }. Only what changed is written.
 const body = (id) => `0\t${id}\tbox '${id}'`;
 const FRAME = '6\t\tthe plot';
 function traceOf(seconds, at) {
   const out = [];
-  let ink = {}, lines = {}, said = '';
+  let ink = {}, lines = {}, said = '', scale = null, stretch = 0;
   for (let i = 1; i <= Math.round(seconds / STEP); i++) {
     const s = at(i / 10);
     out.push(`S\t${(i / 10).toFixed(2)}\t100.0\t${s.overlaps ?? 0}`);
+    if ((s.stretch ?? 0) !== stretch) { stretch = s.stretch; out.push('P'); }
+    if (s.scale !== undefined && s.scale !== scale) { scale = s.scale; out.push(`Z\t${scale.toFixed(3)}`); }
     const now = (s.messages ?? []).map((m) => '\t' + m).join('');
     if (now !== said) { out.push('M' + now); said = now; }
     for (const [k, v] of Object.entries(s.ink ?? {})) if (String(ink[k]) !== String(v)) out.push(`I\t${k}\t${v.join('\t')}`);
@@ -54,6 +56,11 @@ const slide = (t, t0, t1, a, b) => (t <= t0 ? a : t >= t1 ? b : a + ((b - a) * (
   const lines = { 'mark a': 'mark a box', 'mark b': 'mark b box' };
   const r = count(traceOf(4, (t) => ({ lines, ink: { [body('a')]: box(t > 2.0 ? 130 : 100), ...(t >= 2.0 ? { [body('b')]: box(300) } : {}) } })));
   check('a move made in one step is a jump', r.shuffles.length === 1 && r.shuffles[0].jump === true && numbers(r).jumps === 1, r.shuffles);
+  // the engine's own ease: each frame a seventh of what is left (smoothApproach at 9, sixty frames a second), so
+  // 59% of the way lies between the first two samples. That is eased, whichever way its hundredths are rounded
+  const eased = (t) => (t <= 2.0 ? 100 : 160 - 60 * Math.exp(-9 * (t - 2.0)));
+  const e = count(traceOf(4, (t) => ({ lines, ink: { [body('a')]: box(Math.round(eased(t) * 10) / 10 + (t > 2.05 && t < 2.15 ? 0.6 : 0)), ...(t >= 2.0 ? { [body('b')]: box(300) } : {}) } })));
+  check('a move eased as the engine eases is no jump, though most of it is over in a tenth of a second', e.shuffles.length === 1 && e.shuffles[0].jump === false, e.shuffles);
 }
 
 // ---- what the script moves is not the layout's: a follows the number k, c names nothing and is pushed
@@ -91,6 +98,32 @@ const slide = (t, t0, t1, a, b) => (t <= t0 ? a : t >= t1 ? b : a + ((b - a) * (
   const shrunk = (t) => { const w = slide(t, 4.0, 4.2, 80, 60), h = slide(t, 4.0, 4.2, 40, 30); return [340 - w / 2, 120 - h / 2, w, h]; };
   const r = count(traceOf(6, (t) => ({ lines, ink: { [body('a')]: box(slide(t, 2.0, 2.2, 100, 105)), [body('b')]: shrunk(t) } })));
   check('5 px is not a move; a thing a quarter smaller is, and counts as resized', r.shuffles.length === 1 && String(r.shuffles[0].who) === 'b' && r.shuffles[0].rescale === true, r.shuffles);
+}
+
+// ---- the whole stage drawn at another scale: no box says so (a box is as laid out), the trace's Z line does
+{
+  const lines = { 'mark a': 'mark a box' };
+  const stands = (t) => (t >= 1.0 ? { [body('a')]: box(100) } : {});
+  const one = (scale) => count(traceOf(12, (t) => ({ lines, ink: stands(t), scale: scale(t) })));
+  const later = one((t) => slide(t, 6.0, 6.4, 1.4, 1.2));
+  check('drawn smaller five seconds after its first content: one resize, from 1.4 to 1.2, and no thing moved',
+    later.resizes.length === 1 && Math.abs(later.resizes[0].from - 1.4) < 1e-6 && Math.abs(later.resizes[0].to - 1.2) < 1e-6 && Math.abs(later.resizes[0].t0 - 6.0) < 0.11 && later.shuffles.length === 0, later.resizes);
+  check('a lesson\'s numbers and a group\'s sum carry it', numbers(later).resizes === 1 && numbers(later).resizesInside === 1 && total([later, later]).resizes === 2 && total([later, one(() => 1)]).lessonsResized === 1, numbers(later));
+  // a part of the script begins at 6 s: what it holds is known from then, and a stage that looks ahead pulls back at once
+  const opens = count(traceOf(12, (t) => ({ lines, ink: stands(t), stretch: t >= 6.0 ? 1 : 0, scale: slide(t, 6.0, 6.5, 1.4, 1.2) })));
+  const inside = count(traceOf(12, (t) => ({ lines, ink: stands(t), stretch: t >= 6.0 ? 1 : 0, scale: slide(t, 8.0, 8.5, 1.4, 1.2) })));
+  check('a resize as a part of the script begins is counted apart from one inside a part',
+    opens.resizes.length === 1 && opens.resizes[0].opens === true && numbers(opens).resizesInside === 0 && inside.resizes[0].opens === false && numbers(inside).resizesInside === 1 &&
+    total([opens, inside]).resizes === 2 && total([opens, inside]).resizesInside === 1 && total([opens, inside]).lessonsResized === 1, [opens.resizes, inside.resizes]);
+  check('the scale settling on a scene\'s first content is none', one((t) => slide(t, 1.0, 1.8, 1.0, 1.4)).resizes.length === 0, one((t) => slide(t, 1.0, 1.8, 1.0, 1.4)).resizes);
+  check('under two percent is none', one((t) => slide(t, 6.0, 6.2, 1.4, 1.38)).resizes.length === 0, one((t) => slide(t, 6.0, 6.2, 1.4, 1.38)).resizes);
+  check('two changes apart in time are two', one((t) => (t < 8 ? slide(t, 4.0, 4.3, 1.4, 1.2) : slide(t, 9.0, 9.3, 1.2, 1.0))).resizes.length === 2, null);
+  // another scene begins at 6 s: the old thing goes, the new one comes at 7 s, and the scale goes to what suits it
+  const next = count(traceOf(12, (t) => ({
+    lines: t < 6.0 ? { title: 'title "one"', 'mark a': 'mark a box' } : { title: 'title "two"', 'mark b': 'mark b box' },
+    ink: t < 6.0 ? stands(t) : t >= 7.0 ? { [body('b')]: box(300) } : {}, scale: slide(t, 6.9, 7.6, 1.4, 1.0),
+  })));
+  check('another scene\'s first content has its own first moments', next.resizes.length === 0, next.resizes);
 }
 
 // ---- two things pushed together are one shuffle; a push two seconds later is another
@@ -227,9 +260,58 @@ if (fs.existsSync(tutor)) {
   const switched = run('scripts/derivative.dan', '--layout-report', '-', '--feature', 'names');
   check('the report says which features were on: none by default, the one asked for', JSON.parse(plain.stdout.trim().split('\n').pop()).features === '' && JSON.parse(switched.stdout.trim().split('\n').pop()).features === 'names', [switched.status]);
   const nope = run('scripts/derivative.dan', '--layout-report', '-', '--feature', 'nope');
-  check('a feature that does not exist is refused in words', nope.status === 2 && /no feature is called "nope" \(there is: names\)/.test(nope.stderr), [nope.status, nope.stderr.slice(-80)]);
+  check('a feature that does not exist is refused in words', nope.status === 2 && /no feature is called "nope" \(there is: names, ahead\)/.test(nope.stderr), [nope.status, nope.stderr.slice(-80)]);
   const alone = run('scripts/derivative.dan', '--trace', trace);
   check('a trace with no layout report is refused in words', alone.status === 2 && /--trace goes with --layout-report/.test(alone.stderr), [alone.status, alone.stderr.slice(-80)]);
+  // a script as it arrives while a lesson is given, a beat at a time (--written): it ends in the picture of the
+  // script played whole, as released and with the stage looking ahead (whose plan is of what has arrived so far)
+  const endOf = (file) => {
+    const lines = new Map(), ink = new Map();
+    for (const l of fs.readFileSync(file, 'utf8').split('\n')) {
+      const f = l.split('\t');
+      if (f[0] === 'L') lines.set(f[1], f.slice(2).join('\t'));
+      else if (f[0] === 'Y') lines.delete(f[1]);
+      else if (f[0] === 'I') ink.set(f.slice(1, 4).join('\t'), f.slice(4).map(Number));
+      else if (f[0] === 'X') ink.delete(f.slice(1, 4).join('\t'));
+    }
+    return { lines, ink };
+  };
+  const sameEnd = (a, b) => a.lines.size > 0 && a.lines.size === b.lines.size && [...a.lines].every(([k, v]) => b.lines.get(k) === v) &&
+    a.ink.size === b.ink.size && [...a.ink].every(([k, box]) => b.ink.has(k) && box.every((x, i) => Math.abs(x - b.ink.get(k)[i]) < 1.5));
+  for (const feature of ['', 'ahead']) {
+    const differ = ['scripts/bank.dan', 'scripts/derivative.dan', 'scripts/backprop.dan'].filter((script) => {
+      const switched = feature ? ['--feature', feature] : [];
+      run(script, '--layout-report', path.join(tmp, 'whole.json'), '--trace', path.join(tmp, 'whole'), ...switched);
+      run(script, '--layout-report', path.join(tmp, 'written.json'), '--trace', path.join(tmp, 'written'), '--written', '3.5', ...switched);
+      return !sameEnd(endOf(path.join(tmp, 'whole')), endOf(path.join(tmp, 'written')));
+    });
+    check(`a script that arrives a beat at a time ends in the picture of the script played whole (${feature || 'as released'})`, differ.length === 0, differ);
+  }
+  // the scale is in the trace: a row that fills up has the whole stage drawn smaller, sentences after its first
+  // content, and the tool counts that; a stage that looks ahead is at that scale from the start
+  const fills = path.join(tmp, 'fills.dan');
+  fs.writeFileSync(fills, ['mark a box label="one"', 'Say: One small box, drawn large, stands here for a while by itself.',
+    ...['second', 'third', 'fourth', 'fifth', 'sixth'].map((n, i) => `mark b${i} box label="the ${n} box, with a long name"`),
+    'Say: Five more arrive, and the row is full from one side of the stage to the other.', 'wait 2s'].join('\n') + '\n');
+  const resizesWith = (...feature) => {
+    run(fills, '--layout-report', path.join(tmp, 'fills.json'), '--trace', trace, ...feature);
+    const text = fs.readFileSync(trace, 'utf8');
+    return [count(text).resizes.length, text.split('\n').filter((l) => l.startsWith('Z\t')).length];
+  };
+  const [released, said1] = resizesWith(), [looking, said2] = resizesWith('--feature', 'ahead');
+  check('the trace says the scale the stage is drawn at; a row that fills up is a resize as released, and none with the stage looking ahead',
+    released === 1 && said1 > 2 && looking === 0 && said2 >= 1, [released, said1, looking, said2]);
+  // the same row, filled by a second part of the script: nobody knows what a part holds before it begins, so the
+  // stage that looks ahead is resized too, as the part begins; the trace says where that is
+  fs.writeFileSync(fills, ['part "One box"', 'mark a box label="one"', 'Say: One small box, drawn large, stands here for a while by itself.', 'part "A full row"',
+    ...['second', 'third', 'fourth', 'fifth', 'sixth'].map((n, i) => `mark b${i} box label="the ${n} box, with a long name"`),
+    'Say: Five more arrive, and the row is full from one side of the stage to the other.', 'wait 2s'].join('\n') + '\n');
+  run(fills, '--layout-report', path.join(tmp, 'fills.json'), '--trace', trace, '--feature', 'ahead');
+  const parts = fs.readFileSync(trace, 'utf8');
+  check('a part of the script that begins is in the trace, and a resize there is the new part\'s',
+    parts.split('\n').filter((l) => l === 'P').length === 1 && count(parts).resizes.length === 1 && count(parts).resizes[0].opens === true, [count(parts).resizes]);
+  const unplayed = run('scripts/derivative.dan', '--written', '3.5');
+  check('--written with no layout report is refused in words', unplayed.status === 2 && /--written goes with --layout-report/.test(unplayed.stderr), [unplayed.status, unplayed.stderr.slice(-80)]);
   fs.rmSync(tmp, { recursive: true, force: true });
 } else check('the engine is built beside the tests (make)', false, tutor);
 

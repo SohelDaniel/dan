@@ -14,7 +14,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const save = process.argv.includes('--save');
 const BASE = path.join(ROOT, 'tests', 'golden', 'transitions.json');
 const TOL = 3;                                             // samples of slack for a count of moments (sampling is time-based)
-const COUNTED = ['brief', 'lasting', 'shuffles'];          // must not rise at all
+const COUNTED = ['brief', 'lasting', 'shuffles', 'resizes']; // must not rise at all (resizes: the whole stage at another scale mid-scene)
 const MOMENTS = ['named', 'names', 'bodies'];              // may not rise by more than TOL
 
 const files = [...fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => f.endsWith('.dan')).map((f) => 'scripts/' + f),

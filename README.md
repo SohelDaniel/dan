@@ -251,7 +251,8 @@ The engine by itself:
 ./tutor scripts/derivative.dan --snapshot out --at 3,8,end    # PNG frames from a hidden window
 ./tutor scripts/derivative.dan --layout-report -              # JSON: layout score every 0.5 s, the timeline
 ./tutor scripts/derivative.dan --layout-report - --trace t    # and what changed, ten times a second (tools/transitions.mjs counts it)
-./tutor scripts/derivative.dan --feature names               # with a change that is still being proven switched on (off unless asked for)
+./tutor scripts/derivative.dan --layout-report - --written 3.5   # the script arriving a beat at a time, as in a lesson being given
+./tutor scripts/derivative.dan --feature names,ahead         # with changes that are still being proven switched on (off unless asked for)
 ./tutor scripts/derivative.dan --theme folio:day              # another look: a name in themes/, then :day or :night
 ./tutor live.dan --stdin                       # live mode: lines piped in continue the running scene
 ```
@@ -280,8 +281,8 @@ tutor mcp install         # Claude Code and the Claude desktop app (once; then q
 | `markup/placement.cpp`, `binding.cpp`, `annotate.cpp`, `area.cpp`, `fields.cpp`, `trails.cpp`, `camera.cpp`, `controls.cpp` | the engine's side of placement; words vs picture lints and pointing; notes, areas, fields, trails, the 2D camera, learner sliders |
 | `markup/space.cpp`, `markup/viz/` | 3D: one CPU projection, shapes, a camera in words, painter's order |
 | `markup/render.cpp` | drawing only, reads layout results |
-| `markup/trace.*`, `tools/transitions.mjs` | a trace of a played script, ten samples a second, and the count made from it: collisions that last a quarter of a second, names stood on, things the layout moved that the script did not touch |
-| `Features` in `markup/engine.hpp`, `tools/beside.mjs` | a change to the engine that is still being proven has a name and is off until it has met a bar written beforehand (`--feature NAME`, `#!feature NAME on` live); `beside.mjs` draws one script as released and with the change, side by side. `names`: names that stand clear of what is on the stage |
+| `markup/trace.*`, `tools/transitions.mjs` | a trace of a played script, ten samples a second, and the count made from it: collisions that last a quarter of a second, names stood on, things the layout moved that the script did not touch, the whole stage drawn at another scale in the middle of a scene. `--written PACE` plays a script as it arrives while a lesson is being given (a sentence and the lines after it at a time, the tutor writing PACE times as fast as the voice speaks): what a first hearing looked like, where a script played whole says what a part played again does |
+| `Features` in `markup/engine.hpp`, `tools/beside.mjs` | a change to the engine that is still being proven has a name and is off until it has met a bar written beforehand (`--feature NAME`, `#!feature NAME on` live); `beside.mjs` draws one script as released and with the change, side by side. `names`: names that stand clear of what is on the stage. `ahead` (`markup/ahead.cpp`): the stage looks ahead: an instant copy of it is played to the end of the part being shown, and the room that part will need, and the place each thing ends in, are taken from the start, so nothing is pushed when the next thing arrives. `chat/features.mjs` hands a name from `"developer": { "features": [...] }` in settings.json to every engine the server starts |
 | `markup/tts.*`, `markup/stretch.*`, `markup/tex.*`, `tools/tex/` | Inworld streaming TTS (48 kHz, word timings, disk cache); a recording played faster or slower with its pitch kept (the speed button); LaTeX through MathJax to glyph outlines |
 | `rm/raymanim.*` | a small Manim-style animation library on raylib: mobjects, `Create`, `Transform`, rate functions, trackers and updaters |
 | `rm/bidi.*` | the order a line with Hebrew in it is seen in: the Unicode Bidirectional Algorithm for what the stage writes, tested against Core Text |

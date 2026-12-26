@@ -17,6 +17,8 @@
 //                                            Features; also TUTOR_FEATURES=a,b and, live, "#!feature NAME on|off")
 //   ./tutor s.dan --layout-report out.json --trace out.trace   and write down ten times a second what changed on the
 //                                            stage (markup/trace.hpp), for tools/transitions.mjs
+//   ./tutor s.dan --layout-report out.json --written 3.5       the script arriving a beat at a time, as in a lesson
+//                                            being given: the tutor writing 3.5 times as fast as the voice speaks
 //   ./tutor s.dan --placer old               labels at their old fixed offsets (also TUTOR_PLACER=old); default: placed
 //   ./tutor live.dan --stdin                 live: lines arriving on stdin continue the running script
 //                                            (no restart); a line "#!load <file>" reloads from scratch
@@ -69,7 +71,7 @@ static int usage() {
   std::fprintf(stderr,
                "usage: tutor <script.dan> [--mute] [--voice-id Harry] [--rate 1.0] [--speed 1.0] [--model inworld-tts-2]\n"
                "             [--inworld-key KEY] [--record out.mp4] [--readback] [--check] [--prepare-voice] [--font file.ttf]\n"
-               "             [--theme NAME[:day|:night]] [--print-theme] [--layout-report out.json [--trace out.trace]]\n"
+               "             [--theme NAME[:day|:night]] [--print-theme] [--layout-report out.json [--trace out.trace] [--written PACE]]\n"
                "voice: Inworld TTS; key from --inworld-key, $INWORLD_API_KEY or ./.inworld_key\n");
   return 2;
 }
@@ -121,6 +123,7 @@ static std::string version() {
 int main(int argc, char **argv) {
   rm::os::init();
   std::string path, record, font, key, snapshot, at = "end", layoutReport, tracePath, themeSpec;
+  float writtenPace = 0; // --written: the script arrives as it is written, this many times as fast as it is spoken
   std::string features;                                                                 // asked for by --feature
   std::string handedOn = std::getenv("TUTOR_FEATURES") ? std::getenv("TUTOR_FEATURES") : ""; // and by whoever started us
   bool printTheme = false;
@@ -155,6 +158,7 @@ int main(int argc, char **argv) {
     else if (a == "--cover") cover = true;
     else if (a == "--layout-report" && i + 1 < argc) layoutReport = argv[++i];
     else if (a == "--trace" && i + 1 < argc) tracePath = argv[++i];
+    else if (a == "--written" && i + 1 < argc) writtenPace = (float)std::atof(argv[++i]);
     else if (a == "--feature" && i + 1 < argc) features += std::string(",") + argv[++i];
     else if (a == "--placer" && i + 1 < argc) opt.newPlacer = std::string(argv[++i]) != "old";
     else if (a == "--font" && i + 1 < argc) font = argv[++i];
@@ -195,6 +199,7 @@ int main(int argc, char **argv) {
   }
   if (path.empty() && !app && !printTheme) return usage();
   if (!tracePath.empty() && layoutReport.empty()) { std::fprintf(stderr, "--trace goes with --layout-report\n"); return 2; }
+  if (writtenPace > 0 && layoutReport.empty()) { std::fprintf(stderr, "--written goes with --layout-report\n"); return 2; }
   if (std::string unknown; !opt.features.take(features, unknown)) {
     std::fprintf(stderr, "no feature is called \"%s\" (there is: %s)\n", unknown.c_str(), mk::Features::kAll);
     return 2;
@@ -229,7 +234,18 @@ int main(int argc, char **argv) {
     opt.voice = false;
     opt.quiet = true;
     mk::Engine eng(opt);
-    eng.load(path);
+    // --written: the script arrives a beat at a time; what has not arrived yet waits here
+    std::vector<mk::Beat> beats;
+    size_t arrived = 0;
+    float answerBegan = 0;
+    if (writtenPace > 0) {
+      std::ifstream file(path);
+      std::stringstream text;
+      text << file.rdbuf();
+      beats = mk::asWritten(text.str(), writtenPace);
+    }
+    if (beats.empty()) eng.load(path);
+    else eng.loadText(beats[arrived++].text);
     auto esc = [](const std::string &s) {
       std::string o;
       for (char c : s) { if (c == '"' || c == '\\') o += '\\'; if ((unsigned char)c >= 0x20) o += c; }
@@ -250,9 +266,13 @@ int main(int argc, char **argv) {
     const int longest = 60 * 3600; // an hour of stage time: a whole lesson, its parts joined, passes a quarter of one
     for (int frame = 0; frame < longest; frame++) {
       if (eng.waiting()) eng.resume();
+      while (arrived < beats.size() && (beats[arrived].opens ? eng.finished() : t - answerBegan >= beats[arrived].after)) {
+        if (beats[arrived].opens) answerBegan = t;
+        eng.appendText(beats[arrived++].text);
+      }
       eng.update(dt);
       t += dt;
-      bool done = eng.finished();
+      bool done = eng.finished() && arrived == beats.size();
       if (done) settle++;
       bool reported = frame % 30 == 29 || settle == 60; // the report's own look, every half second
       bool traced = trace && frame % mk::Trace::kEvery == mk::Trace::kEvery - 1;

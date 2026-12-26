@@ -157,7 +157,7 @@ Rectangle Engine::bodyBounds(const Mark &m) {
     return {c.x - r, c.y - r, 2 * r, 2 * r};
   }
   if (k == "box" || k == "bar") {
-    Vector2 sz = boxSize(m);
+    Vector2 sz = k == "box" ? atItsReach(m, boxSize(m)) : boxSize(m);
     if (m.anchorBottom) return {p.x - sz.x / 2, p.y - sz.y, sz.x, sz.y};
     return {p.x - sz.x / 2, p.y - sz.y / 2, sz.x, sz.y};
   }
@@ -169,11 +169,11 @@ Rectangle Engine::bodyBounds(const Mark &m) {
   if (k == "tex") {
     float px = texSize(m) / 1000.f;
     TexPtr L = texNow(m);
-    Vector2 sz = L && L->ok ? Vector2{L->w * px, L->h * px} : Vector2{texSize(m) * 4, texSize(m) * 1.3f};
+    Vector2 sz = atItsReach(m, L && L->ok ? Vector2{L->w * px, L->h * px} : Vector2{texSize(m) * 4, texSize(m) * 1.3f});
     return {p.x - sz.x / 2, p.y - sz.y / 2, sz.x, sz.y};
   }
   if (isBlockKind(k)) {
-    Vector2 sz = blockSize(m);
+    Vector2 sz = atItsReach(m, blockSize(m));
     return {p.x - sz.x / 2, p.y - sz.y / 2, sz.x, sz.y};
   }
   if (isWorldKind(k) && isAxes(s)) {
@@ -226,11 +226,20 @@ Rectangle Engine::groupBounds(const Group &g, int depth, bool arcs) {
 float Engine::footprint(const Mark &m) {
   std::string k = effectiveKind(m);
   float name = measure(displayName(m), 20).x;
-  if (k == "bar") return std::max(104.f, name + 24);
-  if (k == "dot") return std::max(2 * dotRadius(m), name) + 30;
-  if (k == "box") return boxSize(m).x + 26;
-  return name + 30;
+  float now = k == "bar" ? std::max(104.f, name + 24) : k == "dot" ? std::max(2 * dotRadius(m), name) + 30 : k == "box" ? boxSize(m).x + 26 : name + 30;
+  return atReach(&Reach::foot, m.id, now);
 }
+
+// the room a link's writing takes between two neighbours of a row that it joins
+float Engine::rowRoom(const Link &l) {
+  float lw = 60;
+  if (auto v = findProp(l.props, "label"); v && v->type == Value::STR) lw = measure(written(v->str), 18).x + 70;
+  else for (auto &p : l.props) lw = std::max(lw, measure(p.val.markup(), 18).x + 110);
+  return lw;
+}
+
+// the room a named brace along a column of a graph takes beside it
+float Engine::besideRoom(const Mark &note) { return 28 + measure(displayName(note), 19).x; }
 
 // ================================================================ world shapes and blocks
 std::vector<double> Engine::listNums(const Mark &m, const std::string &key) {
@@ -650,13 +659,16 @@ Rectangle Engine::layoutBand(const std::string &s, bool alone, float dt) {
   Rectangle stage = S;
   std::vector<Mark *> blocks, arriving;
   float total = 0;
+  // the room a block keeps for the notes over and under it
+  auto above = [&](const Mark &m) { return atReach(&Reach::above, m.id, roomAbove(m)); };
+  auto below = [&](const Mark &m) { return atReach(&Reach::below, m.id, annotationRoom(m)); };
   for (auto &id : order_) {
     Mark *m = mark(id);
     if (!m || !inBand(*m)) continue;
     // a hidden block keeps its slot as a ghost: nothing after it moves (a new scene makes room)
     blocks.push_back(m);
     if (m->appear < 0.05f) arriving.push_back(m);
-    total += roomAbove(*m) + bodyBounds(*m).height + annotationRoom(*m) + 14;
+    total += above(*m) + bodyBounds(*m).height + below(*m) + 14;
   }
   int declared = sceneIdx_ < sceneBlocks_.size() ? sceneBlocks_[sceneIdx_] : 0;
   if (blocks.size() > 1 && ((!alone && total > S.height * 0.4f) || (alone && total > S.height - 8))) blockRows_ = true;
@@ -667,7 +679,7 @@ Rectangle Engine::layoutBand(const std::string &s, bool alone, float dt) {
     std::vector<std::pair<Mark *, Vector2>> row;
     auto flush = [&] {
       float w = x - 24, x0 = S.x + (S.width - w) / 2;
-      for (auto &[bm, sz] : row) { bm->tpos = {x0 + sz.x / 2, y + roomAbove(*bm) + sz.y / 2}; bm->positioned = true; x0 += sz.x + 24; }
+      for (auto &[bm, sz] : row) { bm->tpos = {x0 + sz.x / 2, y + above(*bm) + sz.y / 2}; bm->positioned = true; x0 += sz.x + 24; }
       y += rowH + 14;
       row.clear(); x = 0; rowH = 0;
     };
@@ -676,7 +688,7 @@ Rectangle Engine::layoutBand(const std::string &s, bool alone, float dt) {
       if (!row.empty() && x + b.width > S.width) flush();
       row.push_back({m, {b.width, b.height}});
       x += b.width + 24;
-      rowH = std::max(rowH, roomAbove(*m) + b.height + annotationRoom(*m));
+      rowH = std::max(rowH, above(*m) + b.height + below(*m));
     }
     if (!row.empty()) flush();
     total = y - S.y - 4;
@@ -688,17 +700,21 @@ Rectangle Engine::layoutBand(const std::string &s, bool alone, float dt) {
   }
   float y = alone ? S.y + std::max(4.f, (S.height - total) / 2) : S.y + 4;
   for (Mark *m : blocks) {
-    float h = bodyBounds(*m).height, above = roomAbove(*m);
-    m->tpos = {S.x + S.width / 2, y + above + h / 2};
+    float h = bodyBounds(*m).height, over = above(*m);
+    m->tpos = {S.x + S.width / 2, y + over + h / 2};
     m->positioned = true;
-    y += above + h + annotationRoom(*m) + 14;
+    y += over + h + below(*m) + 14;
   }
+  if (planning_)
+    for (auto &id : order_) if (Mark *m = mark(id); m && inBand(*m)) amongOthers_.insert(id);
   // the picture below the band moves with it, eased (a new formula never snaps a plot aside). The picture
   // leads: a plot keeps at least kPlotShare of the stage, and the band never spills onto it: a taller band has
   // the whole stage drawn smaller (fitStage, bandFit), as anything else that runs past the bottom does. The room
   // it needs only grows within a scene (blocks flowed into rows on the larger stage must not let it grow back
   // and re-wrap them)
-  bandNeed_ = std::max(bandNeed_, total > 0 && !alone ? total + 6 : 0.f);
+  // (looking ahead, the height the stretch ends at is taken from its first content, and the blocks stand where
+  // they will end: what is here now does not say how much room that takes)
+  bandNeed_ = std::max(bandNeed_, ahead_.known ? ahead_.band : total > 0 && !alone ? total + 6 : 0.f);
   float want = plotOnStage() ? std::min(bandNeed_, S.height * (1 - kPlotShare)) : bandNeed_;
   bandH_ = opt_.instant || bandH_ < 0 ? want : smoothApproach(bandH_, want, dt, 9);
   // room first, then the newcomer: a block arriving in a growing band waits for it (and for the stage to shrink)
@@ -785,7 +801,11 @@ void Engine::layoutPointers() {
     const Value *items = target ? findProp(target->props, "items") : nullptr;
     bool arrayCell = target && effectiveKind(*target) == "array" && // a row of cells: pointers go under (a grid: a free side)
                      (!items || items->type != Value::LIST || arrayCols(*target) >= (int)items->list.size());
-    if (target && target->positioned && !arrayCell) { box.x += target->tpos.x - target->pos.x; box.y += target->tpos.y - target->pos.y; }
+    // A pointer under a row of cells rides with the cells where they are. A row that has only now been given its
+    // place is nowhere yet: its cells are where it is going (measured where it is not, the pointer's label stood far
+    // off the stage for a frame, and the whole scene was drawn smaller for its rest: as released it still is)
+    bool nowhereYet = arrayCell && opt_.features.ahead && !target->placed;
+    if (target && target->positioned && (!arrayCell || nowhereYet)) { box.x += target->tpos.x - target->pos.x; box.y += target->tpos.y - target->pos.y; }
     int n = placedAt[at->str]++, cnt = total[at->str];
     float w = 0;
     for (auto &[oid, om] : marks_)
@@ -851,6 +871,10 @@ void Engine::layoutPointers() {
 }
 
 void Engine::layout(float dt) {
+  lookAhead();
+  // a scene nothing has been measured in opens at the scale it will keep: the band over a plot is sized by the
+  // stage, and the stage by the scale, so a scale that came a frame later had the plot slide under the band
+  if (ahead_.known && zoomFresh_) zoom_ = zoomT_ = ahead_.zoom;
   // one picture: what a count reads is read once for all who ask (Engine::call)
   struct OnePicture {
     Engine &e;
@@ -863,19 +887,7 @@ void Engine::layout(float dt) {
   for (auto &[vid, c] : dataCtx_) if (vid != curData_) { DataScope ds(*this, vid); computeRanges(dt); } // each data view's own
   std::string s = schemaNow();
 
-  std::vector<std::string> body; // marks that need a place in free/graph layouts
-  for (auto &id : order_) {
-    Mark *m = mark(id);
-    if (!m) continue;
-    std::string k = effectiveKind(*m);
-    if (k == "label" || k == "path" || k == "region" || k == "line" || k == "arrow" || k == "param") continue;
-    if (isFieldKind(k) || k == "solution") continue;
-    if (isBlockKind(k) || isWorldKind(k) || isAnnotationKind(k)) continue;
-    if (attachment(*m)) continue; // touches another thing: placed with the pointers
-    if (auto at = findProp(m->props, "at"); at && at->type == Value::STR) continue; // placed at another thing
-    body.push_back(id);
-  }
-
+  std::vector<std::string> body = bodies();
   bool alone = body.empty() && (s == "free" || s == "graph");
   Rectangle stage = layoutBand(s, alone, dt);
 
@@ -884,6 +896,7 @@ void Engine::layout(float dt) {
   dotEased_.clear();
   if (!views_.empty()) layoutViews(stage, body);
   else {
+    if (ahead_.known && ahead_.first.width > 0) stage = ahead_.first; // views are to come: what is here keeps to the share it will have
     if (s != "graph" || body.empty()) linkRoute_.clear();
     if (s == "free") layoutFree(stage, body);
     else if (s == "graph") layoutGraph(stage, body);
@@ -894,13 +907,17 @@ void Engine::layout(float dt) {
     else if (s == "sequence") layoutSequence(stage, body);
   }
 
+  standAhead();
   layoutPointers();
   layoutAnnotations();
   fitStage(dt);
   for (auto &[id, m] : marks_) {
     if (!m.positioned) continue;
-    if (!m.placed || m.direct) { m.pos = m.tpos; m.placed = true; }
-    else m.pos = smoothApproach(m.pos, m.tpos, dt, 9);
+    if (!m.placed || (m.direct && !leaps(m))) { m.pos = m.tpos; m.placed = true; m.catching = false; }
+    else {
+      m.pos = smoothApproach(m.pos, m.tpos, dt, m.direct ? 12 : 9);
+      if (m.direct) m.catching = std::hypot(m.tpos.x - m.pos.x, m.tpos.y - m.pos.y) > 1;
+    }
   }
   // a routed link's bends move with its ends; a new bend unfolds from the straight line between them
   for (auto &[lid, r] : linkRoute_) {
@@ -914,8 +931,44 @@ void Engine::layout(float dt) {
     for (size_t i = 0; i < r.via.size(); i++) r.via[i] = opt_.instant ? r.viaT[i] : smoothApproach(r.via[i], r.viaT[i], dt, 9);
   }
   for (auto &[id, m] : marks_) if (m.culled) m.positioned = false; // out of the camera's view: not drawn, no labels
-  if (opt_.newPlacer) placeAllLabels(opt_.instant ? 1.f : dt);
+  if (opt_.newPlacer && !opt_.planner) placeAllLabels(opt_.instant ? 1.f : dt); // (a planner has no names to place)
   tickFinger(dt); // last: the pointer goes by where things now are
+}
+
+// A thing placed by a number follows the number at once: a morph moves the number, and that is the easing. But a
+// number can leap: an average when one more thing is counted, a mark given another value with no time to take.
+// Looking ahead, such a leap is travelled, not jumped (a move in one step is the one kind the eye cannot follow).
+// Not what stands on another thing (it follows that thing), nor a thing in space (a turning camera moves it).
+bool Engine::leaps(const Mark &m) {
+  if (!opt_.features.ahead || opt_.instant) return false;
+  if (m.catching) return true;
+  float gap = std::hypot(m.tpos.x - m.pos.x, m.tpos.y - m.pos.y);
+  if (gap <= 6) return false;
+  if (isAnnotationKind(effectiveKind(m)) || isSpace(schemaOf(m))) return false;
+  // while its own number is on its way (a morph of it, or of what it is written in terms of), a camera moves, or a
+  // hand holds a number, it may move fast and still be following: only more in one frame than a morph's fastest
+  // moment covers is a leap then
+  bool led = hand_.doing != Hand::NONE || std::any_of(actives_.begin(), actives_.end(), [&](const Active &a) {
+    return a.kind == Active::CAM || (a.kind == Active::NUM && (a.id == m.id || leansOn(m.id, a.id)));
+  });
+  return gap > (led ? 40.f : 6.f);
+}
+
+// the marks a row or a graph gives a place: not what is placed by its numbers, by a block's band, or on another thing
+std::vector<std::string> Engine::bodies() {
+  std::vector<std::string> body;
+  for (auto &id : order_) {
+    Mark *m = mark(id);
+    if (!m) continue;
+    std::string k = effectiveKind(*m);
+    if (k == "label" || k == "path" || k == "region" || k == "line" || k == "arrow" || k == "param") continue;
+    if (isFieldKind(k) || k == "solution") continue;
+    if (isBlockKind(k) || isWorldKind(k) || isAnnotationKind(k)) continue;
+    if (attachment(*m)) continue; // touches another thing: placed with the pointers
+    if (auto at = findProp(m->props, "at"); at && at->type == Value::STR) continue; // placed at another thing
+    body.push_back(id);
+  }
+  return body;
 }
 
 Rectangle Engine::toStage(Rectangle r) const {
@@ -928,14 +981,21 @@ void Engine::layoutViews(Rectangle area, const std::vector<std::string> &body) {
   int n = (int)views_.size();
   bool stack = std::any_of(views_.begin(), views_.end(), [](const View &v) { return v.schema == "numberline" || v.schema == "timeline"; });
   int cols = stack ? 1 : n == 4 ? 2 : n, rows = (n + cols - 1) / cols;
-  const float gap = 40, labelH = 28;
+  const float gap = 40;
   float w = (area.width - gap * (cols - 1)) / cols, h = (area.height - gap * (rows - 1)) / rows;
   bool anyGraph = false;
   for (int i = 0; i < n; i++) {
     View &v = views_[i];
-    v.area = {area.x + (i % cols) * (w + gap), area.y + (i / cols) * (h + gap), w, h};
-    Rectangle inner = v.area;
-    if (findProp(v.props, "label")) { inner.y += labelH; inner.height -= labelH; }
+    Rectangle share{area.x + (i % cols) * (w + gap), area.y + (i / cols) * (h + gap), w, h};
+    if (auto ends = ahead_.view.find(v.id); ahead_.known && ends != ahead_.view.end()) share = ends->second; // more views are to come
+    // a view that has stood somewhere travels to another share of the stage (looking ahead: nothing moves in one step)
+    if (opt_.features.ahead && !opt_.instant && v.area.width > 0) {
+      Vector2 at = smoothApproach(Vector2{v.area.x, v.area.y}, Vector2{share.x, share.y}, lastDt_, 9);
+      Vector2 size = smoothApproach(Vector2{v.area.width, v.area.height}, Vector2{share.width, share.height}, lastDt_, 9);
+      share = {at.x, at.y, size.x, size.y};
+    }
+    v.area = share;
+    Rectangle inner = viewInner(v);
     std::vector<std::string> ids;
     for (auto &id : body)
       if (Mark *m = mark(id); m && (m->view == v.id || (m->view.empty() && i == 0))) ids.push_back(id);
@@ -953,6 +1013,13 @@ void Engine::layoutViews(Rectangle area, const std::vector<std::string> &body) {
   if (!anyGraph) linkRoute_.clear();
 }
 
+Rectangle Engine::viewInner(const View &v) const {
+  const float labelH = 28;
+  Rectangle inner = v.area;
+  if (findProp(v.props, "label")) { inner.y += labelH; inner.height -= labelH; }
+  return inner;
+}
+
 void Engine::layoutSequence(Rectangle area, const std::vector<std::string> &ids) {
   if (ids.empty()) return;
   float top = area.y + 10, boxH = 0;
@@ -964,6 +1031,7 @@ void Engine::layoutSequence(Rectangle area, const std::vector<std::string> &ids)
     Mark &m = marks_[ids[i]];
     m.tpos = {area.x + area.width / 2 + step * (i - (ids.size() - 1) / 2.f), top + boxH / 2};
     m.positioned = true;
+    if (planning_) amongOthers_.insert(ids[i]);
   }
   std::set<std::string> in(ids.begin(), ids.end());
   std::vector<std::string> msgs;
@@ -984,6 +1052,10 @@ Rectangle Engine::stageRect() const { return toStage(kStage); }
 
 // The extent of what was laid out this frame (where things are going, not where they are drawn yet);
 // if it outgrew the stage, the target scale drops so it fits. Axes and planes always fit their area.
+// the largest a scene is drawn. A number line or timeline spans the stage by design, like a plot: drawn larger, it
+// would only squeeze its data
+float Engine::largestScale() const { return schemaNow() == "numberline" || schemaNow() == "timeline" ? 1.f : 1.4f; }
+
 void Engine::fitStage(float dt) {
   // a plot always fits its area: full size, or as large as the band above it allows. Asked of the stage and not
   // only of the schema: with named views that are no plots, a schema inferred from the marks may still say
@@ -1032,8 +1104,17 @@ void Engine::fitStage(float dt) {
   float need = std::max((x1 - x0) / S.width, (y1 - y0) / S.height);
   // a scene's first content is shown large (up to 1.4x: one formula, a small array, a pair of boxes): for its
   // first moments the scale follows the content both ways; then it only pulls back as the scene fills
-  // a number line or timeline spans the stage by design, like a plot: drawn larger, it would only squeeze its data
-  float most = schemaNow() == "numberline" || schemaNow() == "timeline" ? 1.f : 1.4f;
+  float most = largestScale();
+  if (ahead_.known) {
+    // the scale the stretch ends at, from its first content: no first moments drawn larger, nothing resized as the
+    // scene fills. What the look ahead did not see still has to fit, so the scale may yet pull back, as always
+    zoomT_ = std::min(zoomT_, ahead_.zoom);
+    if (need > 1.01f) zoomT_ = std::max(0.6f, std::min(zoomT_, zoom_ / need));
+    zoomT_ = std::min(zoomT_, bandFit());
+    zoom_ = zoomFresh_ || opt_.instant ? zoomT_ : smoothApproach(zoom_, zoomT_, dt, 6);
+    zoomFresh_ = false;
+    return;
+  }
   if (zoomSettle_ > 0) {
     zoomSettle_ -= opt_.instant ? 0.2f : dt;
     zoomT_ = std::min(std::clamp(zoom_ / need, 0.6f, most), bandFit());
@@ -1071,10 +1152,7 @@ void Engine::layoutFree(Rectangle area, const std::vector<std::string> &ids) {
     for (auto &[lid, l] : links_) {
       if (!((l.a == prev.id && l.b == cur.id) || (l.a == cur.id && l.b == prev.id))) continue;
       if (propOf(cur) != "" && propOf(prev) != "") continue; // bars use an arc over the top
-      float lw = 60;
-      if (auto v = findProp(l.props, "label"); v && v->type == Value::STR) lw = measure(written(v->str), 18).x + 70;
-      else for (auto &p : l.props) lw = std::max(lw, measure(p.val.markup(), 18).x + 110);
-      extra = std::max(extra, lw - gap);
+      extra = std::max(extra, atReach(&Reach::gap, lid, rowRoom(l)) - gap);
     }
     return extra;
   };
@@ -1163,6 +1241,7 @@ void Engine::layoutFree(Rectangle area, const std::vector<std::string> &ids) {
       m.tpos = {x0 + it.w * squeeze / 2, baseline};
       m.anchorBottom = true;
       m.positioned = true;
+      if (planning_) amongOthers_.insert(m.id);
       std::string mp = magProp(m);
       if (!mp.empty()) {
         double up = posMax.count(mp) ? posMax[mp] : 0, down = negMax.count(mp) ? negMax[mp] : 0;
@@ -1200,14 +1279,16 @@ void Engine::layoutGraph(Rectangle area, const std::vector<std::string> &ids, co
   float left = 0, right = 0;
   for (auto &[bid, b] : marks_) {
     const Value *of = findProp(b.props, "of");
-    if (effectiveKind(b) != "brace" || !of || !findProp(b.props, "label") || alphaOf(b) <= 0.01f) continue;
+    if (effectiveKind(b) != "brace" || !of || !findProp(b.props, "label")) continue;
+    // (the picture to come: a brace that was shown at any time in the stretch keeps its room)
+    float room = atReach(&Reach::beside, bid, alphaOf(b) > 0.01f ? besideRoom(b) : 0.f);
+    if (room <= 0) continue;
     bool in = false, out = false, here = false;
     for (auto &ref : of->type == Value::LIST ? of->list : std::vector<std::string>{of->str}) {
       if (std::find(ids.begin(), ids.end(), baseId(ref)) == ids.end()) continue;
       here = true;
       for (auto &[lid, l] : links_) { in |= l.b == baseId(ref); out |= l.a == baseId(ref); }
     }
-    float room = 28 + measure(displayName(b), 19).x;
     if (here && (!in || out)) left = std::max(left, room);
     if (here && (in || !out)) right = std::max(right, room);
   }
@@ -1244,7 +1325,7 @@ void Engine::layoutGraph(Rectangle area, const std::vector<std::string> &ids, co
     ends(it->second.a, as);
     ends(it->second.b, bs);
     bool direct = idx.count(it->second.a) && idx.count(it->second.b);
-    float lw = measure(linkLabel(it->second), 18).x;
+    float lw = atReach(&Reach::label, id, measure(linkLabel(it->second), 18).x);
     for (int a : as)
       for (int b : bs) {
         in.edges.push_back({a, b, direct ? lw : 0});
@@ -1285,6 +1366,7 @@ void Engine::layoutGraph(Rectangle area, const std::vector<std::string> &ids, co
     Mark &m = marks_[id];
     m.tpos = graphPos_[id];
     m.positioned = true;
+    if (planning_) amongOthers_.insert(id);
   }
 }
 
@@ -1303,6 +1385,7 @@ void Engine::layoutNumberline(Rectangle area) {
   const Value *bv = findProp(schemaProps_, "bin");
   double bin = bv && bv->isNumeric() && num(*bv) > 0 ? num(*bv) : 0;
   std::map<long, int> perBin;
+  bool pileStands = false; // some sample of a pile has been here a frame or more
   for (auto &id : order_) {
     Mark *m = mark(id);
     if (!m || !inDataView(*m)) continue;
@@ -1315,6 +1398,7 @@ void Engine::layoutNumberline(Rectangle area) {
       m->tpos = {nl_.toScreen((float)v).x, lineY};
       m->positioned = true;
       m->direct = !(bin > 0 && k == "dot");
+      if (bin > 0 && k == "dot") pileStands |= m->placed;
       if (bin > 0 && k == "dot" && !m->placed) { m->pos = {m->tpos.x, area.y}; m->placed = true; }
       if (k != "label") pts.push_back({m->tpos.x, id});
     } else if (k != "label" && k != "path" && k != "region") {
@@ -1325,10 +1409,14 @@ void Engine::layoutNumberline(Rectangle area) {
     int tallest = 1;
     for (auto &[b, c] : perBin) tallest = std::max(tallest, c);
     float binW = std::fabs(nl_.toScreen((float)bin).x - nl_.toScreen(0).x), room = lineY - area.y - 30;
-    binR_ = std::clamp(std::min(room / (tallest * 2.8f), binW / 2 - 2), 2.5f, 10.f); // a level is 2.8 r
+    float r = std::clamp(std::min(room / (tallest * 2.8f), binW / 2 - 2), 2.5f, 10.f); // a level is 2.8 r
     // past the smallest dot (some fifty in a bin) the samples close up instead: the column keeps to the stage and
     // reads as a solid bar whose height is still its count. It used to run off the top (two hundred in a bin)
-    binStep_ = std::min(2.8f * binR_, room / tallest);
+    float step = std::min(2.8f * r, room / tallest);
+    // a pile that closes up as more arrive is seen closing up (looking ahead: the samples shrink, they do not
+    // snap). Their spacing is the new one at once, so the column is never taller than its room on the way
+    binR_ = opt_.features.ahead && !opt_.instant && pileStands ? smoothApproach(binR_, r, lastDt_, 9) : r;
+    binStep_ = step;
   }
   // equal values stack upward instead of hiding each other
   std::stable_sort(pts.begin(), pts.end(), [](auto &a, auto &b) { return a.first < b.first; }); // ties keep declaration order

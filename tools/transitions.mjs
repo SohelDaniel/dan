@@ -12,6 +12,9 @@
 //     --json FILE      every lesson's numbers, to hold one engine against another
 //     --tutor BIN      another build of the engine (it runs from its own folder)
 //     --feature NAME   with a change that is still being proven switched on (./tutor --feature)
+//     --written PACE   each script arriving a beat at a time, as in a lesson being given, the tutor writing PACE
+//                      times as fast as the voice speaks (./tutor --written; measured: three to four). Played
+//                      whole, a lesson says what a part played again looks like; so, what its first hearing did
 //     --jobs N         lessons played at once (4)
 //
 // What each word means:
@@ -31,7 +34,16 @@
 //                 a body travels 8 px or more (or changes size by 3%) while the scene's own description of it,
 //                 and of everything its line names, stays as it was: the layout moved it, not the script
 //   a shuffle     such moves close together in time
-//   a jump        a move made in one step (a tenth of a second), not eased
+//   a resize      the scale the whole stage is drawn at changes by 2% or more, later than a scene's first
+//                 moments (a scene's first content is drawn large and the scale settles on it; a scene is
+//                 over when the stage is empty). Every thing
+//                 on the stage grows or shrinks at once, where it stands or not: a thing's box is as it is laid
+//                 out and does not show it, so the trace says the scale itself (Z). One that begins within a
+//                 second of a `part` or a `scene` line (the trace's P) is counted apart: a part is one answer of
+//                 the tutor's, and what it holds is not known to anybody before it begins
+//   a jump        a move made in one step (a tenth of a second), not eased: three quarters of the way or more
+//                 between two samples. (The engine's own ease covers 59% of what is left in a tenth of a second:
+//                 until 2026-12-26 the mark was 60%, and an eased move was a jump whenever rounding fell that way.)
 //
 // Lessons with a 3D view are left out of the count of moves: a turning camera moves everything on purpose.
 import fs from 'node:fs';
@@ -47,6 +59,10 @@ const OWN = 1.0;           // after its own line, or a line it names, changed: i
 const VIEW = 3.0;          // after a camera, schema or scene line changed, everything may be moving on purpose
 const FAR = 8;             // px of travel that count as moved
 const SIZE = 0.03;         // or this much change of size
+const JUMP = 0.75;         // of a move's whole way in one step: made at once, not eased
+const FIRST = 1.5;         // a scene's first moments: the scale is still settling on what first came
+const RESIZE = 0.02;       // of the scale: the whole picture drawn larger or smaller
+const OPENS = 1.0;         // after a part or a scene of the script began: a resize that starts here is the new part's
 const NAMES = ['name of', 'label of', 'pointer', 'value of', 'category of', 'axis numbers', 'key hints'];
 const NEVER = -1e9;
 
@@ -79,6 +95,13 @@ export function count(trace) {
   const runs = new Map(), moves = [];                                 // a body on its way: { t0, from, to, step }
   const arrivals = [], changes = [], collisions = [], standing = new Map();
   let viewAt = NEVER, episode = null, samples = 0, overlapped = 0, bodies = 0, through = 0, inFull = 0, ghostOnly = 0, frameMoves = 0, space = false;
+  let scale = 1, scaleWas = null, contentAt = null, resizing = null; // the stage's scale; when this scene's first content came
+  let stretchAt = NEVER;                                             // when the last part or scene of the script began
+  const resizes = [];
+  const resized = () => {
+    if (resizing && Math.abs(resizing.to / resizing.from - 1) >= RESIZE) resizes.push(resizing);
+    resizing = null;
+  };
 
   // when the script last changed a thing, or anything its line names
   const lastTouch = (id, depth = 0, seen = new Set()) => {
@@ -120,7 +143,7 @@ export function count(trace) {
     for (const [key, [x, y, w, h]] of now) {
       const before = was.get(key);
       if (!before) {
-        if (key[0] === '0' && born.get(ownerOf(key)) !== t) { born.set(ownerOf(key), t); arrivals.push(t); }
+        if (key[0] === '0' && born.get(ownerOf(key)) !== t) { born.set(ownerOf(key), t); arrivals.push(t); contentAt ??= t; }
         continue;
       }
       const cx = x + w / 2, cy = y + h / 2, px = before[0] + before[2] / 2, py = before[1] + before[3] / 2;
@@ -140,6 +163,14 @@ export function count(trace) {
     }
     for (const key of [...runs.keys()]) if (!now.has(key)) runs.delete(key);
     was = now;
+    let empty = true; // no body on the stage: a scene has gone, and what comes next is first content again
+    for (const key of now.keys()) if (key[0] === '0') { empty = false; break; }
+    if (empty) contentAt = null;
+    if (scaleWas !== null && Math.abs(scale - scaleWas) > 0.0015 && contentAt !== null && t - contentAt > FIRST) {
+      resizing ??= { t0: t - STEP, from: scaleWas, opens: t - stretchAt <= OPENS + STEP / 2 };
+      resizing.t1 = t; resizing.to = scale;
+    } else resized();
+    scaleWas = scale;
     const across = messages.filter((m) => kindOf(m) === THROUGH && !ghostly(m)); // counted apart: the checker's count leaves them out
     if (across.length) through++;
     for (const m of new Set(across.map(shape))) standing.set(m, (standing.get(m) ?? 0) + 1);
@@ -176,7 +207,9 @@ export function count(trace) {
       if (pending) sample();
       t = Number(f[1]); overlaps = Number(f[3]);
       came = new Map(); went = new Set(); lines = []; pending = true;
-    } else if (f[0] === 'M') messages = f.slice(1).filter(Boolean);
+    } else if (f[0] === 'Z') scale = Number(f[1]);
+    else if (f[0] === 'P') stretchAt = t;
+    else if (f[0] === 'M') messages = f.slice(1).filter(Boolean);
     else if (f[0] === 'W') {
       whys = [];
       for (let i = 1; i + 3 < f.length; i += 4) whys.push({ ghost: ghostly(f[i]), why: plain(f[i]), detail: f[i + 1], a: f[i + 2], b: f[i + 3] });
@@ -190,9 +223,10 @@ export function count(trace) {
   }
   if (pending) sample();
   if (episode) collisions.push(episode);
+  resized();
   for (const key of [...runs.keys()]) close(key, t);
 
-  const jumped = (m) => m.step >= FAR && m.step >= 0.6 * m.far;
+  const jumped = (m) => m.step >= FAR && m.step >= JUMP * m.far;
   const shuffles = [];
   moves.sort((a, b) => a.t0 - b.t0 || a.t1 - b.t1 || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const m of moves) {
@@ -219,7 +253,7 @@ export function count(trace) {
       kind: c.kinds.has('two bodies') ? 'two bodies' : c.kinds.size === 1 && c.kinds.has('off the screen') ? 'off the screen' : 'a name',
       moving: between(arrivals, c.t0 - 1.0, c.t0 + 0.1) || between(changes, c.t0 - 1.0, c.t0 + 0.1) || shuffles.some((s) => s.t0 - 0.2 <= c.t0 && c.t0 <= s.t1 + 0.2),
     })),
-    shuffles, moments: moments.length,
+    shuffles, resizes, moments: moments.length,
     pushed: moments.filter(([a, b]) => shuffles.some((s) => a - 0.3 <= s.t0 && s.t0 <= b + 1.0)).length,
     standing: Object.fromEntries(standing), causes: Object.fromEntries(causes),
   };
@@ -233,6 +267,7 @@ export function numbers(r) {
     brief: brief.length, lasting: r.collisions.length - brief.length,
     shuffles: r.space ? 0 : r.shuffles.length, jumps: r.space ? 0 : r.shuffles.filter((s) => s.jump).length,
     arrivals: r.space ? 0 : r.moments, pushed: r.space ? 0 : r.pushed,
+    resizes: r.resizes.length, resizesInside: r.resizes.filter((z) => !z.opens).length, // (inside a part: not as it begins)
     flips: r.report?.labelFlips ?? 0, // a name changed side (the layout report's own count)
   };
 }
@@ -260,6 +295,8 @@ export function total(results) {
     things: shuffles.length ? median(shuffles.map((s) => s.who.length)) : 0, far: shuffles.length ? median(shuffles.map((s) => s.far)) : 0,
     arrivals: flat.reduce((a, r) => a + r.moments, 0), pushed: flat.reduce((a, r) => a + r.pushed, 0),
     frameSeconds: flat.reduce((a, r) => a + r.frameMoves, 0) * STEP,
+    resizes: sum((r) => r.resizes.length), resizesInside: sum((r) => r.resizes.filter((z) => !z.opens).length),
+    lessonsResized: results.filter((r) => r.resizes.some((z) => !z.opens)).length,
     flips: sum((r) => r.report?.labelFlips ?? 0),
     standing: Object.fromEntries(Object.entries(standing).map(([m, n]) => [m, n / samples])),
     causes: Object.fromEntries(Object.entries(causes).map(([m, n]) => [m, n / samples])),
@@ -271,11 +308,11 @@ export function total(results) {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Play one script through the engine; its layout report and its trace's count.
-export function play(file, { tutor = path.join(ROOT, 'tutor'), box = os.tmpdir(), features = [] } = {}) {
+export function play(file, { tutor = path.join(ROOT, 'tutor'), box = os.tmpdir(), features = [], written = 0 } = {}) {
   const trace = path.join(box, `trace-${process.pid}-${Math.random().toString(36).slice(2)}`);
   return new Promise((done) => {
-    const switched = features.flatMap((name) => ['--feature', name]);
-    const engine = spawn(tutor, [path.resolve(file), '--layout-report', '-', '--trace', trace, ...switched], { cwd: path.dirname(tutor), stdio: ['ignore', 'pipe', 'pipe'] });
+    const how = [...features.flatMap((name) => ['--feature', name]), ...(written > 0 ? ['--written', String(written)] : [])];
+    const engine = spawn(tutor, [path.resolve(file), '--layout-report', '-', '--trace', trace, ...how], { cwd: path.dirname(tutor), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
     engine.stdout.on('data', (d) => { out += d; });
     engine.stderr.on('data', (d) => { err += d; });
@@ -331,9 +368,10 @@ function said(name, n) {
     `  collisions of ${SHORT} s or more: ${n.lasting}, in ${n.lessonsLasting} of ${n.lessons} lessons`,
     `  moves without need (${n.flat} lessons with no 3D view, ${n.flatMinutes.toFixed(0)} minutes): ${n.shuffles} shuffles, ${(n.shuffles / Math.max(n.flatMinutes, 1e-9)).toFixed(2)} a minute`];
   if (n.shuffles) lines.push(`    things moved in one: median ${n.things}; farthest travel: median ${n.far.toFixed(0)} px`,
-    `    set off by: ${Object.entries(n.byWhy).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}; the whole picture resized in ${n.rescales}; a jump in ${n.jumps}`);
+    `    set off by: ${Object.entries(n.byWhy).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}; things changed size in ${n.rescales}; a jump in ${n.jumps}`);
   lines.push(`    moments something arrives: ${n.arrivals}; it pushes what is already there in ${n.pushed} (${(100 * n.pushed / Math.max(n.arrivals, 1)).toFixed(0)}%)`,
-    `    a plot's frame moved or resized by the layout for ${n.frameSeconds.toFixed(0)} s`);
+    `    a plot's frame moved or resized by the layout for ${n.frameSeconds.toFixed(0)} s`,
+    `  the whole stage drawn at another scale after a scene's first moments: ${n.resizes} times; ${n.resizes - n.resizesInside} of them as a part begins, ${n.resizesInside} inside a part (in ${n.lessonsResized} of ${n.lessons} lessons)`);
   return lines.join('\n');
 }
 
@@ -345,7 +383,7 @@ async function main(argv) {
   process.on('exit', () => fs.rmSync(box, { recursive: true, force: true }));
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
   const lessons = [];
-  const withValue = ['--sessions', '--parts', '--name', '--events', '--json', '--tutor', '--jobs', '--feature'];
+  const withValue = ['--sessions', '--parts', '--name', '--events', '--json', '--tutor', '--jobs', '--feature', '--written'];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--sessions' || a === '--parts') {
@@ -357,10 +395,10 @@ async function main(argv) {
     const files = fs.statSync(a).isDirectory() ? fs.readdirSync(a).filter((f) => f.endsWith('.dan')).sort().map((f) => path.join(a, f)) : [a];
     for (const file of files) lessons.push({ group: path.basename(path.dirname(path.resolve(file))), name: path.basename(file, '.dan'), file });
   }
-  if (!lessons.length) { console.error('usage: node tools/transitions.mjs FILE.dan… | DIR [--sessions DIR] [--parts DIR] [--name NAME] [--kinds] [--events N] [--json FILE]'); process.exit(2); }
+  if (!lessons.length) { console.error('usage: node tools/transitions.mjs FILE.dan… | DIR [--sessions DIR] [--parts DIR] [--name NAME] [--kinds] [--events N] [--json FILE] [--feature NAME] [--written PACE]'); process.exit(2); }
   const tutor = home(value('--tutor', path.join(ROOT, 'tutor')));
   const features = argv.flatMap((a, i) => (a === '--feature' && argv[i + 1] ? [argv[i + 1]] : []));
-  const results = await playAll(lessons.map((l) => l.file), { tutor, box, features, jobs: Number(value('--jobs', 4)) });
+  const results = await playAll(lessons.map((l) => l.file), { tutor, box, features, written: Number(value('--written', 0)), jobs: Number(value('--jobs', 4)) });
   lessons.forEach((l, i) => Object.assign(l, { result: results[i] }));
   for (const l of lessons.filter((l) => l.result.error)) console.log(`no report: ${l.group}-${l.name}: ${l.result.error.trim().split('\n').pop()}`);
   const played = lessons.filter((l) => !l.result.error);
@@ -392,7 +430,8 @@ async function main(argv) {
       for (const s of l.result.space ? [] : l.result.shuffles) events.push(['shuffle', s.who.length * s.far, `${at}  ${s.t0.toFixed(1)} to ${s.t1.toFixed(1)} s  ${s.who.length} things (${s.who.slice(0, 5).join(', ')}), ${s.far.toFixed(0)} px, ${s.why}${s.rescale ? ', resized' : ''}${s.jump ? ', a jump' : ''}`]);
       for (const c of l.result.collisions) events.push([`${c.dur < SHORT ? 'brief ' : ''}collision of ${c.kind}`, c.dur, `${at}  ${c.t0.toFixed(1)} to ${(c.t0 + c.dur).toFixed(1)} s  ${c.messages.join('; ').slice(0, 120)}`]);
     }
-    for (const kind of ['shuffle', 'collision of two bodies', 'brief collision of two bodies', 'collision of a name', 'brief collision of a name']) {
+    for (const l of played) for (const z of l.result.resizes) events.push(['resize', Math.abs(z.to / z.from - 1), `${l.group}-${l.name}  ${z.t0.toFixed(1)} to ${z.t1.toFixed(1)} s  the scale goes from ${z.from.toFixed(2)} to ${z.to.toFixed(2)}${z.opens ? ', as a part begins' : ''}`]);
+    for (const kind of ['shuffle', 'resize', 'collision of two bodies', 'brief collision of two bodies', 'collision of a name', 'brief collision of a name']) {
       console.log(`\n-- the ${show} largest: ${kind}`);
       for (const e of events.filter((e) => e[0] === kind).sort((a, b) => b[1] - a[1]).slice(0, show)) console.log('  ' + e[2]);
     }

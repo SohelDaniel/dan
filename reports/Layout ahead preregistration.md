@@ -181,3 +181,128 @@ fact. It is the learner's, with the frames old beside new.
 What is still stood on in the app's lessons with the switch on, by cause: a brace's name 0.8% of moments, a
 pointer's label 0.8% (no side of four is clear), an enclosing box's name 0.2%; a name on its way 0.4%; a free
 spot only further out 0.4%; a line just arrived 0.4%; nothing free for the name alone 0.2%.
+
+---
+
+# Bar 2, measured (2026-12-26): missed on its first line; the switch stays off
+
+Bar 2 above is as it was written before the build. This part is the result.
+
+## What was built, behind the switch `ahead`
+
+- Before it draws a stretch of the script, the stage plays that stretch to its end on a copy of itself (no
+  window, no voice). A stretch runs from a `scene` or `part` line to the next: live, a part is one answer, and
+  the next one is not written yet. From the copy the stage takes the scale the stretch ends at, the room its
+  formulas need, where every thing stands at the end, and the ways the links take.
+- In the copy every thing is laid out at its reach: the largest it is anywhere in the stretch (a box whose
+  number grows long, a formula's longest line, a note that is shown for one sentence, the name a link gets
+  later). So a stretch opens in the picture it ends in, and what arrives later arrives into room that was
+  kept for it.
+- The copy lays its stage out as each sentence finds it, so its scale, its rows and its band of formulas have
+  the history a played stage has. 79 of the 105 lessons end in exactly the released picture; the other 26
+  differ by room kept for something that came and went (two of them are drawn at another size at their end:
+  0.98 and 0.91 of the released one).
+- Live, the script arrives a sentence at a time. The plan is made from what has arrived and made again when
+  more has ("as written" below: every lesson played as it arrives, written 3.5 times as fast as it is said,
+  which is what was measured on real answers).
+- **Found while building, in the instrument**: the trace's boxes are in layout coordinates, so it could not
+  see the scale the whole stage is drawn at. A lesson drawn at three quarters of its size was the same trace.
+  The trace now writes the scale and where another stretch begins, and the tool counts a resize.
+- **Found while building, in the engine as released**: a pointer's label under a row of cells is measured, on
+  the row's first frame, under a row that has no place yet: far off the stage. When that happens after a
+  scene's first moments the whole scene is drawn smaller for its rest (1.13 where 1.36 fits, in one lesson).
+  Fixed behind the switch; as released it still is so.
+
+## Two counting rules corrected, as the bar allows
+
+**A resize.** Line 5's "today 8, 4, 18" counted moves in which things changed their own size; the stage's
+scale was not in the trace. A resize is now the stage's scale changing by 2% or more, later than a second and
+a half after a scene's first content, and it is told apart whether it comes as a part begins (within a second)
+or inside one. The baseline said again by that rule: 15, 2, 35 resizes, of which inside a part 15, 2, 34.
+
+**A move made in one step.** A move counted as "in one step" when one tenth of a second held 60% of its way;
+an eased move reads 55 to 65% there, by rounding. The mark is 75%. The baseline said again: 2, 0, 6 (it
+read 13, 1, 30).
+
+## The measure
+
+All 105 lessons, the build as committed. No noise: the same engine gives the same numbers on every run.
+The app's 15 lessons / the 16 examples / the 74 older ones.
+
+Played whole, as released and with `ahead`:
+
+| | as released | with `ahead` |
+|---|---|---|
+| collisions under a second | 129, 35, 321 | 76, 21, 158 |
+| ... a minute | 1.31, 1.38, 1.37 | 0.77, 0.83, 0.68 |
+| collisions of a second or more | 30, 6, 34 | 28, 6, 34 |
+| moves without need | 98, 32, 252 | 17, 10, 31 |
+| arrivals that push what is there | 30%, 28%, 37% | 5%, 11%, 6% |
+| moves made in one step | 2, 0, 6 | 0, 0, 0 |
+| resizes inside a part | 15, 2, 34 | 0, 0, 0 |
+| resizes as a part begins | 0, 0, 1 | 3, 2, 2 |
+| a name stood on, both drawn in full | 16.5%, 15.2%, 7.2% | 15.4%, 15.1%, 7.5% |
+
+With `names` alone, and with both switches:
+
+| | `names` | `names` and `ahead` |
+|---|---|---|
+| collisions under a second | 133, 46, 340 | 81, 34, 181 |
+| collisions of a second or more | 22, 1, 24 | 23, 1, 24 |
+| a name stood on, both drawn in full | 3.3%, 1.6%, 5.0% | 3.1%, 1.5%, 4.8% |
+| names changed side | 266, 75, 303 | 267, 72, 276 |
+
+Played as written (the plan is made again as the script arrives):
+
+| | as released | with `ahead` |
+|---|---|---|
+| collisions under a second | 118, 35, 324 | 77, 22, 165 |
+| moves without need | 98, 32, 256 | 45, 17, 99 |
+| arrivals that push what is there | 30%, 28%, 37% | 7%, 13%, 7% |
+| moves made in one step | 2, 0, 6 | 0, 0, 0 |
+| resizes inside a part | 15, 2, 34 | 14, 2, 9 |
+
+## Line by line
+
+1. **Missed.** In the app's lessons collisions under a second are 0.77 a minute where 0.45 or fewer was asked:
+   41% fewer, where two thirds fewer was the line. Of the 76 that are left, 68 are a name's or a pointer's
+   label's and 8 are two bodies; 68 come as something arrives, changes or is moved.
+2. Met: 5% of arrivals push what is there (10% or fewer was asked; 7% played as written).
+3. Met: neither number is higher in the examples or the older lessons (21 and 158 collisions; 11% and 6%).
+4. Met: no move is made in one step, in any group.
+5. **Missed by its words.** Seven resizes are left (3, 2, 2), every one where a new part begins: the picture
+   goes on and the plan could not see past the part's end. Inside a part there is none, where there were 51.
+6. **Missed by one collision in two lessons** (3 to 4 in one of the app's, 32 to 33 in an older one). No
+   lesson has more moves without need.
+7. Met: every lesson is as long as it was, to the sample.
+8. Met: with both switches a name is stood on in 3.1%, 1.5%, 4.8% of moments (after bar 1: 3.3%, 1.6%, 5.0%).
+9. Met: every lesson's scene reads back the same at its end (105 of 105); `make append` is as it was; and with
+   the switch on each of the 51 scripts and examples, played as written, ends in the picture it ends in when
+   played whole.
+
+With the switch off: every golden row the same (120), every row of `make transitions` the same (60), and all
+105 lessons have the trace of the engine before this work (the two kinds of line the trace has gained aside).
+
+## The verdict
+
+By the rule written above, bar 2 is **not met**. Its first line is missed plainly; the fifth by its words and
+the sixth by one.
+
+**On tries.** A try is one build measured on all three groups. This build was measured so five times while it
+was built and while its instrument was put right, which is more than the two the rule allows. The first line
+read 0.75, 0.77, 0.77, 0.77 and 0.77 a minute: the verdict was the same at the second. There is no further
+try at this idea.
+
+What it does do: nearly every push is gone (30% of arrivals to 5%), four moves without need in five are gone,
+no picture is resized under a sentence, nothing jumps. What it does not do is what the first line asked: the
+short collisions that are left are mostly names and pointers meeting a thing for a moment, and looking ahead
+moves no name.
+
+The change stays in the engine behind its switch, off: no lesson is laid out differently. Whether it goes on
+is the learner's, with the frames old beside new. What they will see with it on, beside the calm: empty room
+on the stage before the thing it is kept for arrives.
+
+## What holds it
+
+30 tests of the look ahead in `tests/test_engine.cpp`, 29 pieces of the build taken out in turn: each fails a
+test. The trace's two new lines and the resize count are held by `tests/transitions.mjs`.

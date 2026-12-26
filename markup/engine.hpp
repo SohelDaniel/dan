@@ -143,6 +143,7 @@ struct Mark : Obj {
   bool positioned = false;   // the schema gave it a place this frame
   float barScale = 0;        // px per unit for bars (free layout)
   bool direct = false;       // position is data (axes, number line): no layout easing
+  bool catching = false;     // ... but its number leapt, and it is travelling there (looking ahead: nothing moves in one step)
   float labelLift = 0;       // raises a name label that would collide with a neighbour's
   int labelQuad = 0;         // axes: which corner of its dot the name sits at (0 NE, 1 NW, 2 SE, 3 SW)
   bool culled = false;       // outside the camera's view this frame: not drawn, no labels
@@ -292,10 +293,11 @@ struct SayRun {
 //   ./tutor F --feature names      TUTOR_FEATURES=names ./tutor F      live: "#!feature names on|off"
 struct Features {
   bool names = false; // names that stand clear (reports/Layout ahead preregistration.md, bar 1)
+  bool ahead = false; // the stage looks ahead: room is there before a thing arrives (the same report, bar 2)
 
-  static constexpr const char *kAll = "names";                                        // every name there is
-  bool *find(const std::string &name) { return name == "names" ? &names : nullptr; }  // null: no such feature
-  std::string on() const { return names ? "names" : ""; }                             // those that are on
+  static constexpr const char *kAll = "names, ahead"; // every name there is
+  bool *find(const std::string &name) { return name == "names" ? &names : name == "ahead" ? &ahead : nullptr; } // null: no such feature
+  std::string on() const { return std::string(names ? "names" : "") + (names && ahead ? "," : "") + (ahead ? "ahead" : ""); } // those that are on
   // "a,b" switched on; the names in it that are none are handed back, in the order met
   std::vector<std::string> takeKnown(const std::string &list) {
     std::vector<std::string> unknown;
@@ -328,6 +330,7 @@ struct EngineOptions {
   bool quiet = false;       // don't print or save the readback when the script finishes (snapshots)
   bool newPlacer = true;    // labels placed by the placement module (--placer old: the fixed offsets)
   bool shadow = false;      // the instant copy a live engine keeps to read {expr} in Say ahead of play: no layout, no TeX, silent
+  bool planner = false;     // the instant copy a stage keeps to know the picture a stretch of its script ends in (ahead.cpp): laid out only when asked, and waits for no formula its stage would not wait for
   float wpm = 170;          // estimated timing when there is no voice
   float speed = 1;          // how fast the lesson is played, as a video's speed: the stage's clock and the voice's recordings (pitch kept)
   Features features;        // what is switched on of the changes still being proven
@@ -488,6 +491,9 @@ public:
   double curveAt(const std::string &id, double x) { Mark *m = mark(id); return m ? pathAt(*m, x) : NAN; } // tests
   std::string valueShown(const std::string &inner) { return valueText(inner); } // tests: a \val{…} as it is written now
   long valuesCounted() const { return valuesCounted_; } // tests: the values the counts read for the last picture laid out
+  float scaleNow() const { return zoom_; }               // the scale the stage is drawn at (1: as laid out): the trace, tests
+  size_t stretchNow() const;                             // the step that opened the stretch of the script being played (a `scene` or `part` line; 0: the first)
+  bool knowsAhead() const { return ahead_.known; }       // tests: the picture to come is known (the feature `ahead`)
   const std::string &path() const { return path_; }
   float time() const { return clock_; }
   // (start time, wav file) for every narrated line, so a recording can be given its soundtrack
@@ -907,6 +913,7 @@ private:
   std::string schemaOf(const Mark &m) const; // the schema that lays this mark out
   bool inDataView(const Mark &m) const;      // laid out by the scene's data schema (always, with no views)
   void layoutViews(Rectangle area, const std::vector<std::string> &body);
+  Rectangle viewInner(const View &v) const;  // a view's share without its name's line
   // sequence (a conversation): parties across the top, each link a message on its own row, in order
   void layoutSequence(Rectangle area, const std::vector<std::string> &ids);
   std::map<std::string, float> seqRow_;   // message (link id) -> its row's y
@@ -928,6 +935,58 @@ private:
   std::map<int, std::vector<std::string>> spoken_; // by Line::uid
   std::unique_ptr<Engine> shadow_;
   void startShadow(const std::string &text, int numbered);
+
+  // ---- the picture to come (ahead.cpp; the feature `ahead`) ------------------------------------------------
+  // A stage knows more of its script than it has played: a part played again is loaded whole, and live the tutor
+  // writes some sentences ahead of the voice. So the room a stretch of the script will need is taken from its
+  // first content, and a thing placed by what else is there (a block in the band, a box in a row, a node of a
+  // graph) stands from the start where it will stand at the stretch's end: nothing is pushed when the next arrives.
+  // A stretch ends at the next `scene` or `part` line: a part is one answer, and the next is not written yet when
+  // this one is played.
+  struct Ahead {
+    bool known = false;                     // false: nothing is known of what comes (or a formula of it has no size yet)
+    bool again = false;                     // ... and it was played before a formula had a size: play it again
+    float zoom = 1;                         // the scale the stretch ends at
+    float band = 0;                         // the tallest its band of formulas gets
+    std::map<std::string, Vector2> place;   // where each thing that is placed by what else is there will stand
+    std::map<std::string, Rectangle> view;  // each view's share of the stage
+    Rectangle first{0, 0, 0, 0};            // where things with no view of their own are laid out, once there are views
+    std::map<std::string, LinkRoute> route; // a graph's links that are led round things: the way each will take
+    std::set<std::string> straight;         // and its links that run straight
+  };
+  Ahead ahead_;                             // of the stretch being played
+  std::vector<std::string> told_;           // the script as it was given: the text loaded, then each text appended
+  int toldFrom_ = 0;                        // where the numbers of its lines start
+  std::unique_ptr<Engine> planner_;         // an instant copy of this stage, played once to the end of that stretch
+  size_t plannedFrom_ = 0, plannedOf_ = 0;  // the step its stretch begins at, and how many of the texts it was given
+  bool aheadStale_ = true;                  // its picture has not been taken yet (a formula of it is still being set)
+  bool aheadHeld_ = false;                  // more arrived while a sentence was being said: it joins when that one is over
+  void lookAhead();                         // keeps ahead_ current; asked once a frame, before anything is laid out
+  void standAhead();                        // puts what is placed by what else is there where it will end
+  bool leaps(const Mark &m);                // a thing placed by a number whose number leapt: it travels there
+  bool endsStretch(const Step &s) const;    // a `scene` or `part` line
+  size_t stretchEnd(size_t after) const;    // the first such step after `after`, or the script's end
+  std::vector<std::string> bodies();        // the things a row or a graph gives a place, in the order declared
+  // the planner's side
+  // What the layout measures of a thing, each at the most it was so far in its scene (its reach): a body's size, the
+  // room its name takes in a row, a block's room for the notes over and under it, a note's room beside a graph, and
+  // for a link the room its writing takes between two neighbours of a row, and in a graph
+  struct Reach { float wide = 0, tall = 0, foot = 0, above = 0, below = 0, beside = 0, gap = 0, label = 0; };
+  std::map<std::string, Reach> reach_;      // by the thing's id
+  std::set<std::string> unsized_;           // formulas met before the typesetter had answered: noted with no size
+  bool planning_ = false;                   // the picture to come is being laid out: each thing as large as it gets
+  std::set<std::string> amongOthers_;       // ... and these it placed by what else is there (a band, a row, a graph, a conversation)
+  void planTo(size_t end);                  // plays on, at once, up to that step
+  void asSentenceFinds();                   // the planner, at each sentence: the room noted, the stage laid out as it stands
+  void layoutUntilItStands(int most);       // ... until the scale and the band's height no longer move each other
+  void noteReach();                         // the room everything takes now, kept where it is the most
+  void noteReach(const std::string &changed); // ... and one thing, as soon as a line has changed it
+  void noteThing(const std::string &id);
+  float atReach(float Reach::*room, const std::string &id, float now) const; // while planning: never under its reach
+  Vector2 atItsReach(const Mark &m, Vector2 now) const;                      // ... a body's size
+  float rowRoom(const Link &l);             // the room a link's writing takes between two neighbours of a row
+  float besideRoom(const Mark &note);       // the room a named brace takes beside a graph
+  Ahead pictureToCome();                    // lays out where it stands, every thing at its reach
   std::string cellText(const std::string &inner);
   std::string spokenProp(const std::string &inner);
   std::string spokenWord(const std::string &w);
@@ -1015,6 +1074,7 @@ private:
   // fit: a scene that outgrows the stage is drawn smaller (never below 0.6, so text stays legible).
   // Layout, labels and the checker work in the enlarged layout stage; drawing scales it back.
   float zoom_ = 1, zoomT_ = 1;          // drawn and target scale; set by the scene's first content, then only shrinks
+  float largestScale() const;
   bool zoomFresh_ = true;               // nothing measured yet in this scene
   float zoomSettle_ = 0.6f;             // seconds left in which the scale may still grow
   Rectangle stageRect() const;           // the stage in layout coordinates (the screen's at zoom 1)

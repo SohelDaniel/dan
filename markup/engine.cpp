@@ -83,7 +83,11 @@ static void eachLine(const Script &s, const std::function<void(const Line &)> &f
 bool Engine::loadText(const std::string &text) {
   const int numbered = script_.numbered(); // where the count of lines stood: the shadow starts from there too
   script_.parse(text);
-  for (auto &e : script_.errors) std::fprintf(stderr, "parse: %s\n", e.c_str());
+  if (!opt_.planner) // (a stage's planner reads the same text: its stage has said what was wrong with it)
+    for (auto &e : script_.errors) std::fprintf(stderr, "parse: %s\n", e.c_str());
+  told_ = {text};
+  toldFrom_ = numbered;
+  planner_.reset();
   evalScan_.clear();
   analyze(true);
   prefetched_.clear();
@@ -98,6 +102,8 @@ bool Engine::appendText(const std::string &text) {
   size_t from = script_.steps.size(), errs = script_.errors.size();
   size_t lastWiths = from ? script_.steps[from - 1].withs.size() : 0;
   bool ok = script_.append(text);
+  told_.push_back(text);
+  aheadHeld_ = true; // what it changes of the picture to come joins when the sentence being said is over (lookAhead)
   // a leading `with` joined a step that already ran: run it now, alongside as closely as we can
   if (from && from - 1 < cursor_) {
     const Step &last = script_.steps[from - 1];
@@ -571,6 +577,9 @@ void Engine::applyPending() {
 void Engine::reset() {
   stopVoice();
   cursor_ = 0;
+  ahead_ = Ahead{}; // the stage starts over: what it knew of the picture to come was of where it stood
+  aheadStale_ = true;
+  reach_.clear();
   hookFired_.assign(script_.steps.size(), false);
   waitsForView_.clear();
   sayStep_ = 0;
@@ -1229,6 +1238,9 @@ void Engine::clearStage() {
   clearFieldCaches();
   hist_.clear();
   bornAt_.clear();
+  ahead_ = Ahead{}; // another scene: the same names are other things
+  aheadStale_ = true;
+  reach_.clear();
   schema_ = "auto";
   schemaProps_.clear();
   if (sceneIdx_ + 1 < autoSchemas_.size()) autoSchema_ = autoSchemas_[++sceneIdx_];
@@ -1432,6 +1444,7 @@ void Engine::execStep(size_t idx) {
   boardBefore(idx);
   const Step &s = script_.steps[idx];
   if (s.main.verb == Verb::SAY) sayStep_ = idx;
+  if (opt_.planner && s.main.verb == Verb::SAY) asSentenceFinds();
   // A line that waits for a word is made in the view it was written under. Its word comes while the sentence
   // before it is spoken, so the view selected then is the one from before that sentence: `schema rolls`, a cued
   // dot, `schema run`, a cued point put both among whatever was selected last, and the dot had no place there.
@@ -1463,6 +1476,12 @@ void Engine::noteFresh(const Line &ln) {
 }
 
 void Engine::execLine(const Line &ln) {
+  // the planner keeps the most room each thing takes: what this line changed is noted once the line has run
+  struct Noted {
+    Engine &e;
+    const Line &ln;
+    ~Noted() { if (e.opt_.planner) e.noteReach(ln.id); }
+  } noted{*this, ln};
   if (ln.verb == Verb::MARK || ln.verb == Verb::LINK || ln.verb == Verb::MORPH) noteFresh(ln);
   if (opt_.verbose) std::fprintf(stderr, "[%6.2fs] line %d: %s\n", clock_, ln.lineNo, ln.raw.c_str());
   // a line that changes the picture once the talk has begun: the next sentence waits for it to land (update)
@@ -2706,7 +2725,8 @@ TexPtr Engine::texNow(const Mark &m) {
   // is a cache hit), so checks measure formulas as the stage will draw them. So does a run off real time (a
   // report, a recording): its frames do not wait for an answer, and a formula met for the first time would be
   // sized many frames late, a move that depends on what the formula cache happens to hold
-  TexPtr L = opt_.instant ? (tex::available() ? tex::typeset(texSource(v->str)) : nullptr) : texReady(texSource(v->str));
+  // (a stage's planner is instant too, and waits for no formula its stage would not wait for: pictureToCome)
+  TexPtr L = opt_.instant && !opt_.planner ? (tex::available() ? tex::typeset(texSource(v->str)) : nullptr) : texReady(texSource(v->str));
   TexPtr &last = lastTex_[m.id];
   if (L && (L->ok || !last || !last->ok)) last = L;
   return last;

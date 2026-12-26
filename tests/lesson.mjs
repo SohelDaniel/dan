@@ -56,7 +56,7 @@ const env = { ...process.env, ...claudeStandIn(path.join(box, 'bin')), TUTOR_DAT
 delete env.INWORLD_API_KEY; // no voice is asked for
 fs.mkdirSync(env.TUTOR_DATA, { recursive: true });
 // the settings of somebody who is trying a change to the engine, and who once tried one that has since gone
-fs.writeFileSync(path.join(env.TUTOR_DATA, 'settings.json'), JSON.stringify({ developer: { features: ['names', 'gone'] } }));
+fs.writeFileSync(path.join(env.TUTOR_DATA, 'settings.json'), JSON.stringify({ developer: { features: ['names', 'ahead', 'gone'] } }));
 const log = fs.openSync(path.join(box, 'server.log'), 'w');
 const server = spawn(process.execPath, [path.join(ROOT, 'chat', 'server.mjs'), '--port', String(PORT), '--mute', '--no-open', '--new'], { cwd: ROOT, env, stdio: ['ignore', log, log] });
 // The server stops its stage when it is told to end. Windows has no such telling for a process without a console:
@@ -102,7 +102,7 @@ try {
   const stageLog = fs.existsSync(path.join(chat, 'stage.log')) ? fs.readFileSync(path.join(chat, 'stage.log'), 'utf8') : '';
   check('the stage refused no line and the formula was typeset', !/parse:|TeX renderer unavailable|tex:/.test(stageLog), stageLog.slice(-400));
   check('and nothing spoken is said to have no value', !/has no value/.test(stageLog + JSON.stringify(last?.issues || '')), (stageLog.match(/.*has no value.*/) || [])[0]);
-  check('the stage plays with the feature the settings ask for, and one it does not have is left out', /^features: names$/m.test(stageLog) && /no feature is called "gone" here/.test(stageLog), stageLog.slice(0, 300));
+  check('the stage plays with the features the settings ask for, and one it does not have is left out', /^features: names,ahead$/m.test(stageLog) && /no feature is called "gone" here/.test(stageLog), stageLog.slice(0, 300));
   check('the answer is kept as the lesson\'s first part', fs.existsSync(path.join(chat, 'turns', '001.dan')), fs.existsSync(chat) ? fs.readdirSync(chat) : chat);
 
   // a cover: answered at once, drawn behind the answer by a second engine, then there
