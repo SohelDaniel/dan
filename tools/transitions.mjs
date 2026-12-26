@@ -312,6 +312,9 @@ async function main(argv) {
   const value = (flag, otherwise) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : otherwise; };
   const home = (p) => path.resolve(p.replace(/^~(?=\/)/, os.homedir()));
   const box = fs.mkdtempSync(path.join(os.tmpdir(), 'dan-transitions-'));
+  // the joined lessons are somebody's chats: they do not outlive this run, also when it is stopped
+  process.on('exit', () => fs.rmSync(box, { recursive: true, force: true }));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
   const lessons = [];
   const withValue = ['--sessions', '--parts', '--name', '--events', '--json', '--tutor', '--jobs'];
   for (let i = 0; i < argv.length; i++) {
@@ -328,7 +331,6 @@ async function main(argv) {
   if (!lessons.length) { console.error('usage: node tools/transitions.mjs FILE.dan… | DIR [--sessions DIR] [--parts DIR] [--name NAME] [--kinds] [--events N] [--json FILE]'); process.exit(2); }
   const tutor = home(value('--tutor', path.join(ROOT, 'tutor')));
   const results = await playAll(lessons.map((l) => l.file), { tutor, box, jobs: Number(value('--jobs', 4)) });
-  fs.rmSync(box, { recursive: true, force: true });
   lessons.forEach((l, i) => Object.assign(l, { result: results[i] }));
   for (const l of lessons.filter((l) => l.result.error)) console.log(`no report: ${l.group}-${l.name}: ${l.result.error.trim().split('\n').pop()}`);
   const played = lessons.filter((l) => !l.result.error);
