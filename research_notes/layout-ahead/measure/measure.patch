@@ -1,0 +1,80 @@
+--- a/main.cpp
++++ b/main.cpp
+@@ -39,6 +39,8 @@
+ #include <cstring>
+ #include <deque>
+ #include <set>
++#include <map>
++#include <sstream>
+ #include <iostream>
+ #include <mutex>
+ #include <string>
+@@ -223,15 +225,58 @@
+     std::vector<std::string> finalMsgs, worstMsgs;
+     float worstAt = 0;
+     place::Report last;
+-    for (int frame = 0; frame < 60 * 900; frame++) {
++    // a measuring build (research_notes/layout-ahead/measure): with TUTOR_MEASURE=FILE every tenth of a second is
++    // written down, as what changed: the score, what the checker says, where each body and each view's frame is,
++    // and the lines of the scene's own readback
++    FILE *mf = nullptr;
++    if (const char *m = getenv("TUTOR_MEASURE")) mf = std::fopen(m, "w");
++    std::map<std::string, std::string> inkWas, lineWas;
++    std::string saidWas;
++    const int every = mf ? 6 : 30;
++    const int longest = 60 * (mf ? 3600 : 900); // a whole lesson, all its parts joined, can pass a quarter of an hour
++    for (int frame = 0; frame < longest; frame++) {
+       if (eng.waiting()) eng.resume();
+       eng.update(dt);
+       t += dt;
+       bool done = eng.finished();
+       if (done) settle++;
+-      if (frame % 30 == 29 || settle == 60) {
++      if (frame % every == every - 1 || settle == 60) {
+         std::vector<std::string> msgs;
+         last = eng.layoutCheck(&msgs);
++        if (mf) {
++          std::fprintf(mf, "S\t%.2f\t%.1f\t%d\n", t, last.score, last.overlaps);
++          std::string said;
++          for (auto &m : msgs) said += "\t" + m;
++          if (said != saidWas) { std::fprintf(mf, "M%s\n", said.c_str()); saidWas = said; }
++          place::Picture pic = eng.picture();
++          std::map<std::string, std::string> inkNow, lineNow;
++          for (auto &k : pic.ink) {
++            if (k.kind != place::Ink::Body && k.kind != place::Ink::Frame && k.kind != place::Ink::Group) continue;
++            char box[96];
++            std::snprintf(box, sizeof box, "%.1f\t%.1f\t%.1f\t%.1f", k.box.x, k.box.y, k.box.w, k.box.h);
++            std::string key = std::to_string((int)k.kind) + "\t" + k.id + "\t" + k.what, one = key;
++            for (int n = 1; inkNow.count(one); n++) one = key + "#" + std::to_string(n);
++            inkNow[one] = box;
++          }
++          for (auto &[k, v] : inkNow) { auto it = inkWas.find(k); if (it == inkWas.end() || it->second != v) std::fprintf(mf, "I\t%s\t%s\n", k.c_str(), v.c_str()); }
++          for (auto &[k, v] : inkWas) if (!inkNow.count(k)) std::fprintf(mf, "X\t%s\n", k.c_str());
++          inkWas.swap(inkNow);
++          std::istringstream rb(eng.readback(false));
++          std::string ln;
++          std::map<std::string, int> seen;
++          while (std::getline(rb, ln)) {
++            if (ln.empty() || ln[0] == '#') continue;
++            std::istringstream ws(ln);
++            std::string verb, id;
++            ws >> verb >> id;
++            std::string key = verb == "mark" || verb == "link" || verb == "param" || verb == "group" ? verb + " " + id : verb;
++            if (int n = seen[key]++) key += "#" + std::to_string(n);
++            lineNow[key] = ln;
++          }
++          for (auto &[k, v] : lineNow) { auto it = lineWas.find(k); if (it == lineWas.end() || it->second != v) std::fprintf(mf, "L\t%s\t%s\n", k.c_str(), v.c_str()); }
++          for (auto &[k, v] : lineWas) if (!lineNow.count(k)) std::fprintf(mf, "Y\t%s\n", k.c_str());
++          lineWas.swap(lineNow);
++        }
+         if (last.score < worst) { worst = last.score; worstMsgs = msgs; worstAt = t; }
+         sum += last.score;
+         samples++;
+@@ -242,6 +287,7 @@
+         if (settle == 60) { finalMsgs = msgs; break; }
+       }
+     }
++    if (mf) std::fclose(mf);
+     FILE *f = layoutReport == "-" ? stdout : std::fopen(layoutReport.c_str(), "w");
+     if (!f) { std::fprintf(stderr, "can't write %s\n", layoutReport.c_str()); return 1; }
+     std::fprintf(f, "{\"script\":\"%s\",\"final\":%.1f,\"worst\":%.1f,\"mean\":%.1f,\"maxOverlaps\":%d,\"labelFlips\":%d,\"samples\":[%s],\"issues\":[",
