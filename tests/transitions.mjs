@@ -124,6 +124,11 @@ const slide = (t, t0, t1, a, b) => (t <= t0 ? a : t >= t1 ? b : a + ((b - a) * (
     ink: t < 6.0 ? stands(t) : t >= 7.0 ? { [body('b')]: box(300) } : {}, scale: slide(t, 6.9, 7.6, 1.4, 1.0),
   })));
   check('another scene\'s first content has its own first moments', next.resizes.length === 0, next.resizes);
+  // a plot that holds nothing but a curve is no empty stage: a stroke is content too
+  const curve = count(traceOf(12, (t) => ({
+    lines: { 'mark f': 'mark f path fn={x}' }, ink: t >= 1.0 ? { '2\tf\tcurve \'f\'': box(100) } : {}, scale: slide(t, 6.0, 6.4, 1.4, 1.2),
+  })));
+  check('a resize of a stage that holds only a curve is one', curve.resizes.length === 1 && Math.abs(curve.resizes[0].to - 1.2) < 1e-6, curve.resizes);
 }
 
 // ---- two things pushed together are one shuffle; a push two seconds later is another
@@ -261,6 +266,15 @@ if (fs.existsSync(tutor)) {
   check('the report says which features were on: none by default, the one asked for', JSON.parse(plain.stdout.trim().split('\n').pop()).features === '' && JSON.parse(switched.stdout.trim().split('\n').pop()).features === 'names', [switched.status]);
   const nope = run('scripts/derivative.dan', '--layout-report', '-', '--feature', 'nope');
   check('a feature that does not exist is refused in words', nope.status === 2 && /no feature is called "nope" \(there is: names, ahead\)/.test(nope.stderr), [nope.status, nope.stderr.slice(-80)]);
+  // a plot that holds nothing but a curve is no empty stage: the trace says where its stroke stands, and the stage
+  // drawn smaller under it (six lines of formula arrive late) is a resize like any other
+  const curved = path.join(tmp, 'curved.dan');
+  fs.writeFileSync(curved, ['schema axes x=[0,4] y=[0,4]', 'mark f path fn={x*x/4} label=""', 'Say: One curve on its axes, and nothing else for a while.', 'wait 5s',
+    'mark d tex tex="\\begin{aligned} a &= 1 \\\\ b &= 2 \\\\ c &= 3 \\\\ d &= 4 \\\\ e &= 5 \\\\ f &= 6 \\end{aligned}"', 'Say: Six lines arrive over it.', 'wait 1s', ''].join('\n'));
+  run(curved, '--layout-report', path.join(tmp, 'curved.json'), '--trace', trace);
+  const drawn = fs.readFileSync(trace, 'utf8');
+  check('a curve\'s stroke is in the trace, and the stage resized over a plot that holds only a curve is counted',
+    /^I\t2\tf\t/m.test(drawn) && count(drawn).resizes.length === 1, [/^I\t2\tf\t/m.test(drawn), count(drawn).resizes]);
   const alone = run('scripts/derivative.dan', '--trace', trace);
   check('a trace with no layout report is refused in words', alone.status === 2 && /--trace goes with --layout-report/.test(alone.stderr), [alone.status, alone.stderr.slice(-80)]);
   // a script as it arrives while a lesson is given, a beat at a time (--written): it ends in the picture of the

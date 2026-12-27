@@ -306,3 +306,76 @@ on the stage before the thing it is kept for arrives.
 
 30 tests of the look ahead in `tests/test_engine.cpp`, 29 pieces of the build taken out in turn: each fails a
 test. The trace's two new lines and the resize count are held by `tests/transitions.mjs`.
+
+# Bar 2 after an independent review (2026-12-27): four faults mended, measured again, the verdict as it was
+
+The commit that holds the build above was read by a reviewer who had not written it (one agent, with its own
+scratch copy; it changed nothing here). It found five things. Four are mended; the numbers below are of the
+build with them mended, all six arms played again on the three groups (a sixth full measure: said, as the others
+were). The verdict does not change: line 1 is missed and the switch stays off.
+
+## What was found, and what was done
+
+1. **A thing placed by a number could trail it** (reproduced by the reviewer). The build eased a thing whose
+   place leapt in one frame, to meet line 4, and told a leap from fast following by how far the place moved.
+   It cannot be told that way: a dot was drawn up to 231 px off the number it stands for during a half-second
+   morph, a point left the curve it rides, a dot stood off its axes while a plot was moved. **Taken out**: a
+   thing placed by a number follows it at once, as released. A test holds the dot against the released stage
+   at every frame of a fast morph, on a number line and riding a curve, at 60 and 30 frames a second.
+2. **The plan was a ceiling.** The band of formulas was held to the height the plan knew of, and a block to its
+   planned place: a formula a learner's slider made four times as tall lay on the plot under it. **Mended**:
+   when what is in the band takes more room than the plan knew of, the band is as tall as that and its blocks
+   stand where they fit; the stage is then drawn smaller, by as much as the released stage is. Tested.
+3. **Every plan plays the script from its first line, on the frame's thread.** Measured here on the build as
+   it is: one plan a part when a lesson is played whole; five plans over a part of a hundred seconds that
+   arrives as written, each at a sentence's end, each some tens of milliseconds (55 to 60 ms for one of the
+   heaviest parts there is). In the app the stage holds one part, so that is its cost. A script of many parts
+   on one stage (a recording, a report) pays for all the parts before, each time. **Not mended**: a planner
+   that goes on from where it stood would have to be shown to end in the same plan as a fresh one, and was
+   not built.
+4. **The count of resizes took a plot that holds only a curve for an empty stage**, so a resize over such a
+   plot was not counted, in either arm. **Mended**: the trace says where a stroke stands (a curve, a link) and
+   the tool takes a stroke for content. One more resize is counted for the released stage in the older
+   lessons (35 inside a part, where 34 were counted); none of the 64 scripts' baseline rows moved.
+5. **Tests that could not fail**, and lines no test held. The check that a morphed number is followed at once
+   looked after the morph was over: replaced by the one above. A second script on one stage and a second scene
+   that reuses a name were tested by nothing: both are now, and each fails with its line taken out. One line
+   that did nothing is gone.
+
+Not mended, and small: a plan made before another switch is thrown mid-scene stays until the next part or the
+next text (the reviewer could show no picture it changes).
+
+## The measure, again
+
+Released to looking ahead, played whole, the app's lessons / the examples / the older lessons:
+
+| | released | looking ahead |
+|---|---|---|
+| collisions under a second | 129, 35, 321 | 75, 21, 157 |
+| in the app's lessons, a minute | 1.31 | 0.76 |
+| collisions of a second or more | 30, 6, 34 | 28, 6, 34 |
+| moves without need | 98, 32, 252 | 17, 10, 32 |
+| arrivals that push what is there | 30%, 28%, 37% | 5%, 11%, 6% |
+| moves made in one step | 2, 0, 6 | 1, 0, 0 |
+| resizes inside a part | 15, 2, 35 | 0, 0, 0 |
+| resizes as a part begins | 0, 0, 1 | 3, 2, 2 |
+| a name stood on, both drawn in full | 16.5%, 15.2%, 7.2% | 15.4%, 15.1%, 7.5% |
+
+With `names` too: collisions under a second 133, 46, 340 to 80, 34, 180; a name stood on 3.3%, 1.6%, 5.0% to
+3.1%, 1.5%, 4.8%. Played as written: collisions 118, 35, 324 to 76, 22, 164; moves 98, 32, 256 to 45, 17, 100;
+arrivals that push 7%, 13%, 8%; resizes inside a part 15, 2, 35 to 14, 2, 10.
+
+## Line by line, where it changed
+
+- Line 1: missed, as before (0.76 a minute where 0.45 was asked).
+- Line 4: **now missed by one.** One move in one step is left in the app's lessons (two as released); none in
+  the other groups, where the six of the older lessons are gone by the planned places alone. The first
+  measure's "none in any group" leaned on the easing that is taken out.
+- Line 5: as before: none inside a part, seven as a part begins.
+- Line 6: one older lesson has one more collision under a second (32 to 33), as before, and one older lesson
+  one move where it had none; the app's lesson that had one more collision has none more. One of the app's
+  lessons has one more collision of a second or more (13 to 14), which the line does not count.
+- Lines 2, 3, 7, 8, 9: met, as before.
+
+A move in one step is a number that leaps (an average when one more thing is counted). Easing it has to be
+decided from the number, not from how far the picture moved: not built.

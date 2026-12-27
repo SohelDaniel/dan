@@ -143,7 +143,6 @@ struct Mark : Obj {
   bool positioned = false;   // the schema gave it a place this frame
   float barScale = 0;        // px per unit for bars (free layout)
   bool direct = false;       // position is data (axes, number line): no layout easing
-  bool catching = false;     // ... but its number leapt, and it is travelling there (looking ahead: nothing moves in one step)
   float labelLift = 0;       // raises a name label that would collide with a neighbour's
   int labelQuad = 0;         // axes: which corner of its dot the name sits at (0 NE, 1 NW, 2 SE, 3 SW)
   bool culled = false;       // outside the camera's view this frame: not drawn, no labels
@@ -963,7 +962,6 @@ private:
   bool aheadHeld_ = false;                  // more arrived while a sentence was being said: it joins when that one is over
   void lookAhead();                         // keeps ahead_ current; asked once a frame, before anything is laid out
   void standAhead();                        // puts what is placed by what else is there where it will end
-  bool leaps(const Mark &m);                // a thing placed by a number whose number leapt: it travels there
   bool endsStretch(const Step &s) const;    // a `scene` or `part` line
   size_t stretchEnd(size_t after) const;    // the first such step after `after`, or the script's end
   std::vector<std::string> bodies();        // the things a row or a graph gives a place, in the order declared
@@ -1139,6 +1137,7 @@ private:
   void drawAnnotation(const Mark &m);
   Vector2 infoOrigin();                  // where labels with no place of their own stack: below the band, or in the plot's corner
   float bandNeed_ = 0;              // the band's full height (bandH_ is capped above a plot, and eased)
+  bool bandOutgrown_ = false;       // looking ahead: what is in the band takes more room than the plan knew of
   double z_ = 0;                    // a 3D field's layer: what z means in its expressions while it is sampled
   bool hasZ_ = false;
   float bandH_ = -1;                // the block band's height, eased (-1: not laid out yet)

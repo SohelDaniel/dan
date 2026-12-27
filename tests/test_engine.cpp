@@ -622,6 +622,10 @@ static Vector2 bodyCentre(Engine &e, const std::string &id) {
   return {b->box.x + b->box.w / 2, b->box.y + b->box.h / 2};
 }
 static bool samePlace(Vector2 a, Vector2 b) { return std::fabs(a.x - b.x) < 1 && std::fabs(a.y - b.y) < 1; }
+static bool hasBody(Engine &e, const std::string &id) {
+  place::Picture p = e.picture();
+  return body(p, id) != nullptr;
+}
 
 static const char *kCurve = "schema axes x=[0,6] y=[0,9]\nmark f path fn={x^2/4} label=\"f\"\n";
 
@@ -4194,24 +4198,90 @@ static void fastestBoth(const std::string &scene, const std::string &said, const
   }
 }
 
-TEST_CASE("ahead: a thing whose number leaps travels to its new place: nothing moves in one step") {
-  // an average is a number nobody morphs: it is another number the moment one more thing is counted
-  const char *scene = "schema numberline prop=v range=[0,12]\nmark a dot v=1 label=\"\"\nmark b dot v=3 label=\"\"\n"
-                      "mark avg label v={mean(v)} label=\"average\"\nSay: \"Two values, and their average between them.\"\n"
-                      "mark c dot v=11 label=\"\"\nSay: \"A third value, far out, pulls the average over.\"\n";
-  float released, ahead;
-  fastestBoth(scene, "Two values", "avg", released, ahead);
-  CHECK(released > 100);      // from 2 to 5 on the line in one frame
-  CHECK(ahead < released / 4); // no frame covers more than a quarter of the way
-  // a number that is morphed is followed at once, as ever: easing it twice would have it trail its own morph
-  const char *morphed = "schema numberline prop=v range=[0,12]\nmark a dot v=1 label=\"a\"\nSay: \"One value on the line.\"\n"
-                        "morph a.v -> 11 0.5s\nSay: \"It slides far out.\"\n";
-  Engine was(liveWith("")), is(liveWith("ahead"));
-  timed(was, morphed);
-  timed(is, morphed);
-  REQUIRE(until(was, "It slides", 0.25f));
-  REQUIRE(until(is, "It slides", 0.25f));
-  CHECK(samePlace(bodyCentre(was, "a"), bodyCentre(is, "a"))); // mid-morph it is where its number is
+TEST_CASE("ahead: a thing placed by a number is where its number is at every frame, however fast the number goes") {
+  // (a first build eased a thing whose place leapt, and could not tell a leap from a number going fast: a dot
+  // trailed its own morph by 200 px, and a point left the curve it rides. A thing placed by a number follows it at
+  // once, as it always has)
+  const char *line = "schema numberline prop=v range=[0,12]\nmark a dot v=1 label=\"a\"\nSay: \"One value on the line.\"\n"
+                     "morph a.v -> 11 0.5s\nSay: \"It slides far out.\"\n";
+  const char *rider = "schema axes x=[0,10] y=[0,10]\nmark f path fn={x*x/10} label=\"\"\nmark k param value=1\n"
+                      "mark a dot on=f x={k} label=\"a\"\nSay: \"A point on a curve.\"\nmorph k.value -> 9 0.5s\nSay: \"It runs up the curve.\"\n";
+  for (const char *scene : {line, rider})
+    for (float dt : {1.f / 60, 1.f / 30}) {
+      Engine was(liveWith("")), is(liveWith("ahead"));
+      timed(was, scene);
+      timed(is, scene);
+      float apart = 0, went = 0;
+      bool seen = false;
+      Vector2 from{0, 0};
+      for (int i = 0; i < (int)std::lround(8 / dt); i++) {
+        was.update(dt);
+        is.update(dt);
+        if (!hasBody(was, "a") || !hasBody(is, "a")) continue; // (it arrives on its word)
+        Vector2 a = bodyCentre(was, "a"), b = bodyCentre(is, "a");
+        if (!seen) from = a;
+        seen = true;
+        apart = std::max(apart, std::hypot(a.x - b.x, a.y - b.y));
+        went = std::max(went, std::hypot(a.x - from.x, a.y - from.y));
+      }
+      CHECK(went > 300);  // it did cross the stage
+      CHECK(apart < 1.f); // and was never anywhere but where the released stage has it
+    }
+}
+
+TEST_CASE("ahead: the plan is a floor, never a ceiling: what it did not see is still fitted") {
+  // a learner's slider makes a formula four times as tall over a plot: no plan knows of that
+  const char *scene = "schema axes x=[0,4] y=[0,4]\nmark p dot x=2 y=3.8 label=\"\"\nmark s param value=38 range=[38,150] set=learner label=\"size\"\n"
+                      "mark f tex tex=\"y = \\frac{x^2}{2}\" size={s}\nSay: \"A rule over a plot, as large as you like.\"\n";
+  Rectangle stands[2];
+  float scale[2];
+  for (int on = 0; on < 2; on++) {
+    Engine e(liveWith(on ? "ahead" : ""));
+    timed(e, scene);
+    runOut(e);
+    const float tall = inkBox(e, "f").height;
+    for (float x = 0; x < 1280; x += 4) e.pointer({x, 700}, true);
+    e.pointer({1279, 700}, false);
+    run(e, 3);
+    CAPTURE(on);
+    CHECK(inkBox(e, "f").height > 3 * tall);
+    CHECK(overlapsSaid(e).empty()); // (with the band held to the plan's height the formula lay on the plot and its dot)
+    stands[on] = inkBox(e, "f");
+    scale[on] = e.scaleNow();
+  }
+  CHECK(scale[0] < 0.9f); // the whole stage is drawn smaller for it,
+  CHECK(scale[1] == doctest::Approx(scale[0]).epsilon(0.01)); // by as much as the released stage is,
+  CHECK(std::fabs(stands[1].y - stands[0].y) < 2);            // and the formula stands where the released stage has it
+}
+
+TEST_CASE("ahead: a second script on one stage is planned by itself; a second scene keeps no room for the first one's things") {
+  // the app's stage plays a new chat's opening and then the lesson: the lesson's plan is not the opening's
+  Engine twice(liveWith("ahead")), fresh(liveWith("ahead"));
+  timed(twice, kGraphGrows);
+  runOut(twice);
+  timed(twice, kRowFills);
+  timed(fresh, kRowFills);
+  REQUIRE(until(twice, "One box", 0.5f));
+  REQUIRE(until(fresh, "One box", 0.5f));
+  CHECK(samePlace(bodyCentre(twice, "a"), bodyCentre(fresh, "a"))); // (from its first content: laid out from the other script's planner it stood 21 px off)
+  runOut(twice);
+  runOut(fresh);
+  for (const char *id : {"a", "b", "c"}) CHECK(samePlace(bodyCentre(twice, id), bodyCentre(fresh, id)));
+  CHECK(twice.scaleNow() == doctest::Approx(fresh.scaleNow()).epsilon(0.005));
+
+  // the same name in the next scene is another thing: a card that was six lines tall in the first scene leaves
+  // no room over a plot in the second
+  const std::string second = "scene \"two\"\nschema axes x=[0,4] y=[0,4]\nmark p dot x=2 y=2 label=\"\"\n"
+                             "mark note tex tex=\"y = x\"\nSay: \"A plot under one short rule.\"\n";
+  const std::string first = "mark note tex tex=\"\\begin{aligned} a &= 1 \\\\ b &= 2 \\\\ c &= 3 \\\\ d &= 4 \\\\ e &= 5 \\\\ f &= 6 \\end{aligned}\"\n"
+                            "Say: \"Six lines stand here.\"\n";
+  Engine after(liveWith("ahead")), alone(liveWith("ahead"));
+  timed(after, first + second);
+  timed(alone, second);
+  runOut(after);
+  runOut(alone);
+  CHECK(inkBox(after, "p").y == doctest::Approx(inkBox(alone, "p").y).epsilon(0.01));
+  CHECK(after.scaleNow() == doctest::Approx(alone.scaleNow()).epsilon(0.005));
 }
 
 TEST_CASE("ahead: a pile that closes up as more arrive shrinks, it does not snap") {

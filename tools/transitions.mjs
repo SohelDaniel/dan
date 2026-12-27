@@ -61,6 +61,7 @@ const FAR = 8;             // px of travel that count as moved
 const SIZE = 0.03;         // or this much change of size
 const JUMP = 0.75;         // of a move's whole way in one step: made at once, not eased
 const FIRST = 1.5;         // a scene's first moments: the scale is still settling on what first came
+const CONTENT = '02';      // the kinds of ink that are a scene's content: a body, a stroke (a curve, a link)
 const RESIZE = 0.02;       // of the scale: the whole picture drawn larger or smaller
 const OPENS = 1.0;         // after a part or a scene of the script began: a resize that starts here is the new part's
 const NAMES = ['name of', 'label of', 'pointer', 'value of', 'category of', 'axis numbers', 'key hints'];
@@ -143,7 +144,8 @@ export function count(trace) {
     for (const [key, [x, y, w, h]] of now) {
       const before = was.get(key);
       if (!before) {
-        if (key[0] === '0' && born.get(ownerOf(key)) !== t) { born.set(ownerOf(key), t); arrivals.push(t); contentAt ??= t; }
+        if (key[0] === '0' && born.get(ownerOf(key)) !== t) { born.set(ownerOf(key), t); arrivals.push(t); }
+        if (CONTENT.includes(key[0])) contentAt ??= t;
         continue;
       }
       const cx = x + w / 2, cy = y + h / 2, px = before[0] + before[2] / 2, py = before[1] + before[3] / 2;
@@ -163,8 +165,8 @@ export function count(trace) {
     }
     for (const key of [...runs.keys()]) if (!now.has(key)) runs.delete(key);
     was = now;
-    let empty = true; // no body on the stage: a scene has gone, and what comes next is first content again
-    for (const key of now.keys()) if (key[0] === '0') { empty = false; break; }
+    let empty = true; // nothing drawn on the stage: a scene has gone, and what comes next is first content again
+    for (const key of now.keys()) if (CONTENT.includes(key[0])) { empty = false; break; }
     if (empty) contentAt = null;
     if (scaleWas !== null && Math.abs(scale - scaleWas) > 0.0015 && contentAt !== null && t - contentAt > FIRST) {
       resizing ??= { t0: t - STEP, from: scaleWas, opens: t - stretchAt <= OPENS + STEP / 2 };

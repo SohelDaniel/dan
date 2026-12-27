@@ -78,7 +78,7 @@ void Trace::sample(Engine &eng, float t, const place::Report &verdict, const std
 
   Kept ink;
   for (auto &k : eng.picture().ink) {
-    if (k.kind != place::Ink::Body && k.kind != place::Ink::Group && k.kind != place::Ink::Frame) continue;
+    if (k.kind != place::Ink::Body && k.kind != place::Ink::Group && k.kind != place::Ink::Frame && k.kind != place::Ink::Link) continue;
     char box[96];
     std::snprintf(box, sizeof box, "%.1f\t%.1f\t%.1f\t%.1f", k.box.x, k.box.y, k.box.w, k.box.h);
     ink[unused(ink, std::to_string((int)k.kind) + "\t" + field(k.id) + "\t" + field(k.what))] = box;

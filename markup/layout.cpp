@@ -713,8 +713,11 @@ Rectangle Engine::layoutBand(const std::string &s, bool alone, float dt) {
   // it needs only grows within a scene (blocks flowed into rows on the larger stage must not let it grow back
   // and re-wrap them)
   // (looking ahead, the height the stretch ends at is taken from its first content, and the blocks stand where
-  // they will end: what is here now does not say how much room that takes)
-  bandNeed_ = std::max(bandNeed_, ahead_.known ? ahead_.band : total > 0 && !alone ? total + 6 : 0.f);
+  // they will end. But the plan is a floor, never a ceiling: when what is here takes more than the plan knew of (a
+  // formula a learner's slider makes larger), the band is as tall as that, and its blocks stand where they fit)
+  const float here = total > 0 && !alone ? total + 6 : 0.f;
+  bandOutgrown_ = ahead_.known && here > ahead_.band + 1;
+  bandNeed_ = std::max(bandNeed_, ahead_.known ? std::max(ahead_.band, here) : here);
   float want = plotOnStage() ? std::min(bandNeed_, S.height * (1 - kPlotShare)) : bandNeed_;
   bandH_ = opt_.instant || bandH_ < 0 ? want : smoothApproach(bandH_, want, dt, 9);
   // room first, then the newcomer: a block arriving in a growing band waits for it (and for the stage to shrink)
@@ -913,11 +916,8 @@ void Engine::layout(float dt) {
   fitStage(dt);
   for (auto &[id, m] : marks_) {
     if (!m.positioned) continue;
-    if (!m.placed || (m.direct && !leaps(m))) { m.pos = m.tpos; m.placed = true; m.catching = false; }
-    else {
-      m.pos = smoothApproach(m.pos, m.tpos, dt, m.direct ? 12 : 9);
-      if (m.direct) m.catching = std::hypot(m.tpos.x - m.pos.x, m.tpos.y - m.pos.y) > 1;
-    }
+    if (!m.placed || m.direct) { m.pos = m.tpos; m.placed = true; }
+    else m.pos = smoothApproach(m.pos, m.tpos, dt, 9);
   }
   // a routed link's bends move with its ends; a new bend unfolds from the straight line between them
   for (auto &[lid, r] : linkRoute_) {
@@ -933,25 +933,6 @@ void Engine::layout(float dt) {
   for (auto &[id, m] : marks_) if (m.culled) m.positioned = false; // out of the camera's view: not drawn, no labels
   if (opt_.newPlacer && !opt_.planner) placeAllLabels(opt_.instant ? 1.f : dt); // (a planner has no names to place)
   tickFinger(dt); // last: the pointer goes by where things now are
-}
-
-// A thing placed by a number follows the number at once: a morph moves the number, and that is the easing. But a
-// number can leap: an average when one more thing is counted, a mark given another value with no time to take.
-// Looking ahead, such a leap is travelled, not jumped (a move in one step is the one kind the eye cannot follow).
-// Not what stands on another thing (it follows that thing), nor a thing in space (a turning camera moves it).
-bool Engine::leaps(const Mark &m) {
-  if (!opt_.features.ahead || opt_.instant) return false;
-  if (m.catching) return true;
-  float gap = std::hypot(m.tpos.x - m.pos.x, m.tpos.y - m.pos.y);
-  if (gap <= 6) return false;
-  if (isAnnotationKind(effectiveKind(m)) || isSpace(schemaOf(m))) return false;
-  // while its own number is on its way (a morph of it, or of what it is written in terms of), a camera moves, or a
-  // hand holds a number, it may move fast and still be following: only more in one frame than a morph's fastest
-  // moment covers is a leap then
-  bool led = hand_.doing != Hand::NONE || std::any_of(actives_.begin(), actives_.end(), [&](const Active &a) {
-    return a.kind == Active::CAM || (a.kind == Active::NUM && (a.id == m.id || leansOn(m.id, a.id)));
-  });
-  return gap > (led ? 40.f : 6.f);
 }
 
 // the marks a row or a graph gives a place: not what is placed by its numbers, by a block's band, or on another thing

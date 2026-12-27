@@ -96,7 +96,7 @@ void Engine::lookAhead() {
 void Engine::standAhead() {
   if (!ahead_.known) return;
   for (auto &[id, at] : ahead_.place)
-    if (Mark *m = mark(id); m && m->positioned) m->tpos = at;
+    if (Mark *m = mark(id); m && m->positioned && !(bandOutgrown_ && inBand(*m))) m->tpos = at;
   for (auto &[lid, way] : ahead_.route) {
     if (!links_.count(lid)) continue;
     LinkRoute &r = linkRoute_[lid]; // its bends stay where they are drawn: layout eases them to the way it will take
@@ -228,10 +228,8 @@ Engine::Ahead Engine::pictureToCome() {
   if (!views_.empty()) a.first = viewInner(views_[0]);
   for (auto &[lid, l] : links_) {
     if (!a.place.count(l.a) || !a.place.count(l.b)) continue; // (a graph's links: both ends are placed by it)
-    if (auto r = linkRoute_.find(lid); r != linkRoute_.end()) {
-      LinkRoute &way = a.route[lid] = r->second;
-      way.via.clear(); // where the planner drew it is nobody's business
-    } else a.straight.insert(lid);
+    if (auto r = linkRoute_.find(lid); r != linkRoute_.end()) a.route[lid] = r->second;
+    else a.straight.insert(lid);
   }
   a.known = true;
   return a;

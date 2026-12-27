@@ -579,7 +579,6 @@ void Engine::reset() {
   cursor_ = 0;
   ahead_ = Ahead{}; // the stage starts over: what it knew of the picture to come was of where it stood
   aheadStale_ = true;
-  reach_.clear();
   hookFired_.assign(script_.steps.size(), false);
   waitsForView_.clear();
   sayStep_ = 0;
