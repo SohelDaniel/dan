@@ -161,6 +161,30 @@ void Engine::drawTex(const Mark &m) {
     return;
   }
 
+  // a change both of whose formulas have their terms read moves term by term (tex::pairing): a term keeps its
+  // glyphs, also when it changes sides. Not while the voice is writing the formula: there it says what comes when.
+  if (TexPtr a, b; !pacing && !undecided && changesByTerm(m, a, b) && a->glyphs.size() == old->glyphs.size() && b->glyphs.size() == now->glyphs.size()) {
+    const std::vector<int> was = tex::pairing(*a, *b);
+    const Vector2 o0 = originOf(*old), o1 = originOf(*now);
+    std::vector<char> stays(old->glyphs.size(), 0);
+    for (size_t i = 0; i < now->glyphs.size(); i++) {
+      const TexGlyph &gb = now->glyphs[i];
+      if (was[i] < 0) { // new: it fades in, settling down
+        tex::drawGlyph(*now, gb, o1 + Vector2{0, 10 * (1 - t)}, px, lit(glyphColor(gb, t), 1));
+        continue;
+      }
+      stays[was[i]] = 1;
+      const TexGlyph &ga = old->glyphs[was[i]];
+      const Vector2 p = lerp(o0 + ga.at * px, o1 + gb.at * px, t);
+      if (old->shapes[ga.shape].id == now->shapes[gb.shape].id) { tex::drawGlyph(*now, gb, p - gb.at * px, px, glyphColor(gb, 1)); continue; }
+      tex::drawGlyph(*old, ga, p - ga.at * px, px, glyphColor(ga, 1 - t));
+      tex::drawGlyph(*now, gb, p - gb.at * px, px, glyphColor(gb, t));
+    }
+    for (size_t i = 0; i < old->glyphs.size(); i++) // nothing to become: it fades out, drifting up
+      if (!stays[i]) tex::drawGlyph(*old, old->glyphs[i], o0 + Vector2{0, -10 * t}, px, glyphColor(old->glyphs[i], 1 - t));
+    return;
+  }
+
   // matching transform: the k-th glyph with a given character pairs with the k-th one in the other formula
   std::map<std::string, std::vector<size_t>> fromIx, toIx;
   for (size_t i = 0; i < old->glyphs.size(); i++) fromIx[old->glyphs[i].key].push_back(i);

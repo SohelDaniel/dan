@@ -44,12 +44,19 @@ static uint64_t fnv(const std::string &s) {
   for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; }
   return h;
 }
-static std::string cachePath(const std::string &src) {
+// A formula asked for with its terms is another request and another reply: it is queued, kept and cached under its
+// source with this mark in front (no source begins with it)
+static const char kWithTerms = '\x01';
+static bool withTerms(const std::string &key) { return !key.empty() && key[0] == kWithTerms; }
+static std::string sourceOf(const std::string &key) { return withTerms(key) ? key.substr(1) : key; }
+
+static std::string cachePath(const std::string &key) {
   // A formula with a character outside ASCII is kept under a second name: a reply kept before the typesetter
   // said what it dropped does not say so, and only such a formula can have dropped anything.
+  const std::string src = sourceOf(key);
   const bool plain = std::all_of(src.begin(), src.end(), [](char c) { return (unsigned char)c < 0x80; });
   char b[32];
-  std::snprintf(b, sizeof b, "%016llx", (unsigned long long)fnv((plain ? "v1|" : "v2|") + src));
+  std::snprintf(b, sizeof b, "%016llx", (unsigned long long)fnv((withTerms(key) ? "t1|" : plain ? "v1|" : "v2|") + src));
   return std::string(kCacheDir) + "/" + b + ".json";
 }
 
@@ -77,13 +84,21 @@ static TexPtr parseReply(const std::string &line) {
     sh.box = x0 <= x1 ? Rectangle{x0, y0, x1 - x0, y1 - y0} : Rectangle{0, 0, 0, 0};
     L->shapes.push_back(std::move(sh));
   }
+  const bool terms = j.contains("terms") && j["terms"].is_array();
+  if (terms)
+    for (auto &t : j["terms"]) L->termShape.push_back(t.is_string() ? t.get<std::string>() : std::string());
   for (auto &g : j["glyphs"]) {
     TexGlyph tg;
     tg.key = g.value("k", std::string());
     tg.shape = g.value("s", 0);
     tg.at = {g.value("x", 0.f), g.value("y", 0.f)};
     if (g.contains("c") && g["c"].is_string()) tg.color = g["c"].get<std::string>();
-    if (tg.shape >= 0 && tg.shape < (int)L->shapes.size()) L->glyphs.push_back(tg);
+    if (tg.shape < 0 || tg.shape >= (int)L->shapes.size()) continue;
+    L->glyphs.push_back(tg);
+    if (terms) {
+      int t = g.value("t", -1);
+      L->term.push_back(t >= 0 && t < (int)L->termShape.size() ? t : -1);
+    }
   }
   return L;
 }
@@ -170,7 +185,8 @@ private:
         src = queue_.front();
         queue_.pop_front();
       }
-      json req = {{"tex", src}, {"display", true}};
+      json req = {{"tex", sourceOf(src)}, {"display", true}};
+      if (withTerms(src)) req["terms"] = true;
       std::string msg = req.dump() + "\n";
       bool ok = std::fputs(msg.c_str(), toHelper_) >= 0 && std::fflush(toHelper_) == 0;
       line.clear();
@@ -202,7 +218,42 @@ private:
 
 TexPtr request(const std::string &src) { return Service::get().request(src); }
 TexPtr typeset(const std::string &src) { return Service::get().typeset(src); }
+TexPtr requestTerms(const std::string &src) { return Service::get().request(kWithTerms + src); }
+TexPtr typesetTerms(const std::string &src) { return Service::get().typeset(kWithTerms + src); }
 bool available() { return Service::get().available(); }
+
+std::vector<int> pairing(const TexLayout &from, const TexLayout &to) {
+  std::vector<int> was(to.glyphs.size(), -1);
+  std::vector<char> taken(from.glyphs.size(), 0);
+  if (from.hasTerms() && to.hasTerms()) {
+    // each term's glyphs, in the order they are drawn
+    auto glyphsOf = [](const TexLayout &L) {
+      std::vector<std::vector<int>> of(L.termShape.size());
+      for (size_t i = 0; i < L.term.size(); i++) if (L.term[i] >= 0) of[L.term[i]].push_back((int)i);
+      return of;
+    };
+    const auto a = glyphsOf(from), b = glyphsOf(to);
+    std::map<std::string, std::deque<size_t>> whole; // the terms of `from`, by shape, in the order they stand
+    for (size_t f = 0; f < a.size(); f++) whole[from.termShape[f]].push_back(f);
+    for (size_t t = 0; t < b.size(); t++) {
+      auto &same = whole[to.termShape[t]];
+      if (same.empty() || a[same.front()].size() != b[t].size()) continue;
+      const size_t f = same.front();
+      same.pop_front();
+      for (size_t k = 0; k < b[t].size(); k++) { was[b[t][k]] = a[f][k]; taken[a[f][k]] = 1; }
+    }
+  }
+  std::map<std::string, std::deque<int>> left; // what is left of `from`, by character, in order
+  for (size_t i = 0; i < from.glyphs.size(); i++) if (!taken[i]) left[from.glyphs[i].key].push_back((int)i);
+  for (size_t i = 0; i < to.glyphs.size(); i++) {
+    if (was[i] >= 0) continue;
+    auto &same = left[to.glyphs[i].key];
+    if (same.empty()) continue;
+    was[i] = same.front();
+    same.pop_front();
+  }
+  return was;
+}
 
 // ================================================================ rasterizer
 // Nonzero winding, 5 sub-scanlines per pixel, exact horizontal coverage per span.

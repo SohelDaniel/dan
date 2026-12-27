@@ -1697,6 +1697,7 @@ void Engine::updateProps(Obj &o, const Props &props) {
       actives_.push_back(a);
     } else if (cur && cur->type == Value::STR && p.val.type == Value::STR && cur->str != p.val.str) {
       o.strBlend[p.key] = {cur->str, opt_.instant ? 1.f : 0.f};
+      if (p.key == "tex") wantTerms(cur->str, p.val.str);
       *cur = p.val;
       if (Mark *mk = mark(o.id); mk && p.key == catProp(*mk)) colorForKey("cat:" + p.val.str); // only a category's new value is a colour (not a label, a pointer's at=)
       if (Mark *mk = mark(o.id); mk && p.key == "tex") wantPace(*mk, o.strBlend[p.key].first, false);
@@ -1848,6 +1849,7 @@ void Engine::doMorph(const Line &ln) {
            "' but it is '" + old + "'; morphing from the real value");
     setProp(o->props, ln.prop, ln.to);
     o->strBlend[ln.prop] = {old, dur > 0 ? 0.f : 1.f};
+    if (!list && ln.prop == "tex") wantTerms(old, ln.to.str);
     if (Mark *om = mark(ln.id); om && !list && ln.prop == catProp(*om)) colorForKey("cat:" + ln.to.str); // a category's new value only
     if (Mark *om = mark(ln.id); om && !list && ln.prop == "tex") wantPace(*om, old, false); // new terms the next sentence reads come with the voice
     Active a;
@@ -2292,6 +2294,8 @@ void Engine::tickActives(float dt) {
       setProp(o->props, a.prop, Value::number(a.from + (a.to - a.from) * e));
     } else if (a.kind == Active::STR && o) {
       pastChanged(); // a function on its way to another has no history: a rider's past is read off it as it is now
+      if (a.prop == "tex") // how a formula's change moves is said as it begins, whether or not that frame is drawn
+        if (Mark *changing = mark(a.id)) { TexPtr from, to; changesByTerm(*changing, from, to); }
       auto it = o->strBlend.find(a.prop);
       if (it != o->strBlend.end()) it->second.second = e;
       if (auto fb = o->fnBlend.find(a.prop); fb != o->fnBlend.end()) fb->second.second = e;
@@ -2755,6 +2759,46 @@ std::string Engine::valueText(const std::string &inner) {
   else if ((of = mark(inner))) prop = magProp(*of);
   // an expression over it is shown whole only if it makes whole numbers (the mean less a height is -6.67, not 7)
   return std::isfinite(v) ? fmtNum(shownWhole(of, prop) && (!e || wholeMade(*e)) ? std::round(v) : v) : "?";
+}
+
+// The two formulas of a change, asked for with their terms as the line that makes the change is run: the shadow
+// runs it seconds before the stage does, so the answer is there when the change is drawn.
+void Engine::wantTerms(const std::string &from, const std::string &to) {
+  if (!opt_.features.terms || opt_.planner || !tex::available()) return;
+  tex::requestTerms(texSource(from));
+  tex::requestTerms(texSource(to));
+}
+
+bool Engine::changesByTerm(const Mark &m, TexPtr &from, TexPtr &to) {
+  const float kBegins = 0.08f; // of the change's way: until here the two pairings draw all but the same picture
+  if (!opt_.features.terms) return false;
+  auto blend = m.strBlend.find("tex");
+  const Value *v = findProp(m.props, "tex");
+  if (blend == m.strBlend.end() || blend->second.second >= 1 || !v || v->type != Value::STR) return false;
+  const std::string a = texSource(blend->second.first), b = texSource(v->str);
+  auto read = [&](const std::string &src) { return opt_.offline ? tex::typesetTerms(src) : tex::requestTerms(src); };
+  from = read(a), to = read(b);
+  const bool known = from && to && from->ok && to->ok && from->hasTerms() && to->hasTerms();
+  TermChoice &choice = termChoice_[m.id];
+  const std::string change = a + '\n' + b;
+  if (choice.change != change) {
+    const bool begins = blend->second.second <= kBegins;
+    if (!known && begins) return false; // not answered yet, and barely begun: asked again at the next frame
+    choice = {change, known && begins}; // (a change met when it is well on its way goes on as it was being drawn)
+  }
+  return choice.byTerm && known;
+}
+
+std::vector<int> Engine::formulaPairing(const std::string &id) {
+  const Mark *m = mark(id);
+  if (!m) return {};
+  auto blend = m->strBlend.find("tex");
+  const Value *v = findProp(m->props, "tex");
+  if (blend == m->strBlend.end() || blend->second.second >= 1 || !v || v->type != Value::STR) return {};
+  TexPtr a, b;
+  if (changesByTerm(*m, a, b)) return tex::pairing(*a, *b);
+  a = texReady(texSource(blend->second.first)), b = texReady(texSource(v->str));
+  return a && b && a->ok && b->ok ? tex::pairing(*a, *b) : std::vector<int>{};
 }
 
 TexPtr Engine::texNow(const Mark &m) {

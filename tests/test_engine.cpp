@@ -4820,3 +4820,92 @@ TEST_CASE("what a trail kept is what it would work out afresh, whatever changes 
     CHECK(valueOf(e, "k") > 1.2);
   }
 }
+
+// ---------------------------------------------------------------- a formula's change, term by term
+// a formula as the typesetter would hand it over: each term a word of one letter a glyph ("3x" is two glyphs),
+// "|" a relation and "+" a sign, which belong to no term
+static TexLayout formulaOf(const std::string &line, bool terms = true) {
+  TexLayout L;
+  L.ok = true;
+  std::string word;
+  auto close = [&] {
+    if (!word.empty() && terms) L.termShape.push_back(word);
+    word.clear();
+  };
+  for (char c : line) {
+    if (c == ' ') { close(); continue; }
+    const bool loose = c == '|' || c == '+';
+    if (loose) close();
+    TexGlyph g;
+    g.key = std::string(1, c);
+    L.glyphs.push_back(g);
+    if (terms) L.term.push_back(loose ? -1 : (int)L.termShape.size());
+    if (!loose) word += c;
+  }
+  close();
+  return L;
+}
+
+TEST_CASE("terms: a term keeps its glyphs when a formula changes; what is left pairs glyph by glyph") {
+  //                      0 1 2 3 4 5 6 7 8                    0 1 2 3 4 5 6 7 8
+  TexLayout from = formulaOf("3x + 2 | 2x + 7"), to = formulaOf("3x + 2x | 7 + 2");
+  CHECK(tex::pairing(from, to) == std::vector<int>{0, 1, 2, 5, 6, 4, 8, 7, 3}); // 2x came over whole from the right, the lone 2 went there
+  // glyph by glyph, as it always was, the k-th of a character goes to the k-th: the lone 2 becomes the 2 of 2x,
+  // whose x comes from the other side
+  CHECK(tex::pairing(formulaOf("3x + 2 | 2x + 7", false), formulaOf("3x + 2x | 7 + 2", false)) == std::vector<int>{0, 1, 2, 3, 6, 4, 8, 7, 5});
+  // one of the two read without its terms: glyph by glyph
+  CHECK(tex::pairing(formulaOf("3x + 2 | 2x + 7", false), to) == std::vector<int>{0, 1, 2, 3, 6, 4, 8, 7, 5});
+
+  // terms alike are taken in the order they stand: the first ab is the first ab, the second the second, and
+  // a lone a is neither's: a(0) +(1) ab(2,3) |(4) ab(5,6) +(7) b(8)   to   ab(0,1) +(2) ab(3,4) |(5) a(6) +(7) b(8) +(9) c(10)
+  from = formulaOf("a + ab | ab + b"), to = formulaOf("ab + ab | a + b + c");
+  CHECK(tex::pairing(from, to) == std::vector<int>{2, 3, 1, 5, 6, 4, 0, 7, 8, -1, -1});
+
+  // a term that is gone gives its glyphs to whoever has such a character and no term to come from
+  from = formulaOf("ab | c"), to = formulaOf("b | c");
+  CHECK(tex::pairing(from, to) == std::vector<int>{1, 2, 3});
+}
+
+TEST_CASE("terms: a formula on its way to another moves term by term, with the switch; a change that began glyph by glyph stays so") {
+  if (!tex::available()) return;
+  const char *scene = "mark f tex tex=\"3x + 2 = 2x + 7\"\nSay: \"An equation with x on both sides.\"\n"
+                      "morph f.tex -> \"3x - 2x = 7 - 2\" 2s\nSay: \"Bring the x terms to one side.\"\n"
+                      "morph f.tex -> \"x = 5\" 2s\nSay: \"And there it is.\"\n";
+  // the typesetter's glyphs of both lines, in order:  3 x + 2 = 2 x + 7   and   3 x - 2 x = 7 - 2
+  for (const char *src : {"3x + 2 = 2x + 7", "3x - 2x = 7 - 2", "x = 5"}) REQUIRE(tex::typesetTerms(src)->hasTerms());
+  auto midChange = [&](Engine &e) {
+    timed(e, scene);
+    REQUIRE(until(e, "An equation", 0.0f));
+    for (int i = 0; i < 900 && e.formulaPairing("f").empty(); i++) e.update(1.f / 60); // (the change begins when the sentence is over)
+    return e.formulaPairing("f");
+  };
+  Engine off(liveWith("")), on(liveWith("terms"));
+  std::vector<int> byGlyph = midChange(off), byTerm = midChange(on);
+  REQUIRE(byGlyph.size() == 9);
+  REQUIRE(byTerm.size() == 9);
+  CHECK(byGlyph[3] == 3); // glyph by glyph the lone 2 becomes the 2 of 2x
+  CHECK(byGlyph[8] == 5);
+  CHECK(byTerm[3] == 5);  // by term 2x comes over whole
+  CHECK(byTerm[4] == 6);
+  CHECK(byTerm[8] == 3);  // and the lone 2 goes to the other side
+  CHECK(byTerm[6] == 8);
+
+  // how a change moves is said as it begins, whoever looks at it and when: a stage nobody drew until the change
+  // was half way (a picture taken of that moment) has it by term too
+  Engine unseen(liveWith("terms"));
+  timed(unseen, scene);
+  for (int i = 0; i < 900 && unseen.readback().find("3x - 2x") == std::string::npos; i++) unseen.update(1.f / 60);
+  run(unseen, 1.f);
+  CHECK(unseen.formulaPairing("f") == byTerm);
+
+  // the switch thrown while a change is on its way: that change goes on as it began, the next one is by term
+  Engine late(liveWith(""));
+  REQUIRE(midChange(late) == byGlyph);
+  run(late, 1.f); // half the change's time: well on its way
+  late.setFeature("terms", true);
+  CHECK(late.formulaPairing("f") == byGlyph);
+  for (int i = 0; i < 900 && late.formulaPairing("f").size() != 3; i++) late.update(1.f / 60);
+  std::vector<int> last = late.formulaPairing("f"); // x = 5 from 3x - 2x = 7 - 2: nothing of it was a term there
+  REQUIRE(last.size() == 3);
+  CHECK(last[1] == 5);                              // the relation is the relation
+}

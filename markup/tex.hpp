@@ -33,6 +33,12 @@ struct TexLayout {
   float w = 0, h = 0, base = 0;  // units
   std::vector<TexGlyph> glyphs;
   std::vector<TexShape> shapes;
+  // Only when it was asked for with its terms (tex::requestTerms), read off the typesetter's own tree: the term
+  // each glyph belongs to (-1: a sign, a relation, none) and each term's shape (the same text for the same term
+  // wherever it stands)
+  std::vector<int> term;
+  std::vector<std::string> termShape;
+  bool hasTerms() const { return !glyphs.empty() && term.size() == glyphs.size(); }
 };
 using TexPtr = std::shared_ptr<const TexLayout>;
 
@@ -41,6 +47,14 @@ namespace tex {
 TexPtr request(const std::string &src);
 // Blocking (headless check): waits for the helper. Returns an error layout if it is unavailable.
 TexPtr typeset(const std::string &src);
+// The same two with the formula's terms read (TexLayout::term): another reply, kept apart from the plain one,
+// with the same glyphs in the same order.
+TexPtr requestTerms(const std::string &src);
+TexPtr typesetTerms(const std::string &src);
+// Which glyph of `from` each glyph of `to` was (-1: it is new). When both were read with their terms, a term
+// keeps its glyphs: the k-th term of a shape is the k-th term of that shape; whatever is left pairs as it always
+// did, the k-th glyph of a character with the k-th.
+std::vector<int> pairing(const TexLayout &from, const TexLayout &to);
 // Whether the helper could be started (node + tools/tex present).
 bool available();
 // Draws one glyph with its top-left origin at `origin` (pixels), `pxPerUnit` = font px / 1000.

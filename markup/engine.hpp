@@ -294,10 +294,18 @@ struct SayRun {
 struct Features {
   bool names = false; // names that stand clear (reports/Layout ahead preregistration.md, bar 1)
   bool ahead = false; // the stage looks ahead: room is there before a thing arrives (the same report, bar 2)
+  bool terms = false; // a formula that changes moves term by term (reports/Algebra by term preregistration.md)
 
-  static constexpr const char *kAll = "names, ahead"; // every name there is
-  bool *find(const std::string &name) { return name == "names" ? &names : name == "ahead" ? &ahead : nullptr; } // null: no such feature
-  std::string on() const { return std::string(names ? "names" : "") + (names && ahead ? "," : "") + (ahead ? "ahead" : ""); } // those that are on
+  static constexpr const char *kAll = "names, ahead, terms"; // every name there is
+  bool *find(const std::string &name) { // null: no such feature
+    return name == "names" ? &names : name == "ahead" ? &ahead : name == "terms" ? &terms : nullptr;
+  }
+  std::string on() const { // those that are on
+    std::string said;
+    for (auto &[name, is] : {std::pair<const char *, bool>{"names", names}, {"ahead", ahead}, {"terms", terms}})
+      if (is) said += (said.empty() ? "" : ",") + std::string(name);
+    return said;
+  }
   // "a,b" switched on; the names in it that are none are handed back, in the order met
   std::vector<std::string> takeKnown(const std::string &list) {
     std::vector<std::string> unknown;
@@ -491,6 +499,9 @@ public:
   double curveAt(const std::string &id, double x) { Mark *m = mark(id); return m ? pathAt(*m, x) : NAN; } // tests
   std::string valueShown(const std::string &inner) { return valueText(inner); } // tests: a \val{…} as it is written now
   long valuesCounted() const { return valuesCounted_; } // tests: the values the counts read for the last picture laid out
+  // tests: for a formula on its way to another, the glyph of the old one each glyph of the new one is (-1: new),
+  // as the stage draws the change now; empty when it is not changing, or its formulas are not typeset yet
+  std::vector<int> formulaPairing(const std::string &id);
   // tests: how many points of trails were worked out since the script was loaded; with checkTrails(true) every
   // point taken from memory is worked out too, and trailsWrong() counts those that came out different
   long trailPointsWorked() const { return trailWorked_; }
@@ -762,6 +773,13 @@ private:
 
   // ---- formulas (tex marks)
   std::string texSource(const std::string &raw);   // \val{expr} -> the value now
+  // A formula on its way to another moves term by term when both formulas' terms are known as the change begins
+  // (they are asked for when the line that changes it is run: wantTerms); a change that began glyph by glyph
+  // stays so. True: `from` and `to` are the two formulas with their terms, for tex::pairing.
+  struct TermChoice { std::string change; bool byTerm = false; };
+  std::map<std::string, TermChoice> termChoice_; // by the formula's id: the change it is in, and how it moves
+  bool changesByTerm(const Mark &m, TexPtr &from, TexPtr &to);
+  void wantTerms(const std::string &from, const std::string &to);
   std::string valueText(const std::string &expr);  // a value as shown and spoken: integers stay integers
   const Value &valExpr(const std::string &inner);  // the expression inside a \val{…}, read once
   double arriving(const std::string &id, const std::string &prop, double v) const; // a number read as a whole number while it moves between two

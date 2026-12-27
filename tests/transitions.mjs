@@ -265,7 +265,7 @@ if (fs.existsSync(tutor)) {
   const switched = run('scripts/derivative.dan', '--layout-report', '-', '--feature', 'names');
   check('the report says which features were on: none by default, the one asked for', JSON.parse(plain.stdout.trim().split('\n').pop()).features === '' && JSON.parse(switched.stdout.trim().split('\n').pop()).features === 'names', [switched.status]);
   const nope = run('scripts/derivative.dan', '--layout-report', '-', '--feature', 'nope');
-  check('a feature that does not exist is refused in words', nope.status === 2 && /no feature is called "nope" \(there is: names, ahead\)/.test(nope.stderr), [nope.status, nope.stderr.slice(-80)]);
+  check('a feature that does not exist is refused in words', nope.status === 2 && /no feature is called "nope" \(there is: names, ahead, terms\)/.test(nope.stderr), [nope.status, nope.stderr.slice(-80)]);
   // a plot that holds nothing but a curve is no empty stage: the trace says where its stroke stands, and the stage
   // drawn smaller under it (six lines of formula arrive late) is a resize like any other
   const curved = path.join(tmp, 'curved.dan');

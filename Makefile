@@ -135,6 +135,7 @@ test: $(UNIT)
 	node tests/ahead.mjs
 	node tests/lessons.mjs
 	node tests/board.mjs
+	node tests/tex-terms.mjs
 	node tests/transitions.mjs
 	node tests/features.mjs
 	node tests/opening.mjs
