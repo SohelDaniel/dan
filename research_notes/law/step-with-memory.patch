@@ -1,0 +1,44 @@
+--- a/README.md
++++ b/README.md
+@@ -605,7 +605,7 @@
+ - Bits: `band` `bor` `bxor` `shl` `shr`, `bit(n, i)` (bit i, counted from 0), `ones(n)`, and with a width `unsigned(x, 8)` (wraps), `signed(x, 8)` (reads two's complement), `bnot(x, 8)`. `\val{bin(n, 8)}` writes 00001101 (also `oct`, `hex`): show a pattern on the stage, say what it means.
+ - Chance: `binompmf(k, n, p)` `binomcdf` `poissonpmf(k, mean)` `poissoncdf` `geompmf(k, p)` `normalpdf(x, mean, sd)` `normalcdf` `exppdf(x, rate)` `expcdf`.
+ - Draws: `rand(i)` in 0 to 1, `randint(a, b, i)`, `coin(p, i)` (1 with chance p), `randn(i)`. Draw number i is the same number whenever it is asked, so a picture never reshuffles; one more index is another stream (`randint(1,6,k,2)`: the second die of roll k). A draw follows what it is given: slide `p` and the same flips come up heads more often.
+-- Forms that bring a name of their own: `sum(k, 1, n, 1/k^2)`, `prod(k, 1, n, k)`, `root(x, 0, 3, x^2 - 2)` (where it crosses zero in that stretch), `argmin(x, a, b, …)` `argmax`, `iter(x, x0, n, x - f(x)/deriv(f, x))` (a rule applied n times from x0: step n of an iteration), `integral(t, a, b, …)`, `deriv(t, at, …)`.
++- Forms that bring a name of their own: `sum(k, 1, n, 1/k^2)`, `prod(k, 1, n, k)`, `root(x, 0, 3, x^2 - 2)` (where it crosses zero in that stretch), `argmin(x, a, b, …)` `argmax`, `iter(x, x0, n, x - f(x)/deriv(f, x))` (a rule applied n times from x0: step n of an iteration), `integral(t, a, b, …)`, `deriv(t, at, …)`. An `iter` may carry two or three numbers, each by its own rule, every rule reading the numbers as they were before the step: `iter(a, 0, b, 1, n, b, a + b, a)` (starts 0 and 1; each step a becomes b and b becomes a + b; the last argument is what is read after n steps). Bisection's two ends, a point walked through a field, the last two terms of a recurrence.
+ - Small linear algebra: `det(a, b, c, d)` (by rows; nine numbers for 3 by 3), `eig1(a, b, c, d)` `eig2` (the larger and the smaller eigenvalue), `eig1x` `eig1y` `eig2x` `eig2y` (the direction each belongs to, a unit arrow; none when the matrix turns every direction), `sv1` `sv2` with `sv1x` `sv1y` `sv2x` `sv2y` (the ellipse the matrix makes of the unit circle: its half-axes and where they lie), `solvex(a, b, e, c, d, f)` `solvey` (where `ax + by = e` and `cx + dy = f` meet; twelve numbers and `solvez` for three equations; no value when they never meet), `dot(x1, y1, x2, y2)`, `norm(x, y)`. An eigenvector, a crossing point or a half-axis is never typed from your own arithmetic: from these, a matrix or a line on a slider keeps its picture true.
+ - A count over a property (`mean(total)`, `mode`, `sd`, `count` …) reads values the stage worked out too. It counts the things: not a label that stands at a value, not a slider, not writing placed at a point (a formula, a card), not the thing that shows the count.
+ - A line fitted to dots: `slope(x, y)`, `intercept(x, y)`, `corr(x, y)` and `fit(x, y, at)` are the least-squares line through the dots that have both numbers (any two properties: `slope(hours, score)`), how closely the dots keep to it, and its height at a place. Draw it as `path fn={fit(x, y, x)}`; a dot's miss is `{d1.y - fit(x, y, d1.x)}`. Move a dot and the line follows. A dot whose own x or y asks the line (a guess standing on it) is not one of its points.
+--- a/chat/toolbox.md
++++ b/chat/toolbox.md
+@@ -390,7 +390,7 @@
+ ```
+ 
+ ### A method of steps: every step is a value
+-Use for Newton's method, bisection, a fixed point, steps downhill: the steps stand on the picture, and move the start and they all re-flow.
++Use for Newton's method, a fixed point, steps downhill: the steps stand on the picture, and move the start and they all re-flow.
+ Tools: `iter(x, x0, n, rule)` for step n; `root(…)`, `argmin(…)` for where it is heading; `each` for the steps.
+ ```
+ schema axes x=[0,3.2] y=[-2.5,7]
+@@ -403,6 +403,21 @@
+ Say: "A different start, and the steps land on the same place, {root(x, 0, 3, x^2 - 2)}."
+ ```
+ 
++### A method that keeps two numbers
++Use for bisection, the secant method, Euler's steps through a field, a recurrence of two terms: step n is a value, so a slider over n walks the method.
++Tools: `iter(a, a0, b, b0, n, next a, next b, read)`: both rules read the numbers as they were before the step; the last argument is what is read after n steps. Say what a step gives with `{…}`: the stage has every one of them.
++```
++schema axes x=[0.9,2.1] y=[-1.2,2.4]
++mark n param value=0 range=[0,12] set=learner label="halvings"
++mark f path fn={x^2 - 2} label="x² − 2"
++mark lo dot end x={iter(a, 1, b, 2, n, if(((a + b)/2)^2 < 2, (a + b)/2, a), if(((a + b)/2)^2 < 2, b, (a + b)/2), a)} y=0 label="low"
++mark hi dot end x={iter(a, 1, b, 2, n, if(((a + b)/2)^2 < 2, (a + b)/2, a), if(((a + b)/2)^2 < 2, b, (a + b)/2), b)} y=0 label="high"
++Say: "The curve crosses zero somewhere between [lo]one and [hi]two."
++Say: "Each |halving|halving keeps the half that still holds the crossing."
++@halving morph n.value -> 5 3s
++Say: "After five, the ends are {lo.x} and {hi.x}."
++```
++
+ ### A line through points, and how far each one misses
+ Use for least squares, regression, correlation, an outlier: the line is the stage's, so a point that moves pulls it.
+ Tools: `fit(x, y, at)`, `slope`, `intercept`, `corr` over the dots; the line as `path fn={fit(x, y, x)}`; each miss as a square (`rect`) by `each`; one point on a learner's number.

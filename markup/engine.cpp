@@ -627,6 +627,8 @@ void Engine::reset() {
   cam_ = Camera{};
   spc_ = SpaceView{};
   hist_.clear();
+  trailKept_.clear();
+  trailWorked_ = trailWrong_ = 0;
   bornAt_.clear();
   clock_ = 0;
   lastTex_.clear();
@@ -1065,54 +1067,74 @@ struct Counting {
 };
 static const long kCountMost = 200000; // values one reading may take in: past it the count has no value
 
+// What a count reads: one property's values over the things on the stage, or, for a line fitted to dots, the pairs
+// of two properties (x, y, x, y …). Values that are worked out count too (a score that is a draw, a sum of two
+// dice). A thing whose own value is a count of this very property is not one of the things counted, nor is a label
+// or a slider; a count over another property is read (how far each height lies from the mean height). What has no
+// value is left out. False: there is no reading (the asker is one of the things counted, or counts in a circle).
+bool Engine::countValues(const std::vector<std::string> &props, int depth, std::vector<double> &vals) {
+  static thread_local Counting c;
+  const std::string key = props.size() == 1 ? props[0] : props[0] + "~" + props[1]; // (no property's name has a ~)
+  // A count in a form's expression is asked once a run. What it reads cannot change between the runs, so it is
+  // read once for the form: 400 things that each integrate over a count took minutes, re-read 200 times each.
+  if (long long form = boundRun(); c.asking.empty() && form != c.form) { c = Counting{}; c.form = form; }
+  if (c.knot) { gCuts++; return false; }
+  if (!c.asking.empty() && c.asking.back() == key) return false; // asked by one of the things being counted
+  if (std::find(c.asking.begin(), c.asking.end(), key) != c.asking.end()) { c.knot = true; gCuts++; return false; }
+  const bool outermost = c.asking.empty();
+  auto known = c.known.find(key);
+  // While one picture is laid out nothing on the stage changes, and 200 dots that each stand at their distance
+  // from the mean asked for the same 200 values 200 times a frame (18 ms of a frame's 16). They are read once.
+  // Not as things were (a trail), nor for a layer of a 3D field, nor in a form: those have readings of their own.
+  const bool once = outermost && oneLayout_ && !std::isfinite(histT_) && !hasZ_ && !c.form;
+  if (once && known == c.known.end())
+    if (auto laid = counted_.find(key); laid != counted_.end()) known = c.known.emplace(key, laid->second).first;
+  if (known == c.known.end()) {
+    std::vector<double> read;
+    c.asking.push_back(key);
+    CountRead values;
+    for (auto &id : order_) {
+      Mark *m = mark(id);
+      const Value *v[2] = {nullptr, nullptr};
+      bool has = m != nullptr;
+      for (size_t i = 0; has && i < props.size(); i++) {
+        v[i] = findProp(m->props, props[i]);
+        has = v[i] && (v[i]->type == Value::NUM || v[i]->type == Value::EXPR);
+      }
+      if (!has) continue;
+      // the things are counted, not a note that stands at a value ("exactly 5" beside the pile), a slider, or
+      // writing placed at a point (a formula at x=9 is no ninth thing); and a line is fitted to dots: on a plot
+      // an arrow, a box and a curve's rider have an x and a y too
+      static const std::set<std::string> notThings = {"label", "param", "tex", "card", "code"};
+      std::string kind = effectiveKind(*m);
+      if (props.size() == 2 ? kind != "dot" : notThings.count(kind) || isAnnotationKind(kind)) continue;
+      if (c.knot || (c.read += (long)props.size()) > kCountMost) { gCuts++; break; }
+      valuesCounted_ += (long)props.size();
+      double got[2] = {0, 0};
+      bool all = true;
+      for (size_t i = 0; i < props.size(); i++) {
+        got[i] = v[i]->type == Value::NUM ? v[i]->num : num(*v[i], depth);
+        all = all && std::isfinite(got[i]);
+      }
+      if (all) read.insert(read.end(), got, got + props.size());
+    }
+    c.asking.pop_back();
+    const bool sound = !c.knot && c.read <= kCountMost;
+    if (!sound) read.clear();
+    known = c.known.emplace(key, std::move(read)).first;
+    if (once && sound) counted_[key] = known->second;
+  }
+  vals = known->second;
+  if (outermost) { if (c.form) c.knot = false; else c = Counting{}; }
+  return true;
+}
+
 bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, double &out, int depth) {
   static const std::set<std::string> agg = {"mean", "avg", "average", "total", "sum", "maxof", "minof", "count", "median", "mode", "sd", "variance"};
   if (agg.count(name) && args.size() == 1 && args[0]->kind == Expr::VAR) {
-    const std::string &prop = args[0]->name;
-    // Values that are worked out count too (a score that is a draw, a sum of two dice). A thing whose own value
-    // is a count of this very property is not one of the things counted, nor is a label or a slider; a count over
-    // another property is read (how far each height lies from the mean height). What has no value is left out.
-    static thread_local Counting c;
-    // A count in a form's expression is asked once a run. What it reads cannot change between the runs, so it is
-    // read once for the form: 400 things that each integrate over a count took minutes, re-read 200 times each.
-    if (long long form = boundRun(); c.asking.empty() && form != c.form) { c = Counting{}; c.form = form; }
+    std::vector<double> vals;
     out = NAN;
-    if (c.knot) { gCuts++; return true; }
-    if (!c.asking.empty() && c.asking.back() == prop) return true; // asked by one of the things being counted
-    if (std::find(c.asking.begin(), c.asking.end(), prop) != c.asking.end()) { c.knot = true; gCuts++; return true; }
-    const bool outermost = c.asking.empty();
-    auto known = c.known.find(prop);
-    // While one picture is laid out nothing on the stage changes, and 200 dots that each stand at their distance
-    // from the mean asked for the same 200 values 200 times a frame (18 ms of a frame's 16). They are read once.
-    // Not as things were (a trail), nor for a layer of a 3D field, nor in a form: those have readings of their own.
-    const bool once = outermost && oneLayout_ && !std::isfinite(histT_) && !hasZ_ && !c.form;
-    if (once && known == c.known.end())
-      if (auto laid = counted_.find(prop); laid != counted_.end()) known = c.known.emplace(prop, laid->second).first;
-    if (known == c.known.end()) {
-      std::vector<double> read;
-      c.asking.push_back(prop);
-      CountRead values;
-      for (auto &id : order_) {
-        Mark *m = mark(id);
-        const Value *v = m ? findProp(m->props, prop) : nullptr;
-        if (!v || (v->type != Value::NUM && v->type != Value::EXPR)) continue;
-        // the things are counted, not a note that stands at a value ("exactly 5" beside the pile), a slider, or
-        // writing placed at a point (a formula at x=9 is no ninth thing)
-        static const std::set<std::string> notThings = {"label", "param", "tex", "card", "code"};
-        if (std::string kind = effectiveKind(*m); notThings.count(kind) || isAnnotationKind(kind)) continue;
-        if (c.knot || ++c.read > kCountMost) { gCuts++; break; }
-        valuesCounted_++;
-        if (double x = v->type == Value::NUM ? v->num : num(*v, depth); std::isfinite(x)) read.push_back(x);
-      }
-      c.asking.pop_back();
-      const bool sound = !c.knot && c.read <= kCountMost;
-      if (!sound) read.clear();
-      known = c.known.emplace(prop, std::move(read)).first;
-      if (once && sound) counted_[prop] = known->second;
-    }
-    std::vector<double> vals = known->second;
-    if (outermost) { if (c.form) c.knot = false; else c = Counting{}; }
-    if (vals.empty()) { out = NAN; return true; }
+    if (!countValues({args[0]->name}, depth, vals) || vals.empty()) return true;
     double s = 0;
     for (double v : vals) s += v;
     if (name == "total" || name == "sum") out = s;
@@ -1135,6 +1157,21 @@ bool Engine::call(const std::string &name, const std::vector<ExprPtr> &args, dou
       for (double v : vals) sq += (v - mean) * (v - mean);
       out = name == "sd" ? std::sqrt(sq / vals.size()) : sq / vals.size();
     } else out = s / vals.size();
+    return true;
+  }
+  // The least-squares line through the dots that have two numbers: slope(x, y), intercept(x, y), corr(x, y) (how
+  // closely they keep to it), fit(x, y, at) (its height at a place). Read as a count is, so it follows a dot that
+  // moves; a dot whose own number asks the line (a guess standing on it) is not one of its points.
+  static const std::set<std::string> fitted = {"slope", "intercept", "corr", "fit"};
+  if (fitted.count(name) && args.size() == (name == "fit" ? 3u : 2u) && args[0]->kind == Expr::VAR && args[1]->kind == Expr::VAR) {
+    std::vector<double> pairs, xs, ys;
+    out = NAN;
+    if (!countValues({args[0]->name, args[1]->name}, depth, pairs)) return true;
+    for (size_t i = 0; i + 1 < pairs.size(); i += 2) { xs.push_back(pairs[i]); ys.push_back(pairs[i + 1]); }
+    calc::Line line;
+    if (!calc::fitLine(xs, ys, line)) return true; // fewer than two dots, or all at one x: no line is the best
+    out = name == "slope" ? line.slope : name == "intercept" ? line.intercept : name == "corr" ? line.corr
+        : line.intercept + line.slope * eval(*args[2], *this, depth);
     return true;
   }
   // calculus helpers over a path mark: integral(f, a, b), deriv(f, x)
@@ -1236,6 +1273,7 @@ void Engine::clearStage() {
   crossedAs_.clear();
   clearFieldCaches();
   hist_.clear();
+  trailKept_.clear();
   bornAt_.clear();
   ahead_ = Ahead{}; // another scene: the same names are other things
   aheadStale_ = true;
@@ -1475,6 +1513,7 @@ void Engine::noteFresh(const Line &ln) {
 }
 
 void Engine::execLine(const Line &ln) {
+  pastChanged(); // a line can make a thing, hide one, begin a blend: whatever a trail kept is worked out again
   // the planner keeps the most room each thing takes: what this line changed is noted once the line has run
   struct Noted {
     Engine &e;
@@ -2252,6 +2291,7 @@ void Engine::tickActives(float dt) {
     } else if (a.kind == Active::NUM && o) {
       setProp(o->props, a.prop, Value::number(a.from + (a.to - a.from) * e));
     } else if (a.kind == Active::STR && o) {
+      pastChanged(); // a function on its way to another has no history: a rider's past is read off it as it is now
       auto it = o->strBlend.find(a.prop);
       if (it != o->strBlend.end()) it->second.second = e;
       if (auto fb = o->fnBlend.find(a.prop); fb != o->fnBlend.end()) fb->second.second = e;

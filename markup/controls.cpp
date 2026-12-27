@@ -62,7 +62,7 @@ void Engine::pointer(Vector2 p, bool down) {
       if (Mark *m = mark(dragging_)) {
         emit("set " + dragging_ + " " + fmtNum(num(*m, "value")));
         if (Mark *s = shadow_ ? shadow_->mark(dragging_) : nullptr) // {k} spoken later says what the learner set
-          setProp(s->props, "value", Value::number(num(*m, "value")));
+          { setProp(s->props, "value", Value::number(num(*m, "value"))); shadow_->pastChanged(); }
       }
     dragging_.clear();
     return;
@@ -84,6 +84,7 @@ void Engine::pointer(Vector2 p, bool down) {
       if (actives_[i].id == c.id) actives_.erase(actives_.begin() + (long)i);
       else i++;
     setProp(m->props, "value", Value::number(v));
+    pastChanged(); // a learner's number has no history: a trail is the path under the number as it now is
   }
 }
 

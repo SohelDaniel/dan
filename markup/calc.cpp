@@ -1,4 +1,5 @@
 #include "calc.hpp"
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -142,6 +143,87 @@ std::string inBase(double v, int base, int digits) {
   return s;
 }
 
+bool fitLine(const std::vector<double> &x, const std::vector<double> &y, Line &out) {
+  const size_t n = std::min(x.size(), y.size());
+  double mx = 0, my = 0;
+  for (size_t i = 0; i < n; i++) { mx += x[i]; my += y[i]; }
+  mx /= (double)n;
+  my /= (double)n;
+  // about the means, never from the raw sums: far from zero (years, heights in millimetres) those lose the line
+  double sxx = 0, sxy = 0, syy = 0;
+  for (size_t i = 0; i < n; i++) {
+    sxx += (x[i] - mx) * (x[i] - mx);
+    sxy += (x[i] - mx) * (y[i] - my);
+    syy += (y[i] - my) * (y[i] - my);
+  }
+  if (!(sxx > 1e-24 * (double)n * (1 + mx * mx))) return false; // one x for all: one point, none, or a number that is none
+  out.slope = sxy / sxx;
+  out.intercept = my - out.slope * mx;
+  out.corr = syy > 0 ? sxy / std::sqrt(sxx * syy) : NaN;
+  return std::isfinite(out.slope) && std::isfinite(out.intercept);
+}
+
+namespace {
+
+// n equations in n unknowns, each row with its right side last: the unknowns, by elimination with the largest
+// pivot first. False when the rows do not pin one answer down (a pivot that is nothing beside the row it leads)
+bool solved(std::vector<double> m, size_t n, std::vector<double> &x) {
+  auto at = [&](size_t r, size_t c) -> double & { return m[r * (n + 1) + c]; };
+  double scale = 0;
+  for (size_t r = 0; r < n; r++) for (size_t c = 0; c < n; c++) scale = std::fmax(scale, std::fabs(at(r, c)));
+  if (!(scale > 0) || !std::isfinite(scale)) return false;
+  for (size_t k = 0; k < n; k++) {
+    size_t best = k;
+    for (size_t r = k + 1; r < n; r++) if (std::fabs(at(r, k)) > std::fabs(at(best, k))) best = r;
+    if (!(std::fabs(at(best, k)) > 1e-12 * scale)) return false;
+    for (size_t c = 0; c <= n; c++) std::swap(at(k, c), at(best, c));
+    for (size_t r = k + 1; r < n; r++) {
+      double f = at(r, k) / at(k, k);
+      for (size_t c = k; c <= n; c++) at(r, c) -= f * at(k, c);
+    }
+  }
+  x.assign(n, 0);
+  for (size_t k = n; k-- > 0;) {
+    double s = at(k, n);
+    for (size_t c = k + 1; c < n; c++) s -= at(k, c) * x[c];
+    x[k] = s / at(k, k);
+  }
+  return true;
+}
+
+// A direction with one sign: to the right, or straight up. An eigenvector is a line through the origin; drawn as an
+// arrow it needs one of its two ends, the same one every time
+void oneEnd(double &x, double &y) {
+  double len = std::hypot(x, y);
+  x /= len;
+  y /= len;
+  if (x < -1e-12 || (std::fabs(x) <= 1e-12 && y < 0)) { x = -x; y = -y; }
+  if (std::fabs(x) <= 1e-12) x = 0;
+  if (std::fabs(y) <= 1e-12) y = 0;
+}
+
+// The eigenvalues of (a b; c d), larger first, and a unit eigenvector of each. False when they are not real (a turn
+// keeps no direction). A matrix that only scales keeps every direction: the two axes are given.
+bool eigen2(double a, double b, double c, double d, double value[2], double vx[2], double vy[2]) {
+  // from half the diagonal's difference, never trace² - 4 det: for a repeated eigenvalue that is 0 only on paper
+  double half = (a - d) / 2, cross = b * c, disc = half * half + cross;
+  if (disc < 0 && disc > -1e-12 * (half * half + std::fabs(cross))) disc = 0;
+  if (!(disc >= 0)) return false;
+  for (int k = 0; k < 2; k++) {
+    value[k] = (a + d) / 2 + (k == 0 ? 1 : -1) * std::sqrt(disc);
+    // (A - value) v = 0: each row is at right angles to v. The longer row says it better
+    double x1 = b, y1 = value[k] - a, x2 = value[k] - d, y2 = c;
+    bool first = std::hypot(x1, y1) >= std::hypot(x2, y2);
+    vx[k] = first ? x1 : x2;
+    vy[k] = first ? y1 : y2;
+    if (!(std::hypot(vx[k], vy[k]) > 1e-12 * (std::fabs(a) + std::fabs(b) + std::fabs(c) + std::fabs(d)))) { vx[k] = k == 0; vy[k] = k == 1; }
+    oneEnd(vx[k], vy[k]);
+  }
+  return true;
+}
+
+} // namespace
+
 unsigned wholeArgs(const std::string &n) {
   static const std::map<std::string, unsigned> args = {
     {"gcd", 3}, {"lcm", 3}, {"fact", 1}, {"choose", 3}, {"isprime", 1}, {"band", 3}, {"bor", 3}, {"bxor", 3},
@@ -267,6 +349,32 @@ bool fn(const std::string &n, const std::vector<double> &a, double &out) {
     return true;
   }
   if (n == "norm" && (c == 2 || c == 3)) { out = c == 2 ? std::hypot(a[0], a[1]) : std::hypot(a[0], a[1], a[2]); return true; }
+  // the unit eigenvector of the larger (eig1x, eig1y) and of the smaller (eig2x, eig2y) eigenvalue of (a b; c d)
+  if ((n == "eig1x" || n == "eig1y" || n == "eig2x" || n == "eig2y") && c == 4) {
+    double value[2], vx[2], vy[2];
+    const int k = n[3] == '1' ? 0 : 1;
+    out = eigen2(a[0], a[1], a[2], a[3], value, vx, vy) ? (n[4] == 'x' ? vx[k] : vy[k]) : NaN;
+    return true;
+  }
+  // What a matrix makes of the unit circle is an ellipse: sv1 and sv2 are its half-axes, the longer first (the
+  // singular values), and (sv1x, sv1y), (sv2x, sv2y) the unit directions they lie along. Those are the eigenvalues'
+  // roots and the eigenvectors of the matrix times its own transpose, which is symmetric: always real
+  if (n.size() >= 3 && n.compare(0, 2, "sv") == 0 && (n[2] == '1' || n[2] == '2') && (n.size() == 3 || (n.size() == 4 && (n[3] == 'x' || n[3] == 'y'))) && c == 4) {
+    double value[2], vx[2], vy[2];
+    out = NaN;
+    if (eigen2(a[0] * a[0] + a[1] * a[1], a[0] * a[2] + a[1] * a[3], a[0] * a[2] + a[1] * a[3], a[2] * a[2] + a[3] * a[3], value, vx, vy)) {
+      const int k = n[2] == '1' ? 0 : 1;
+      out = n.size() == 3 ? std::sqrt(std::fmax(value[k], 0.0)) : n[3] == 'x' ? vx[k] : vy[k];
+    }
+    return true;
+  }
+  // a system solved: solvex(a, b, e,  c, d, f) is the x of ax + by = e, cx + dy = f (solvey its y); with twelve
+  // numbers, three equations in x, y and z. Not a number when the rows do not pin one answer down
+  if ((n == "solvex" || n == "solvey" || n == "solvez") && (c == 6 || c == 12) && !(n == "solvez" && c == 6)) {
+    std::vector<double> x;
+    out = solved(a, c == 6 ? 2 : 3, x) ? x[(size_t)(n[5] - 'x')] : NaN;
+    return true;
+  }
   return false;
 }
 

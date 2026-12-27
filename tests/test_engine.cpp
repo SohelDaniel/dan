@@ -4642,3 +4642,181 @@ TEST_CASE("ahead: a pointer under a row of cells that arrives later is measured 
   CHECK(ahead.scaleNow() == doctest::Approx(needs.scaleNow()).epsilon(0.01));
   CHECK(opened == doctest::Approx(ahead.scaleNow()).epsilon(0.002)); // and it stood at that scale from its first sentence
 }
+
+// ---------------------------------------------------------------- the engine solves the law (2026-12-26)
+
+TEST_CASE("a line fitted to the dots on the stage: its slope, where it starts, and its height at a place") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,6] y=[0,10]\nmark a dot pt x=1 y=2\nmark b dot pt x=2 y=2\nmark c dot pt x=3 y=5\n"
+            "mark l path fn={fit(x, y, x)} label=\"best line\"\n"
+            "mark out label x=5 y=1 s={slope(x, y)} i={intercept(x, y)} r={corr(x, y)} at4={fit(x, y, 4)}\n");
+  // means 2 and 3; the slope is 3/2, and the line goes through the means
+  CHECK(valueOf(e, "out", "s") == doctest::Approx(1.5));
+  CHECK(valueOf(e, "out", "i") == doctest::Approx(0).scale(1));
+  CHECK(valueOf(e, "out", "at4") == doctest::Approx(6));
+  CHECK(valueOf(e, "out", "r") == doctest::Approx(3 / std::sqrt(2 * 6.0)));
+  CHECK(asked(e, "l(4)") == doctest::Approx(6)); // the curve drawn from it is that line
+  CHECK(asked(e, "l(0)") == doctest::Approx(0).scale(1));
+  CHECK(e.valueShown("slope(x, y)") == "1.5"); // whole numbers went in: what comes out is not written as one
+  CHECK(asked(e, "mean(x) + slope(x, y)") == doctest::Approx(3.5)); // a count of x beside it reads the x's, not the pairs
+  // it follows a dot that moves
+  e.appendText("morph c.y -> 8\n");
+  e.runToEnd();
+  CHECK(valueOf(e, "out", "s") == doctest::Approx(3));
+  CHECK(valueOf(e, "out", "i") == doctest::Approx(-2));
+  CHECK(asked(e, "l(4)") == doctest::Approx(10));
+  // and one more dot is one more point
+  e.appendText("mark d dot pt x=4 y=8\n");
+  e.runToEnd();
+  CHECK(valueOf(e, "out", "s") == doctest::Approx(2.4)); // (1,2) (2,2) (3,8) (4,8): 12 over 5
+}
+
+TEST_CASE("a fitted line's points are the dots with both numbers: not a guess standing on it, not a note, not an arrow") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,6] y=[0,10]\nmark a dot pt x=1 y=2\nmark b dot pt x=2 y=2\nmark c dot pt x=3 y=5\n"
+            "mark guess dot at x=5 y={fit(x, y, 5) + 2}\n"                    // two above the line at five: it asks the line
+            "mark t tex tex=\"y = a + b x\" x=5 y=9\nmark n label x=0 y=9 text=\"a note\"\n" // writing placed at a point
+            "mark v vector x=6 y=0\nmark rider dot on=l x=4\n"                 // an arrow; a dot riding the curve (it has no y)
+            "mark l path fn={fit(x, y, x)}\nmark out label x=5 y=1 s={slope(x, y)}\n");
+  CHECK(valueOf(e, "out", "s") == doctest::Approx(1.5));
+  CHECK(valueOf(e, "guess", "y") == doctest::Approx(9.5));
+  // the numbers may be any two the dots carry, and may be worked out
+  Engine made(instant());
+  played(made, "each k in 1..6: mark s{k} dot student hours={k} score={50 + 6*k + if(k == 3, 0, 0)}\n"
+               "mark out label s={slope(hours, score)} i={intercept(hours, score)} r={corr(hours, score)}\n");
+  CHECK(valueOf(made, "out", "s") == doctest::Approx(6));
+  CHECK(valueOf(made, "out", "i") == doctest::Approx(50));
+  CHECK(valueOf(made, "out", "r") == doctest::Approx(1));
+}
+
+TEST_CASE("the misses of a fitted line and the squares on them are worked out by the stage, once a picture") {
+  // under every dot its foot on the line: thirty feet that each ask the line, which is read once for a picture
+  // (the feet are dots too, and are read to learn that they ask the line: 60 dots, two numbers each)
+  const std::string scene = "schema axes x=[0,31] y=[0,40]\n"
+                            "each k in 1..30: mark d{k} dot pt x={k} y={k + 3*rand(k)}\n"
+                            "each k in 1..30: mark f{k} dot foot x={k} y={fit(x, y, k)} sq={(d{k}.y - fit(x, y, k))^2}\n";
+  Engine many(live());
+  timed(many, scene);
+  runOut(many);
+  CHECK(many.valuesCounted() >= 120);
+  CHECK(many.valuesCounted() <= 2 * 120); // 3600 when every foot had the dots read for itself
+  Engine e(instant());
+  played(e, scene);
+  // a count of x read for the same picture is another reading than the pairs: a note at the mean of the x's
+  // (1, 2, 3 and 6: three across from 6) and a dot the line carries to x = 6 are both drawn where they belong
+  Engine two(live());
+  timed(two, "schema axes x=[0,8] y=[0,8]\nmark a dot pt x=1 y=1\nmark b dot pt x=2 y=2\nmark c dot pt x=3 y=3\n"
+             "mark mid label x={mean(x)} y=7 text=\"mean\"\nmark far dot on x=6 y={fit(x, y, 6)} label=\"\"\n");
+  runOut(two);
+  const float across = bodyCentre(two, "b").x - bodyCentre(two, "a").x, up = bodyCentre(two, "a").y - bodyCentre(two, "b").y;
+  CHECK(bodyCentre(two, "far").x - bodyCentre(two, "mid").x == doctest::Approx(3 * across).epsilon(0.02));
+  CHECK(bodyCentre(two, "c").y - bodyCentre(two, "far").y == doctest::Approx(3 * up).epsilon(0.02)); // the line through (1,1) (2,2) (3,3), at 6
+  // the least of all lines: the squares add up to less than for a line a little steeper, or a little higher
+  double best = asked(e, "total(sq)"), s = asked(e, "slope(x, y)"), i = asked(e, "intercept(x, y)");
+  auto squares = [&](double slope, double start) {
+    double sum = 0;
+    for (int k = 1; k <= 30; k++) sum += std::pow(asked(e, "d" + std::to_string(k) + ".y") - (start + slope * k), 2);
+    return sum;
+  };
+  CHECK(best == doctest::Approx(squares(s, i)));
+  CHECK(squares(s + 0.01, i) > best);
+  CHECK(squares(s - 0.01, i) > best);
+  CHECK(squares(s, i + 0.1) > best);
+  CHECK(squares(s, i - 0.1) > best);
+}
+
+TEST_CASE("a point the learner drags pulls the fitted line; too few points have no line, and the stage says so") {
+  Engine e(instant());
+  played(e, "schema axes x=[0,6] y=[0,10]\nmark h param value=5 range=[0,10] set=learner label=\"height\"\n"
+            "mark a dot pt x=1 y=2\nmark b dot pt x=2 y=2\nmark c dot pt x=3 y={h}\nmark l path fn={fit(x, y, x)}\n");
+  CHECK(e.sliderOf("c") == "h"); // the dot is the learner's to move
+  CHECK(asked(e, "slope(x, y)") == doctest::Approx(1.5));
+  e.appendText("mark h value=8\n"); // (what a drag of the dot sets)
+  e.runToEnd();
+  CHECK(asked(e, "slope(x, y)") == doctest::Approx(3));
+  CHECK(asked(e, "l(4)") == doctest::Approx(10));
+  // one point, or all of them over one place: no line is the best, the value is no number and is said to be none
+  Engine one(instant());
+  played(one, "schema axes x=[0,6] y=[0,10]\nmark a dot pt x=1 y=2\nmark g dot at x=4 y={fit(x, y, 4)}\nSay: \"The slope is {slope(x, y)}.\"\nSay: \"Done.\"\n");
+  CHECK(std::isnan(asked(one, "slope(x, y)")));
+  CHECK(std::isnan(asked(one, "fit(x, y, 4)")));
+  CHECK(hasLint(one, "{slope(x, y)} has no value on stage"));
+  one.readback(); // (what a check reads: every worked-out number, and the ones that are none)
+  CHECK(hasLint(one, "value: g.y"));
+  Engine tower(instant());
+  played(tower, "schema axes x=[0,6] y=[0,10]\nmark a dot pt x=2 y=1\nmark b dot pt x=2 y=5\nmark c dot pt x=2 y=9\nmark out label s={slope(x, y)}\n");
+  CHECK(std::isnan(valueOf(tower, "out", "s")));
+  // and the scene reads back as it was written
+  Engine back(instant());
+  played(back, "schema axes x=[0,6] y=[0,10]\nmark a dot pt x=1 y=2\nmark b dot pt x=2 y=2\nmark l path fn={fit(x, y, x)}\n");
+  CHECK(back.readback().find("fit(x, y, x)") != std::string::npos);
+}
+
+// ---------------------------------------------------------------- a trail's past is kept
+TEST_CASE("a trail's past is worked out once, not at every frame") {
+  // a point placed by a method of forty steps, drawn with its whole path: before, every point of the path was
+  // worked out again at every frame (some 30,000 here), and a lesson with a hundred steps played at a third of
+  // its speed
+  Engine e(live());
+  REQUIRE(e.loadText("schema axes x=[0,10] y=[0,10]\nmark t param value=0\n"
+                     "mark p dot x={t} y={5 + iter(a, 1, b, 2, 40, a + 0.01*b, b - 0.01*a, a)*sin(t)} trail=all\n"
+                     "morph t.value -> 8 4s ease=linear\n"));
+  for (int i = 0; i < 240; i++) { e.update(1.f / 60); e.picture(); }
+  CHECK(e.trailPointsWorked() > 250);  // four seconds, a point every 64th of one
+  CHECK(e.trailPointsWorked() < 3000); // each once, and the trail's two ends at every asking
+}
+
+// every point a trail takes from memory, worked out again and held against it, over a scene and what follows it
+static long trailsWrong(Engine &e, const std::string &text, const std::function<void()> &then = nullptr) {
+  e.checkTrails(true);
+  REQUIRE(e.loadText(text));
+  for (int i = 0; i < 200; i++) { e.update(1.f / 60); e.picture(); }
+  if (then) then();
+  for (int i = 0; i < 100; i++) { e.update(1.f / 60); e.picture(); }
+  REQUIRE(e.trailPointsWorked() > 2000); // (the check did run)
+  return e.trailsWrong();
+}
+
+TEST_CASE("what a trail kept is what it would work out afresh, whatever changes the past") {
+  const std::string walk = "schema axes x=[0,10] y=[0,10]\nmark t param value=0\n";
+  SUBCASE("a number on its way, a thing given another value, a second walk") {
+    Engine e(live());
+    CHECK(trailsWrong(e, walk + "mark c param value=1\nmark p dot x={t} y={c*t} trail=all\nmorph t.value -> 4 2s ease=linear\n"
+                                "mark c value=2\nmorph t.value -> 8 1s\n") == 0);
+  }
+  SUBCASE("a line that changes what the past is read from: a place written as an expression is given a morph") {
+    Engine e(live());
+    CHECK(trailsWrong(e, walk + "mark p dot x={t} y={t} trail=all\nmorph t.value -> 4 2s ease=linear\nmorph p.y -> 1 1s\n") == 0);
+  }
+  SUBCASE("a curve on its way to another, under a rider that has walked it") {
+    Engine e(live());
+    CHECK(trailsWrong(e, "schema axes x=[0,6] y=[0,6]\nmark f path fn={x}\nmark q dot on=f x=1 trail=all\n"
+                         "morph q.x -> 5 2s\nmorph f.fn -> {x*x/5} 2s\n") == 0);
+  }
+  SUBCASE("a learner's slider: the path is the path under the number as it now is") {
+    Engine e(live());
+    CHECK(trailsWrong(e, walk + "mark k param value=1 range=[0,2] label=\"k\" set=learner\nmark p dot x={t} y={k*t} trail=all\n"
+                                "morph t.value -> 4 2s ease=linear\n",
+                      [&] {
+                        for (float x = 0; x < 1280; x += 16) { e.pointer({x, 700}, true); e.update(1.f / 60); e.picture(); }
+                        e.pointer({1279, 700}, false);
+                      }) == 0);
+    CHECK(valueOf(e, "k") == doctest::Approx(2));
+  }
+  SUBCASE("a learner's hand on the thing itself") {
+    Engine e(live());
+    initFonts();
+    e.touchable(true);
+    Vector2 at{0, 0};
+    CHECK(trailsWrong(e, "schema axes x=[0,10] y=[0,10]\nmark t param value=0\n"
+                         "mark k param value=1 range=[0,2] label=\"k\" set=learner\nmark p dot x={t} y={2 + k*t} trail=all label=\"p\"\n"
+                         "morph t.value -> 4 2s ease=linear\n",
+                      [&] {
+                        hand(e, {3, 3}, 0.1f); // the pointer is seen once, in a corner
+                        CHECK(e.sliderOf("p") == "k");
+                        at = spotOf(e, "p");
+                        dragHand(e, at, {at.x, at.y - 120}, 0.5f, [&] { e.picture(); });
+                      }) == 0);
+    CHECK(valueOf(e, "k") > 1.2);
+  }
+}

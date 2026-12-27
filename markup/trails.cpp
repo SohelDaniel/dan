@@ -13,6 +13,7 @@
 #include "viz/viz.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace mk {
 
@@ -139,12 +140,39 @@ std::vector<std::vector<StripPt>> Engine::trailRuns(Mark &m) {
   Vector2 last{};
   bool have = false;
   double maxJump = std::max(40.0, 2400.0 * h); // a jump this big in one sample is a teleport, not motion
-  for (double t : ts) {
+  auto whereAt = [&](double t) {
     histT_ = t;
     bool hx, hy, hz;
-    double x = num(m, "x", &hx), y = num(m, "y", &hy), z = space ? num(m, "z", &hz) : 0;
+    TrailPoint w;
+    w.x = num(m, "x", &hx), w.y = num(m, "y", &hy), w.z = space ? num(m, "z", &hz) : 0;
     histT_ = NAN;
-    if (!hx || !hy || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) { flush(); have = false; continue; }
+    w.there = hx && hy && std::isfinite(w.x) && std::isfinite(w.y) && std::isfinite(w.z);
+    trailWorked_++;
+    return w;
+  };
+  TrailKept &kept = trailKept_[m.id];
+  if (kept.as != pastAs_ || kept.at.size() > 4 * ts.size() + 64) { // (a coarser grid leaves points nobody asks for)
+    kept.at.clear();
+    kept.as = pastAs_;
+  }
+  for (size_t i = 0; i < ts.size(); i++) {
+    const double t = ts[i];
+    TrailPoint at;
+    if (i == 0 || i + 1 == ts.size()) at = whereAt(t); // a trail's two ends move with the clock: not kept
+    else {
+      unsigned long long key;
+      std::memcpy(&key, &t, sizeof key);
+      auto [it, fresh] = kept.at.try_emplace(key);
+      if (fresh) it->second = whereAt(t);
+      else if (trailCheck_) {
+        const TrailPoint now = whereAt(t);
+        const TrailPoint &was = it->second;
+        if (now.there != was.there || (now.there && (now.x != was.x || now.y != was.y || now.z != was.z))) trailWrong_++;
+      }
+      at = it->second;
+    }
+    if (!at.there) { flush(); have = false; continue; }
+    const double x = at.x, y = at.y, z = at.z;
     Vector2 P = axes_.toScreen((float)x, (float)y);
     if (space) { viz::Projected q = spc_.proj.project({x, y, z}); P = {(float)q.x, (float)q.y}; }
     if (have && len(P - last) > maxJump) flush();

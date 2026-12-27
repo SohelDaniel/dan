@@ -31,6 +31,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace mk {
@@ -490,6 +491,11 @@ public:
   double curveAt(const std::string &id, double x) { Mark *m = mark(id); return m ? pathAt(*m, x) : NAN; } // tests
   std::string valueShown(const std::string &inner) { return valueText(inner); } // tests: a \val{…} as it is written now
   long valuesCounted() const { return valuesCounted_; } // tests: the values the counts read for the last picture laid out
+  // tests: how many points of trails were worked out since the script was loaded; with checkTrails(true) every
+  // point taken from memory is worked out too, and trailsWrong() counts those that came out different
+  long trailPointsWorked() const { return trailWorked_; }
+  void checkTrails(bool on) { trailCheck_ = on; }
+  long trailsWrong() const { return trailWrong_; }
   float scaleNow() const { return zoom_; }               // the scale the stage is drawn at (1: as laid out): the trace, tests
   size_t stretchNow() const;                             // the step that opened the stretch of the script being played (a `scene` or `part` line; 0: the first)
   bool knowsAhead() const { return ahead_.known; }       // tests: the picture to come is known (the feature `ahead`)
@@ -759,11 +765,12 @@ private:
   std::string valueText(const std::string &expr);  // a value as shown and spoken: integers stay integers
   const Value &valExpr(const std::string &inner);  // the expression inside a \val{…}, read once
   double arriving(const std::string &id, const std::string &prop, double v) const; // a number read as a whole number while it moves between two
+  bool countValues(const std::vector<std::string> &props, int depth, std::vector<double> &vals); // what a count reads (a fit: pairs)
   bool readWhole(const std::string &id);           // the stage reads this thing as a whole number somewhere: a count
   bool overCounts(const Expr &e);                  // an expression over counts only, that makes whole numbers of them
   std::set<std::string> counts_;                   // the things so read, worked out once...
   bool countsKnown_ = false;                       // ...until a line changes what is written
-  std::map<std::string, std::vector<double>> counted_; // a property's values as a count reads them (mean(roll)), kept while one picture is laid out
+  std::map<std::string, std::vector<double>> counted_; // a property's values as a count reads them (mean(roll); "x~y": a fit's pairs), kept while one picture is laid out
   bool oneLayout_ = false;                         // ...which is now
   long valuesCounted_ = 0;                         // how many values the counts read for that picture
   TexPtr texNow(const Mark &m);                     // current layout (last good one while typesetting)
@@ -1183,6 +1190,17 @@ private:
   std::map<std::string, std::vector<HistSeg>> hist_; // by "id.prop"
   std::map<std::string, double> bornAt_;
   double histT_ = NAN;        // when finite, num() reads properties as they were at this time
+  // Where a trail's thing was at a past moment, kept: the past does not change, so a point is worked out once and
+  // not at every frame (a thing placed by a method of a hundred steps, 1,500 points a trail: the stage played at
+  // a third of its speed). Kept by the sample's time, for as long as nothing a past value is read from changes
+  // outside the history (pastChanged): then every trail is worked out afresh, as it always was.
+  struct TrailPoint { double x = 0, y = 0, z = 0; bool there = false; };
+  struct TrailKept { unsigned long as = 0; std::unordered_map<unsigned long long, TrailPoint> at; };
+  std::map<std::string, TrailKept> trailKept_;
+  unsigned long pastAs_ = 1;  // counted on by pastChanged
+  void pastChanged() { pastAs_++; }
+  long trailWorked_ = 0, trailWrong_ = 0;
+  bool trailCheck_ = false;
   float frameDt_ = 0;
   void recordActive(const Active &a, const Value &before);
   void recordSet(const std::string &id, const std::string &prop, const Value &before, const Value &after);

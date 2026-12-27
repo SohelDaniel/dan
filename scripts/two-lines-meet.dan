@@ -1,0 +1,14 @@
+# A system the stage solves: two equations are two lines, and the answer is where they meet. Tilt one and it moves.
+title "What does solving two equations at once mean?"
+schema axes x=[-1,6] y=[-1,6]
+
+mark m param value=1 range=[-0.5,1.5] set=learner label="second line's slope"
+mark one path fn={5 - x} label="x + y = 5"
+mark two path fn={m*x - 1} label="y = m x − 1"
+mark meet dot answer x={solvex(1, 1, 5, -m, 1, -1)} y={solvey(1, 1, 5, -m, 1, -1)} label="both true here"
+mark t tex tex="x = \val{meet.x} \qquad y = \val{meet.y}"
+Say: "Each equation is a [one]line: every point on it makes that equation true."
+Say: "Only one point is on [two]both. That [meet]point, x {meet.x} and y {meet.y}, is the solution."
+Say: "|Tilt|Tilt the second line, and the answer slides along the first."
+@Tilt morph m.value -> 0.25 2.5s
+Say: "Now they meet at x {meet.x}."

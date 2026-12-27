@@ -200,9 +200,21 @@ bool builtin(const std::string &n, const std::vector<double> &a, double &out) {
 
 // The forms that bind a name: sum(k, 1, n, 1/k^2) is 1/k² added up for k from 1 to n. The first argument is the
 // name and the last the expression it runs through; inside it the name is that number, whatever else is called so.
-enum class Bound { None, Sum, Prod, Root, ArgMin, ArgMax, Iter, Integral, Deriv };
+//
+// An iteration may carry two or three numbers from step to step: iter(lo, 0, hi, 2, n, <next lo>, <next hi>, <what
+// to read>). Each name with its start, the count of steps, a rule for each name, and last what is read after the
+// steps. The rules and what is read are in the names' scope; the starts and the count are not.
+enum class Bound { None, Sum, Prod, Root, ArgMin, ArgMax, Iter, Integral, Deriv, Carry };
+// how many numbers a carried iteration carries (0: it is none)
+size_t carries(const Expr &e) {
+  if (e.kind != Expr::CALL || e.name != "iter" || (e.args.size() != 8 && e.args.size() != 11)) return 0;
+  const size_t m = e.args.size() == 8 ? 2 : 3;
+  for (size_t i = 0; i < m; i++) if (e.args[2 * i]->kind != Expr::VAR) return 0;
+  return m;
+}
 Bound boundForm(const Expr &e) {
   if (e.kind != Expr::CALL || e.args.empty() || e.args[0]->kind != Expr::VAR) return Bound::None;
+  if (carries(e)) return Bound::Carry;
   if (e.args.size() == 3) return e.name == "deriv" ? Bound::Deriv : Bound::None; // deriv(x, 2, x^3): the slope at 2
   if (e.args.size() != 4) return Bound::None;
   static const std::pair<const char *, Bound> forms[] = {{"sum", Bound::Sum}, {"prod", Bound::Prod}, {"root", Bound::Root},
@@ -221,6 +233,7 @@ void readAs(Expr &call) {
   if (call.name == "if" && call.args.size() == 3) call.same = 0b110;
   else if (form == Bound::Sum || form == Bound::Prod) call.whole = 0b110;
   else if (form == Bound::Iter) call.whole = 0b100;
+  else if (form == Bound::Carry) call.whole = 1u << (2 * carries(call));
   else if (form != Bound::None) return;
   else if (passes.count(call.name)) call.same = ~0u;
   else call.whole = calc::wholeArgs(call.name);
@@ -237,7 +250,34 @@ thread_local int inside = 0, runs = 0; // the forms being worked out now, one in
 thread_local long long outermost = 0;  // a number for each outermost one
 thread_local long cuts = 0;            // answers cut short for where they were asked: a form's runs spent, an expression too deep
 
+// iter carrying two or three numbers. Every rule is worked out from the numbers as they were before the step, and
+// then all of them move at once: bisection's two ends, a point in a field, the last two of a recurrence
+double carried(const Expr &e, EvalCtx &ctx, int depth) {
+  const size_t m = carries(e);
+  std::vector<double> now(m), next(m);
+  for (size_t i = 0; i < m; i++) now[i] = eval(*e.args[2 * i + 1], ctx, depth); // the starts: outside the names' scope
+  double steps;
+  { ReadAs as(ctx, true); steps = eval(*e.args[2 * m], ctx, depth); }
+  if (inside++ == 0) { runs = 0; outermost++; }
+  const size_t slot = ctx.locals.size(); // by place: a form inside this one grows the list
+  for (size_t i = 0; i < m; i++) ctx.locals.emplace_back(e.args[2 * i]->name, now[i]);
+  double out = NaN;
+  if (std::isfinite(steps) && steps >= 0 && std::round(steps) <= kRuns) {
+    for (int k = 0, n = (int)std::round(steps); k < n && runs <= kRuns; k++) {
+      if (runs >= kRuns) { runs = kRuns + 1; cuts++; break; } // spent: counted no further, so it cannot run over
+      runs++;
+      for (size_t i = 0; i < m; i++) next[i] = eval(*e.args[2 * m + 1 + i], ctx, depth);
+      for (size_t i = 0; i < m; i++) ctx.locals[slot + i].second = next[i];
+    }
+    if (runs <= kRuns) out = eval(*e.args.back(), ctx, depth);
+  }
+  ctx.locals.resize(slot);
+  inside--;
+  return runs > kRuns ? NaN : out;
+}
+
 double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
+  if (form == Bound::Carry) return carried(e, ctx, depth);
   // what stands before the expression is read outside the name's scope: the ends of a range are not in it
   auto end = [&](size_t i) { ReadAs as(ctx, argWhole(e, i, false)); return eval(*e.args[i], ctx, depth); };
   const double a = end(1), b = form == Bound::Deriv ? 0 : end(2);
@@ -329,6 +369,7 @@ double bound(Bound form, const Expr &e, EvalCtx &ctx, int depth) {
     out = (lo + hi) / 2;
     break;
   }
+  case Bound::Carry: // (worked out above)
   case Bound::None: break;
   }
   ctx.locals.pop_back();
@@ -431,6 +472,13 @@ void exprWholeNames(const Expr &e, std::vector<std::string> &out, bool whole) {
 
 bool exprUses(const Expr &e, const std::string &name) {
   if (e.kind == Expr::VAR && e.name == name) return true;
+  if (const size_t m = carries(e)) { // its own names inside its rules and what it reads; its starts and its count are outside
+    bool own = false;
+    for (size_t i = 0; i < m; i++) own = own || e.args[2 * i]->name == name;
+    for (size_t i = 0; i < e.args.size(); i++)
+      if (!(own && (i > 2 * m || (i < 2 * m && i % 2 == 0))) && exprUses(*e.args[i], name)) return true;
+    return false;
+  }
   const bool binds = boundForm(e) != Bound::None && e.args[0]->name == name; // its own name inside its expression
   for (size_t i = binds ? 1 : 0; i + (binds ? 1 : 0) < e.args.size(); i++) if (exprUses(*e.args[i], name)) return true;
   return false;

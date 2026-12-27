@@ -100,6 +100,7 @@ void Engine::handNumber(Vector2 by) {
     if (actives_[i].id == hand_.param) actives_.erase(actives_.begin() + (long)i);
     else i++;
   setProp(k->props, "value", Value::number(std::clamp(std::round(hand_.value / step) * step, lo, hi)));
+  pastChanged(); // as a slider's knob does
 }
 
 // ---------------------------------------------------------------- a 3D view, turned

@@ -606,8 +606,9 @@ Say what a value is and the stage computes it, live: move a number it leans on a
 - Chance: `binompmf(k, n, p)` `binomcdf` `poissonpmf(k, mean)` `poissoncdf` `geompmf(k, p)` `normalpdf(x, mean, sd)` `normalcdf` `exppdf(x, rate)` `expcdf`.
 - Draws: `rand(i)` in 0 to 1, `randint(a, b, i)`, `coin(p, i)` (1 with chance p), `randn(i)`. Draw number i is the same number whenever it is asked, so a picture never reshuffles; one more index is another stream (`randint(1,6,k,2)`: the second die of roll k). A draw follows what it is given: slide `p` and the same flips come up heads more often.
 - Forms that bring a name of their own: `sum(k, 1, n, 1/k^2)`, `prod(k, 1, n, k)`, `root(x, 0, 3, x^2 - 2)` (where it crosses zero in that stretch), `argmin(x, a, b, …)` `argmax`, `iter(x, x0, n, x - f(x)/deriv(f, x))` (a rule applied n times from x0: step n of an iteration), `integral(t, a, b, …)`, `deriv(t, at, …)`.
-- Small linear algebra: `det(a, b, c, d)` (by rows; nine numbers for 3 by 3), `eig1(a, b, c, d)` `eig2` (the larger and the smaller eigenvalue), `dot(x1, y1, x2, y2)`, `norm(x, y)`.
+- Small linear algebra: `det(a, b, c, d)` (by rows; nine numbers for 3 by 3), `eig1(a, b, c, d)` `eig2` (the larger and the smaller eigenvalue), `eig1x` `eig1y` `eig2x` `eig2y` (the direction each belongs to, a unit arrow; none when the matrix turns every direction), `sv1` `sv2` with `sv1x` `sv1y` `sv2x` `sv2y` (the ellipse the matrix makes of the unit circle: its half-axes and where they lie), `solvex(a, b, e, c, d, f)` `solvey` (where `ax + by = e` and `cx + dy = f` meet; twelve numbers and `solvez` for three equations; no value when they never meet), `dot(x1, y1, x2, y2)`, `norm(x, y)`. An eigenvector, a crossing point or a half-axis is never typed from your own arithmetic: from these, a matrix or a line on a slider keeps its picture true.
 - A count over a property (`mean(total)`, `mode`, `sd`, `count` …) reads values the stage worked out too. It counts the things: not a label that stands at a value, not a slider, not writing placed at a point (a formula, a card), not the thing that shows the count.
+- A line fitted to dots: `slope(x, y)`, `intercept(x, y)`, `corr(x, y)` and `fit(x, y, at)` are the least-squares line through the dots that have both numbers (any two properties: `slope(hours, score)`), how closely the dots keep to it, and its height at a place. Draw it as `path fn={fit(x, y, x)}`; a dot's miss is `{d1.y - fit(x, y, d1.x)}`. Move a dot and the line follows. A dot whose own x or y asks the line (a guess standing on it) is not one of its points.
 
 `each k in 1..40: line` writes the line once for every whole number from 1 to 40 with the number filled in: in an id (`r{k}`, `h{k-1}`), a value (`x={k/10}`), an expression (`total={randint(1,6,k)}`), a name inside one (`{h{k}.height - mean(height)}`). At most 200 lines. Cued (`@word each …`) they all arrive on that word; an `each` in an `each` makes rows of columns (400 lines at most, three deep). The things are one kind, so one colour, and carry no names unless the line gives a label.
 
@@ -623,6 +624,9 @@ each k in 1..100: mark q{k} dot sofar x={k} y={sum(i, 1, k, randint(1,6,i))/k}  
 
 each k in 0..4: mark s{k} dot step x={iter(x, x0, k, x - (x^2 - 2)/(2x))} y=0     # Newton's steps from x0: move x0 and they all re-flow
 each k in 0..3: mark c{k} box bit value={bit(unsigned(a + b, 4), 3 - k)} label="2^{3 - k}"   # the bits of a sum, live
+
+mark best path fn={fit(x, y, x)} label="best line"                                # the least-squares line through the dots on the plot: drag one and it follows
+mark meet dot answer x={solvex(1, 1, 5, -m, 1, -1)} y={solvey(1, 1, 5, -m, 1, -1)}  # where x + y = 5 and y = m x - 1 meet: slide m and it moves
 ```
 
 ### Formulas

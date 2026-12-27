@@ -38,16 +38,17 @@ end: takeaway | question | offer | none
 ## Numbers the stage works out
 
 When a number comes from a rule you can state in a line (a sum, a root, a step of an iteration, a chance, a bit
-pattern, a roll of dice, the mean of what is on the stage), state the rule and let the stage compute it: "Values the
-stage works out" in the language reference. It is exact, it is live (a slider or a morph moves everything that leans
+pattern, a roll of dice, the mean of what is on the stage, the best line through points, where two lines meet, the
+directions a matrix keeps), state the rule and let the stage compute it: "Values the stage works out" in the
+language reference. It is exact, it is live (a slider or a morph moves everything that leans
 on it), and it cannot disagree with the picture. Say such a value with `{…}`, never from your own arithmetic: "the
-mean is {mean(total)}", "the tallest pile is at {mode(total)}". Random draws won't always do what you expect, so
+mean is {mean(total)}", "the tallest pile is at {mode(total)}". The same for a number you would work out in your head
+on the way (how far a step misses, a ratio, a slope between two points): write it as `{…}` and the stage has it. Random draws won't always do what you expect, so
 anything you say about them is read off the stage the same way. Many things of one kind are one `each` line.
 
 ## Computing: a python block, for what a rule in one line can't say
 
-When the data comes from a process that carries state from step to step (the passes of a sort, a walk, a search, a
-fit), compute it instead of guessing: put a python block before the scene.
+When the data comes from a process that carries state from step to step (the passes of a sort, a walk, a search), compute it instead of guessing: put a python block before the scene.
 
 ````
 ```python id=walk seed=7

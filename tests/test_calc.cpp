@@ -524,3 +524,200 @@ TEST_CASE("each: a comment after it, values written with spaces, rows of one kin
   Script braces; // thirty thousand brackets inside each other are refused, not followed down (it took the stack)
   CHECK(!braces.parse("each k in 1..1: mark a{k} dot x=" + std::string(30000, '{') + "k" + std::string(30000, '}') + " y=1\n"));
 }
+
+// ---------------------------------------------------------------- the engine solves the law (2026-12-26)
+
+TEST_CASE("a fit: the least-squares line through points, and how closely they keep to it") {
+  calc::Line l;
+  // points on a line give that line, and keep to it wholly
+  REQUIRE(calc::fitLine({0, 1, 2, 3}, {1, 3, 5, 7}, l));
+  CHECK(l.slope == Approx(2));
+  CHECK(l.intercept == Approx(1));
+  CHECK(l.corr == Approx(1));
+  REQUIRE(calc::fitLine({0, 1, 2}, {4, 2, 0}, l));
+  CHECK(l.slope == Approx(-2));
+  CHECK(l.corr == Approx(-1));
+  // against a second computation: the normal equations from the raw sums
+  const std::vector<double> x = {1, 2, 4, 5, 7, 8.5, 9}, y = {2.1, 2.9, 4.2, 6.1, 6.9, 9.3, 8.8};
+  REQUIRE(calc::fitLine(x, y, l));
+  double n = (double)x.size(), sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (size_t i = 0; i < x.size(); i++) { sx += x[i]; sy += y[i]; sxx += x[i] * x[i]; sxy += x[i] * y[i]; }
+  CHECK(l.slope == Approx((n * sxy - sx * sy) / (n * sxx - sx * sx)));
+  CHECK(l.intercept == Approx((sy - l.slope * sx) / n));
+  // what makes it the best line: the misses add up to nothing, and so do the misses each times its x
+  double misses = 0, leaning = 0, squares = 0;
+  for (size_t i = 0; i < x.size(); i++) {
+    double miss = y[i] - (l.intercept + l.slope * x[i]);
+    misses += miss; leaning += miss * x[i]; squares += miss * miss;
+  }
+  CHECK(misses == Approx(0).scale(1));
+  CHECK(leaning == Approx(0).scale(1));
+  // ... and any other line misses by more
+  for (auto [ds, di] : {std::pair{0.05, 0.0}, {-0.05, 0.0}, {0.0, 0.2}, {0.0, -0.2}, {0.03, -0.1}}) {
+    double other = 0;
+    for (size_t i = 0; i < x.size(); i++) other += std::pow(y[i] - (l.intercept + di + (l.slope + ds) * x[i]), 2);
+    CHECK(other > squares);
+  }
+  CHECK(l.corr > 0.9);
+  CHECK(l.corr < 1);
+  // far from zero the line is still the line (the raw sums lose it: years, heights in millimetres)
+  REQUIRE(calc::fitLine({2020, 2021, 2022, 2023, 2024}, {1000003, 1000005, 1000007, 1000009, 1000011}, l));
+  CHECK(l.slope == Approx(2));
+  CHECK(l.intercept + l.slope * 2022 == Approx(1000007));
+  // level points: a level line, and no telling how closely they keep to a slope
+  REQUIRE(calc::fitLine({1, 2, 3}, {5, 5, 5}, l));
+  CHECK(l.slope == 0);
+  CHECK(l.intercept == 5);
+  CHECK(std::isnan(l.corr));
+  // no line is the best: one point, none, every point at one x, a number that is none
+  CHECK(!calc::fitLine({1}, {2}, l));
+  CHECK(!calc::fitLine({}, {}, l));
+  CHECK(!calc::fitLine({3, 3, 3}, {1, 2, 5}, l));
+  CHECK(!calc::fitLine({0.1, 0.1, 0.1}, {1, 2, 5}, l)); // (their mean is a hair off 0.1: what is left is rounding, not a spread)
+  CHECK(!calc::fitLine({1, 2, NAN}, {1, 2, 3}, l));
+  CHECK(!calc::fitLine({1, 2, 3}, {1, NAN, 3}, l));
+}
+
+TEST_CASE("a system solved: two equations, three, and rows that pin nothing down") {
+  // 2x + y = 5, x - y = 1: x = 2, y = 1
+  CHECK(fn("solvex", {2, 1, 5, 1, -1, 1}) == Approx(2));
+  CHECK(fn("solvey", {2, 1, 5, 1, -1, 1}) == Approx(1));
+  // against Cramer's rule, and put back into its equations
+  const double a = 3, b = -2, e = 7, c = 1.5, d = 4, f = -1;
+  double x = fn("solvex", {a, b, e, c, d, f}), y = fn("solvey", {a, b, e, c, d, f});
+  CHECK(x == Approx((e * d - b * f) / (a * d - b * c)));
+  CHECK(y == Approx((a * f - e * c) / (a * d - b * c)));
+  CHECK(a * x + b * y == Approx(e));
+  CHECK(c * x + d * y == Approx(f));
+  // a zero where the first pivot would be: the rows are taken in another order
+  CHECK(fn("solvex", {0, 1, 3, 2, 0, 8}) == Approx(4));
+  CHECK(fn("solvey", {0, 1, 3, 2, 0, 8}) == Approx(3));
+  // three equations
+  const std::vector<double> m = {2, 1, -1, 8, -3, -1, 2, -11, -2, 1, 2, -3};
+  double X = fn("solvex", m), Y = fn("solvey", m), Z = fn("solvez", m);
+  CHECK(X == Approx(2));
+  CHECK(Y == Approx(3));
+  CHECK(Z == Approx(-1));
+  for (int r = 0; r < 3; r++) CHECK(m[r * 4] * X + m[r * 4 + 1] * Y + m[r * 4 + 2] * Z == Approx(m[r * 4 + 3]));
+  // two lines that never meet, one line written twice, a row of nothing: no answer, said as no number
+  CHECK(std::isnan(fn("solvex", {1, 2, 3, 2, 4, 7})));
+  CHECK(std::isnan(fn("solvey", {1, 2, 3, 2, 4, 6})));
+  CHECK(std::isnan(fn("solvex", {0, 0, 0, 0, 0, 0})));
+  CHECK(std::isnan(fn("solvez", {1, 0, 0, 1, 0, 1, 0, 2, 1, 1, 0, 3})));
+  double out;
+  CHECK(!calc::fn("solvez", {1, 2, 3, 4, 5, 6}, out)); // two equations have no z
+  CHECK(!calc::fn("solvex", {1, 2, 3, 4, 5}, out));
+}
+
+TEST_CASE("the eigenvectors of a 2 by 2: the directions a matrix keeps") {
+  auto keeps = [](std::vector<double> m, const char *which) {
+    const std::string n = std::string("eig") + which;
+    double vx = fn(n + "x", m), vy = fn(n + "y", m), value = fn(n, m);
+    CHECK(std::hypot(vx, vy) == Approx(1)); // a unit arrow
+    CHECK(m[0] * vx + m[1] * vy == Approx(value * vx).scale(1)); // A v = λ v
+    CHECK(m[2] * vx + m[3] * vy == Approx(value * vy).scale(1));
+    CHECK((vx > 0 || (vx == 0 && vy > 0))); // one of its two ends, the same every time: to the right, or straight up
+  };
+  for (auto m : std::vector<std::vector<double>>{{2, 1, 1, 2}, {3, 1, 0, 2}, {1, 2, 3, 4}, {-1, 4, 2, 1}, {0.5, 0, 0, 3}, {2, 0, 5, 2}, {1, 1, 0, 1}}) {
+    keeps(m, "1");
+    keeps(m, "2");
+  }
+  // a symmetric matrix: (1, 1) and (1, -1) for 3 and 1, at right angles
+  CHECK(fn("eig1x", {2, 1, 1, 2}) == Approx(std::sqrt(0.5)));
+  CHECK(fn("eig1y", {2, 1, 1, 2}) == Approx(std::sqrt(0.5)));
+  CHECK(fn("eig2x", {2, 1, 1, 2}) == Approx(std::sqrt(0.5)));
+  CHECK(fn("eig2y", {2, 1, 1, 2}) == Approx(-std::sqrt(0.5)));
+  // a matrix that only scales keeps every direction: the two axes are given
+  CHECK(fn("eig1x", {3, 0, 0, 3}) == 1);
+  CHECK(fn("eig1y", {3, 0, 0, 3}) == 0);
+  CHECK(fn("eig2x", {3, 0, 0, 3}) == 0);
+  CHECK(fn("eig2y", {3, 0, 0, 3}) == 1);
+  // a shear keeps one direction only: both are that one
+  CHECK(fn("eig1x", {1, 1, 0, 1}) == Approx(fn("eig2x", {1, 1, 0, 1})));
+  CHECK(fn("eig1y", {1, 1, 0, 1}) == Approx(0).scale(1));
+  // a quarter turn keeps none
+  CHECK(std::isnan(fn("eig1x", {0, -1, 1, 0})));
+  CHECK(std::isnan(fn("eig2y", {0, -1, 1, 0})));
+}
+
+TEST_CASE("what a matrix makes of the unit circle: an ellipse, its half-axes and where they lie") {
+  for (auto m : std::vector<std::vector<double>>{{2, 1, 1, 2}, {3, 1, 0, 2}, {1, 2, 3, 4}, {0, -1, 1, 0}, {2, 0, 0, 0.5}, {1, 1, 1, 1}, {1, 1, 0, 1}}) {
+    double s1 = fn("sv1", m), s2 = fn("sv2", m);
+    CHECK(s1 >= s2);
+    CHECK(s2 >= 0);
+    CHECK(s1 * s2 == Approx(std::fabs(m[0] * m[3] - m[1] * m[2])).scale(1)); // the area it makes of the circle's
+    CHECK(s1 * s1 + s2 * s2 == Approx(m[0] * m[0] + m[1] * m[1] + m[2] * m[2] + m[3] * m[3]));
+    double ux = fn("sv1x", m), uy = fn("sv1y", m), wx = fn("sv2x", m), wy = fn("sv2y", m);
+    CHECK(std::hypot(ux, uy) == Approx(1));
+    CHECK(std::hypot(wx, wy) == Approx(1));
+    CHECK(ux * wx + uy * wy == Approx(0).scale(1)); // the two axes are at right angles
+    // against a second computation: walk round the circle and look where its picture is farthest out
+    double far = 0, fx = 0, fy = 0, near = 1e9;
+    for (int i = 0; i < 3600; i++) {
+      double t = i * M_PI / 1800, px = m[0] * std::cos(t) + m[1] * std::sin(t), py = m[2] * std::cos(t) + m[3] * std::sin(t);
+      if (std::hypot(px, py) > far) { far = std::hypot(px, py); fx = px; fy = py; }
+      near = std::fmin(near, std::hypot(px, py));
+    }
+    CHECK(far == Approx(s1).epsilon(1e-4));
+    CHECK(near == Approx(s2).epsilon(1e-4).scale(1));
+    if (s1 > s2 * 1.01) CHECK(std::fabs(fx * ux + fy * uy) == Approx(far).epsilon(1e-3)); // ... and that is along the long axis
+  }
+  // a turn makes the circle a circle: both half-axes 1, the axes given
+  CHECK(fn("sv1", {0, -1, 1, 0}) == Approx(1));
+  CHECK(fn("sv2", {0, -1, 1, 0}) == Approx(1));
+  CHECK(fn("sv1x", {0, -1, 1, 0}) == 1);
+  CHECK(fn("sv2y", {0, -1, 1, 0}) == 1);
+  // a matrix that flattens: the short half-axis is nothing
+  CHECK(fn("sv2", {1, 1, 1, 1}) == Approx(0).scale(1));
+  CHECK(fn("sv1", {1, 1, 1, 1}) == Approx(2));
+  double out;
+  CHECK(!calc::fn("sv3", {1, 2, 3, 4}, out));
+  CHECK(!calc::fn("sv1z", {1, 2, 3, 4}, out));
+  CHECK(!calc::fn("sv1", {1, 2, 3}, out));
+}
+
+TEST_CASE("an iteration that carries two or three numbers from step to step") {
+  // the last two of a recurrence: after ten steps the first of them is the tenth Fibonacci number
+  CHECK(value("iter(a, 0, b, 1, 10, b, a + b, a)") == 55);
+  CHECK(value("iter(a, 0, b, 1, 10, b, a + b, b)") == 89);
+  CHECK(value("iter(a, 0, b, 1, 0, b, a + b, a)") == 0); // no step: the start
+  // every rule is worked out from the numbers before the step, then all move at once: two numbers change places
+  CHECK(value("iter(a, 1, b, 2, 1, b, a, a)") == 2);
+  CHECK(value("iter(a, 1, b, 2, 1, b, a, b)") == 1);
+  CHECK(value("iter(a, 1, b, 2, 2, b, a, a)") == 1);
+  // bisection for the root of two: two ends, halved thirty times
+  const char *halving = "iter(lo, 1, hi, 2, 30, if(((lo + hi)/2)^2 < 2, (lo + hi)/2, lo), if(((lo + hi)/2)^2 < 2, hi, (lo + hi)/2), (lo + hi)/2)";
+  CHECK(value(halving) == Approx(std::sqrt(2.0)).epsilon(1e-8));
+  // what is read at the end may be anything of them: here how far apart the ends still are
+  CHECK(value("iter(lo, 1, hi, 2, 10, if(((lo + hi)/2)^2 < 2, (lo + hi)/2, lo), if(((lo + hi)/2)^2 < 2, hi, (lo + hi)/2), hi - lo)") == Approx(1.0 / 1024));
+  // a point carried round a circle by small steps (Euler's): it drifts outward, as Euler's method does
+  double r = value("iter(x, 1, y, 0, 100, x - 0.05*y, y + 0.05*x, sqrt(x*x + y*y))");
+  CHECK(r > 1.1);
+  CHECK(r == Approx(std::pow(1 + 0.05 * 0.05, 50)));
+  // three numbers
+  CHECK(value("iter(a, 1, b, 2, c, 3, 1, b, c, a, a)") == 2);
+  CHECK(value("iter(a, 1, b, 2, c, 3, 3, b, c, a, a)") == 1);
+  CHECK(value("iter(a, 0, b, 0, c, 1, 11, b, c, a + b + c, c)") == 504); // the tribonacci numbers: 0 0 1 1 2 4 7 13 24 44 81 149 274 504
+  // the starts and the count are outside the names' scope: they read the stage, the rules read the names
+  Stage s;
+  s.vars["a"] = 10;
+  s.vars["n"] = 3;
+  CHECK(value("iter(a, a + 1, b, a, n, a + b, b, a)", &s) == 41); // from (11, 10): 21, 31, 41
+  CHECK(value("iter(a, 0, b, 1, n, b, a + b, a) + a", &s) == 12);   // outside, a is the stage's again
+  // a count on its way between two whole numbers is read as the nearer, as a sum's ends are
+  s.vars["n"] = 2.6;
+  s.moving.insert("n");
+  CHECK(value("iter(a, 0, b, 1, n, b, a + b, a)", &s) == 2);
+  CHECK(value("iter(a, 0, b, 1, 2*n, b, a + b, a)", &s) == 8); // twice three steps, not 5.2 of them rounded
+  // one inside another, and a sum inside a rule
+  CHECK(value("iter(a, 0, b, 1, 3, b, a + b, a) + iter(x, 1, 3, 2*x)") == 10);
+  CHECK(value("iter(a, 0, b, 1, 4, a + sum(i, 1, 2, i), b, a)") == 12);
+  // what would hold the stage up has no value: too many steps, a count that is none
+  CHECK(std::isnan(value("iter(a, 0, b, 1, 1000000, b, a + b, a)")));
+  CHECK(std::isnan(value("iter(a, 0, b, 1, -1, b, a + b, a)")));
+  CHECK(std::isnan(value("iter(a, 0, b, 1, 0/0, b, a + b, a)")));
+  // a rule with no value gives none, and not a crash
+  CHECK(std::isnan(value("iter(a, 1, b, 0, 3, a / b, b, a) * 0")));
+  // one name carried is the iteration it always was
+  CHECK(value("iter(x, 1, 5, 2*x)") == 32);
+}

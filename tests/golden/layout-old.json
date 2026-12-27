@@ -131,6 +131,12 @@
   "final": 94,
   "maxOverlaps": 2
  },
+ "scripts/bisection.dan": {
+  "mean": 88.1,
+  "worst": 67.5,
+  "final": 70,
+  "maxOverlaps": 3
+ },
  "scripts/coin-chance.dan": {
   "mean": 98.1,
   "worst": 61.6,
@@ -166,6 +172,12 @@
   "worst": 100,
   "final": 100,
   "maxOverlaps": 0
+ },
+ "scripts/eigen-directions.dan": {
+  "mean": 80.7,
+  "worst": 61.3,
+  "final": 61.3,
+  "maxOverlaps": 4
  },
  "scripts/energy.dan": {
   "mean": 100,
@@ -226,6 +238,12 @@
   "worst": 100,
   "final": 100,
   "maxOverlaps": 0
+ },
+ "scripts/least-squares.dan": {
+  "mean": 98.4,
+  "worst": 94,
+  "final": 100,
+  "maxOverlaps": 2
  },
  "scripts/loop.dan": {
   "mean": 100,
@@ -328,6 +346,12 @@
   "worst": 96,
   "final": 96,
   "maxOverlaps": 0
+ },
+ "scripts/two-lines-meet.dan": {
+  "mean": 98,
+  "worst": 97,
+  "final": 100,
+  "maxOverlaps": 1
  },
  "scripts/views-compare.dan": {
   "mean": 100,

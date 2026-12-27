@@ -1,0 +1,28 @@
+[
+  {"id": "fit-best", "slice": "fit", "type": "built-for", "q": "what is the line of best fit, and why least squares?"},
+  {"id": "fit-regress", "slice": "fit", "type": "built-for", "q": "how does linear regression find its line?"},
+  {"id": "fit-corr", "slice": "fit", "type": "built-for", "q": "what does the correlation coefficient r actually measure?"},
+  {"id": "fit-residual", "slice": "fit", "type": "built-for", "q": "what is a residual in regression?"},
+  {"id": "fit-outlier", "slice": "fit", "type": "built-for", "q": "why does one outlier pull a regression line so much?"},
+  {"id": "fit-predict", "slice": "fit", "type": "built-for", "q": "how do I predict a new value from a regression line, and how far can I trust it?"},
+  {"id": "fit-c-derivative", "slice": "fit", "type": "control", "q": "what is a derivative?"},
+  {"id": "fit-c-search", "slice": "fit", "type": "control", "q": "how does binary search work?"},
+
+  {"id": "step-bisect", "slice": "step", "type": "built-for", "q": "how does the bisection method find a root?"},
+  {"id": "step-euler", "slice": "step", "type": "built-for", "q": "how does Euler's method solve a differential equation step by step?"},
+  {"id": "step-fib", "slice": "step", "type": "built-for", "q": "why does the ratio of neighbouring Fibonacci numbers settle on the golden ratio?"},
+  {"id": "step-descent", "slice": "step", "type": "built-for", "q": "how does gradient descent walk to the bottom of a valley when there are two variables?"},
+  {"id": "step-prey", "slice": "step", "type": "built-for", "q": "why do predator and prey populations go round in cycles?"},
+  {"id": "step-secant", "slice": "step", "type": "built-for", "q": "how does the secant method find a root without a derivative?"},
+  {"id": "step-c-limit", "slice": "step", "type": "control", "q": "what is a limit?"},
+  {"id": "step-c-stack", "slice": "step", "type": "control", "q": "how does a stack work?"},
+
+  {"id": "lin-solve", "slice": "lin", "type": "built-for", "q": "what does it mean to solve two equations with two unknowns?"},
+  {"id": "lin-nosolution", "slice": "lin", "type": "built-for", "q": "when does a system of two linear equations have no solution?"},
+  {"id": "lin-eigen", "slice": "lin", "type": "built-for", "q": "what is an eigenvector?"},
+  {"id": "lin-symmetric", "slice": "lin", "type": "built-for", "q": "why are the eigenvectors of a symmetric matrix perpendicular?"},
+  {"id": "lin-circle", "slice": "lin", "type": "built-for", "q": "what does a 2 by 2 matrix do to the unit circle?"},
+  {"id": "lin-singular", "slice": "lin", "type": "built-for", "q": "what are singular values, in a picture?"},
+  {"id": "lin-c-dot", "slice": "lin", "type": "control", "q": "what is the dot product?"},
+  {"id": "lin-c-bubble", "slice": "lin", "type": "control", "q": "how does bubble sort work?"}
+]

@@ -1,0 +1,17 @@
+# A fit the stage works out: the line is the best one for the dots that are there, so a dot that moves pulls it.
+title "Which line is the best line through these points?"
+schema plane x=[0,9] y=[0,7]
+mark h param value=5.6 range=[0.5,6.5] set=learner label="last point's height"
+mark d1 dot pt x=1 y=1.2 label=""
+mark d2 dot pt x=2.5 y=3.1 label=""
+mark d3 dot pt x=4 y=2.4 label=""
+mark d4 dot pt x=5.5 y=4.6 label=""
+mark d5 dot pt x=7 y={h} label="drag me"
+mark best path fn={fit(x, y, x)} label="best line"
+each k in 1..5: mark d{k} miss={d{k}.y - fit(x, y, d{k}.x)}
+each k in 1..5: mark s{k} rect square x={d{k}.x + abs(d{k}.miss)/2} y={d{k}.y - d{k}.miss/2} w={abs(d{k}.miss)} h={abs(d{k}.miss)} area={d{k}.miss^2} label=""
+mark t tex tex="\text{the squares add up to } \val{total(area)} \qquad \text{slope } \val{slope(x, y)}"
+Say: "Each [s2]square is one point's miss, squared. The best line is the one whose squares add up to the least: here {total(area)}."
+Say: "Now |pull|pull the last point down."
+@pull morph h.value -> 1.5 2.5s
+Say: "The line follows it: its slope is {slope(x, y)} now, and the squares add up to {total(area)}."

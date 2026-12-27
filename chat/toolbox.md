@@ -403,6 +403,56 @@ Say: "Now |move|move the start."
 Say: "A different start, and the steps land on the same place, {root(x, 0, 3, x^2 - 2)}."
 ```
 
+### A line through points, and how far each one misses
+Use for least squares, regression, correlation, an outlier: the line is the stage's, so a point that moves pulls it.
+Tools: `fit(x, y, at)`, `slope`, `intercept`, `corr` over the dots; the line as `path fn={fit(x, y, x)}`; each miss as a square (`rect`) by `each`; one point on a learner's number.
+```
+schema plane x=[0,9] y=[0,7]
+mark h param value=5.6 range=[0.5,6.5] set=learner label="last point's height"
+mark d1 dot pt x=1 y=1.2 label=""
+mark d2 dot pt x=2.5 y=3.1 label=""
+mark d3 dot pt x=4 y=2.4 label=""
+mark d4 dot pt x=5.5 y=4.6 label=""
+mark d5 dot pt x=7 y={h} label=""
+mark best path fn={fit(x, y, x)} label="best line"
+each k in 1..5: mark d{k} miss={d{k}.y - fit(x, y, d{k}.x)}
+each k in 1..5: mark s{k} rect square x={d{k}.x + abs(d{k}.miss)/2} y={d{k}.y - d{k}.miss/2} w={abs(d{k}.miss)} h={abs(d{k}.miss)} area={d{k}.miss^2} label=""
+Say: "Each [s2]square is one point's miss, squared. The best line makes them add up to the least: {total(area)}."
+Say: "|Pull|Pull the last point down, and the line follows."
+@Pull morph h.value -> 1.5 2s
+Say: "Its slope is {slope(x, y)} now."
+```
+
+### Two equations, one answer
+Use for a system of two equations, lines that meet, no solution: the meeting point is the stage's, never typed, so a line can tilt and the answer slides.
+Tools: each equation as a `path`; the answer as a dot at `solvex(a, b, e, c, d, f)`, `solvey(…)` for `ax + by = e`, `cx + dy = f`; one coefficient on a learner's number. Parallel lines have no value: the dot is gone.
+```
+schema axes x=[-1,6] y=[-1,6]
+mark m param value=1 range=[-1.5,1.5] set=learner label="second line's slope"
+mark one path fn={5 - x} label="x + y = 5"
+mark two path fn={m*x - 1} label="y = m x − 1"
+mark meet dot answer x={solvex(1, 1, 5, -m, 1, -1)} y={solvey(1, 1, 5, -m, 1, -1)} label="both true here"
+Say: "Each equation is a line. Only [meet]one point is on both: x {meet.x}, y {meet.y}."
+Say: "|Tilt|Tilt the second line, and the answer slides along the first."
+@Tilt morph m.value -> 0.25 2s
+Say: "Now they meet at x {meet.x}."
+```
+
+### The directions a matrix keeps
+Use for eigenvectors, singular values, what a matrix does to a circle. The directions are worked out by the stage, never typed: then the matrix's own numbers can sit on a slider and the picture stays true.
+Tools: `eig1x` `eig1y` `eig2x` `eig2y` (unit arrows the matrix only stretches, by `eig1` and `eig2`); `sv1` `sv2`, `sv1x` … for the ellipse a circle becomes.
+```
+schema plane x=[-4,4] y=[-3,3]
+mark b param value=1 range=[0,2] set=learner label="b"
+mark circ path xt={cos(t)} yt={sin(t)} range=[0,6.2832] label="unit circle"
+mark img path xt={2*cos(t) + b*sin(t)} yt={b*cos(t) + 2*sin(t)} range=[0,6.2832] label="where the matrix sends it"
+mark e1 vector x=0 y=0 dx={eig1(2, b, b, 2)*eig1x(2, b, b, 2)} dy={eig1(2, b, b, 2)*eig1y(2, b, b, 2)} label="stretched by {eig1(2, b, b, 2)}"
+Say: "The matrix turns most arrows. [e1]This one it only stretches, by {eig1(2, b, b, 2)}."
+Say: "|Change|Change the matrix, and the arrow stays on its line."
+@Change morph b.value -> 1.6 2s
+Say: "Now it is stretched by {eig1(2, b, b, 2)}."
+```
+
 ### The bits of a number
 Use for binary, overflow, two's complement, masks and shifts: the pattern is worked out, so it cannot be wrong.
 Tools: `\val{bin(n, 8)}` for the pattern (`hex`, `oct`); `bit(n, i)`, `unsigned(x, w)`, `signed(x, w)`, `band` `bor` `bxor` `shl` `shr`.

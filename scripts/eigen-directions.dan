@@ -1,0 +1,15 @@
+# The directions a matrix keeps: the stage works the eigenvectors out, and the ellipse the matrix makes of the circle.
+title "Which directions does a matrix leave alone?"
+schema plane x=[-4,4] y=[-3,3]
+
+mark b param value=1 range=[0,2] set=learner label="off-diagonal b"
+mark circ path xt={cos(t)} yt={sin(t)} range=[0,6.2832] label="unit circle"
+mark img path xt={2*cos(t) + b*sin(t)} yt={b*cos(t) + 2*sin(t)} range=[0,6.2832] label="where the matrix sends it"
+mark e1 vector x=0 y=0 dx={eig1(2, b, b, 2)*eig1x(2, b, b, 2)} dy={eig1(2, b, b, 2)*eig1y(2, b, b, 2)} label="stretched by {eig1(2, b, b, 2)}"
+mark e2 vector x=0 y=0 dx={eig2(2, b, b, 2)*eig2x(2, b, b, 2)} dy={eig2(2, b, b, 2)*eig2y(2, b, b, 2)} label="stretched by {eig2(2, b, b, 2)}"
+mark M tex tex="A = \begin{pmatrix} 2 & \val{b} \\ \val{b} & 2 \end{pmatrix}"
+Say: "The matrix sends the [circ]circle to this [img]ellipse. Most arrows get turned on the way."
+Say: "Two do not. [e1]This one is only stretched, by {eig1(2, b, b, 2)}, and [e2]this one by {eig2(2, b, b, 2)}: they are the ellipse's own axes."
+Say: "|Change|Change the matrix, and the two directions stay put while the stretches change."
+@Change morph b.value -> 1.6 2.5s
+Say: "Now the long one is stretched by {eig1(2, b, b, 2)}."

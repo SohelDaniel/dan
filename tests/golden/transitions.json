@@ -197,6 +197,15 @@
   "names": 7,
   "bodies": 0
  },
+ "scripts/bisection.dan": {
+  "brief": 1,
+  "lasting": 1,
+  "shuffles": 0,
+  "resizes": 0,
+  "named": 12,
+  "names": 12,
+  "bodies": 0
+ },
  "scripts/coin-chance.dan": {
   "brief": 4,
   "lasting": 0,
@@ -249,6 +258,15 @@
   "resizes": 0,
   "named": 0,
   "names": 0,
+  "bodies": 0
+ },
+ "scripts/eigen-directions.dan": {
+  "brief": 1,
+  "lasting": 1,
+  "shuffles": 0,
+  "resizes": 0,
+  "named": 260,
+  "names": 260,
   "bodies": 0
  },
  "scripts/energy.dan": {
@@ -339,6 +357,15 @@
   "resizes": 0,
   "named": 0,
   "names": 0,
+  "bodies": 0
+ },
+ "scripts/least-squares.dan": {
+  "brief": 2,
+  "lasting": 0,
+  "shuffles": 0,
+  "resizes": 0,
+  "named": 11,
+  "names": 11,
   "bodies": 0
  },
  "scripts/loop.dan": {
@@ -492,6 +519,15 @@
   "resizes": 0,
   "named": 0,
   "names": 0,
+  "bodies": 0
+ },
+ "scripts/two-lines-meet.dan": {
+  "brief": 1,
+  "lasting": 0,
+  "shuffles": 0,
+  "resizes": 0,
+  "named": 7,
+  "names": 7,
   "bodies": 0
  },
  "scripts/views-compare.dan": {
