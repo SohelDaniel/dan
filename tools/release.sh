@@ -313,6 +313,9 @@ console.log((await svg("\\frac{1}{3}")).startsWith("<svg") ? "row" : "no row");'
     want "its main thread is not held up (median and worst wait, ms: $(head -1 $shot/pump.txt 2>/dev/null))" "$got" 1
     got=$(awk '{ print (($1 - 640) ^ 2 + ($2 - 800) ^ 2 <= 8); exit }' $shot/pointer.txt 2>/dev/null) # within 2 px of where it was told
     want "the stage hears where the pointer is, also after a window manager's press that is nowhere (told 640 800, it reads $(head -1 $shot/pointer.txt 2>/dev/null)) while the $(head -1 $shot/keys.txt 2>/dev/null) has the keyboard" "$got" 1
+    # what the app plays with is the server's to tell its stage (chat/features.mjs): a first start has no settings
+    local released=$(sed -n "s/^export const RELEASED = \[\(.*\)\];.*/\1/p" $home/chat/features.mjs | tr -d "' ")
+    want "its stage plays with what this release has switched on" "$(cat $data/sessions/*/stage.log(N) 2>/dev/null | grep '^features:' | tail -1)" "features: ${released:-none are named}"
     [[ -f $shot/web.png ]] && cp $shot/web.png $OUT/first-start-page.png && cp $shot/stage.png $OUT/first-start-stage.png 2>/dev/null || true
     lsof -ti tcp:$TRY_PORT -sTCP:LISTEN >/dev/null 2>&1 && no "it stops its server when it quits" "port $TRY_PORT is still held" || ok "it stops its server when it quits"
     # a screen with less room than the window (a 13-inch MacBook: 805 points for the stage's 830). raylib 6.0 put

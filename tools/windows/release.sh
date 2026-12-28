@@ -175,6 +175,9 @@ EOF
     want "its main thread is not held up (median and worst wait, ms: $(head -1 "$shot/pump.txt" 2>/dev/null | tr -d '\r'))" "$got" 1
     got=$(awk '{ print (($1 - 640) ^ 2 + ($2 - 800) ^ 2 <= 8); exit }' "$shot/pointer.txt" 2>/dev/null || true) # within 2 px of where it was told
     want "the stage hears where the pointer is (told 640 800, it reads $(head -1 "$shot/pointer.txt" 2>/dev/null | tr -d '\r')) while the $(head -1 "$shot/keys.txt" 2>/dev/null | tr -d '\r') has the keyboard" "$got" 1
+    # what the app plays with is the server's to tell its stage (chat/features.mjs): a first start has no settings
+    local released; released=$(sed -n "s/^export const RELEASED = \[\(.*\)\];.*/\1/p" "$home/chat/features.mjs" | tr -d "' \r")
+    want "its stage plays with what this release has switched on" "$(cat "$data"/sessions/*/stage.log 2>/dev/null | tr -d '\r' | grep '^features:' | tail -1)" "features: ${released:-none are named}"
     mkdir -p "$OUT"; [ -f "$shot/web.png" ] && cp "$shot/web.png" "$OUT/first-start-page.png" && cp "$shot/stage.png" "$OUT/first-start-stage.png" 2>/dev/null || true
     local i; for i in 1 2 3 4 5 6; do held || break; sleep 0.5; done
     if held; then no "it stops its server when it quits" "port $TRY_PORT is still held"; else ok "it stops its server when it quits"; fi

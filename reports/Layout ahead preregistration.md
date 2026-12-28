@@ -379,3 +379,10 @@ arrivals that push 7%, 13%, 8%; resizes inside a part 15, 2, 35 to 14, 2, 10.
 
 A move in one step is a number that leaps (an average when one more thing is counted). Easing it has to be
 decided from the number, not from how far the picture moved: not built.
+
+## 2026-12-28: switched on in the app
+
+From release 1.6.0 the app plays with `names` and `ahead` on for everyone (`RELEASED`, chat/features.mjs), by the
+owner's decision. Neither bar is reworded: bar 1 stands missed on its guard lines, bar 2 on lines 1 and 4, as
+measured above. The engine by itself plays without them, so every baseline here is still of the engine
+underneath; what learners report is the next evidence.

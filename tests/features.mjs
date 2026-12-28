@@ -1,12 +1,13 @@
-// A change to the engine that is still being proven is asked for in settings.json and handed on by the server
-// (chat/features.mjs): which names a settings file asks for, what every engine started from the server finds in
-// its environment, what a running stage is told; an engine handed a name it does not have says so and plays on.
+// What the app's stage plays with is handed on by the server (chat/features.mjs): what is released when a
+// settings file says nothing, the list it gives when it gives one; what every engine started from the server
+// finds in its environment, what a running stage is told; an engine handed a name it does not have says so and
+// plays on.
 //   node tests/features.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { featuresOf, inEnvironment, stageLines, VARIABLE } from '../chat/features.mjs';
+import { featuresOf, inEnvironment, stageLines, RELEASED, VARIABLE } from '../chat/features.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -14,8 +15,11 @@ const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  '
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- what a settings file asks for
-check('no settings, no developer, no list: nothing is asked for',
-  same([featuresOf(undefined), featuresOf({}), featuresOf({ developer: {} }), featuresOf({ developer: { features: 'names' } })], [[], [], [], []]));
+const silent = [featuresOf(undefined), featuresOf({}), featuresOf({ developer: {} }), featuresOf({ developer: { features: 'names' } })];
+check('no settings, no developer, no list: the app plays with what is released', RELEASED.length > 0 && same(silent, [RELEASED, RELEASED, RELEASED, RELEASED]), silent);
+check('an empty list is the app with none of them', same(featuresOf({ developer: { features: [] } }), []), featuresOf({ developer: { features: [] } }));
+featuresOf({}).push('junk');
+check('what is released cannot be changed by whoever was handed it', same(featuresOf({}), RELEASED) && !RELEASED.includes('junk'), RELEASED);
 check('the names asked for, each once, in the order written',
   same(featuresOf({ developer: { features: ['names', 'ahead', 'names'] } }), ['names', 'ahead']), featuresOf({ developer: { features: ['names', 'ahead', 'names'] } }));
 const junk = ['names', 7, null, 'Two Words', 'a,b', '--theme', '', 'ok-2'];
@@ -45,6 +49,9 @@ check('a name it does not have (a switch since taken out, still in a settings fi
   stale.status === 0 && report(stale).features === 'names' && /no feature is called "gone" here .*left out/.test(stale.stderr), [stale.status, report(stale).features, stale.stderr.slice(0, 200)]);
 const typed = play({}, '--feature', 'gone');
 check('the same name typed as a flag for one run is refused', typed.status === 2, typed.status);
+const released = play({ [VARIABLE]: inEnvironment({}, RELEASED) });
+check('every name that is released is one this engine has, and it plays with all of them',
+  released.status === 0 && report(released).features === RELEASED.join(',') && !/no feature is called/.test(released.stderr), [released.status, report(released).features, released.stderr.slice(0, 200)]);
 const none = play({ [VARIABLE]: '' });
 check('with nothing asked for nothing is said and nothing is on', none.status === 0 && report(none).features === '' && !/features:/.test(none.stderr), [report(none).features, none.stderr.slice(0, 120)]);
 

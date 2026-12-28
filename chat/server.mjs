@@ -63,7 +63,7 @@ const SETTINGS = kept('settings.json');
 const argv = process.argv.slice(2);
 const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
 const saved = readSettings(SETTINGS);
-// changes to the engine that are still being proven, asked for by whoever is trying them ("developer": { "features" })
+// how the stage lays out and moves: what is released, or the list a settings file gives ("developer": { "features" })
 const FEATURES = featuresOf(saved);
 if (FEATURES.length) process.env[FEATURE_VARIABLE] = inEnvironment(process.env, FEATURES); // for every engine started from here
 const PORT = Number(flag('--port', 4747));

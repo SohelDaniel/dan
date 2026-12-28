@@ -114,3 +114,8 @@ it is switched on.
 
 Not known: how it looks live, when the typesetter's answer comes late (the change then moves glyph by glyph,
 as today); how it looks at the voice's pace; anything on Windows before the regression there.
+
+## 2026-12-28: switched on in the app
+
+From release 1.6.0 the app plays with `terms` on for everyone (`RELEASED`, chat/features.mjs), by the owner's
+decision. The bar stands as measured; how it looks live and at the voice's pace is still not known.
